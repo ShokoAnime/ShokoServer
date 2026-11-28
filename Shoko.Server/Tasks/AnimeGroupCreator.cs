@@ -335,8 +335,9 @@ public class AnimeGroupCreator
     /// </summary>
     /// <remarks>
     /// A group created for the series is only announced once the series is
-    /// saved, and removed again when saving the series fails, so no group is
-    /// ever left without series.
+    /// saved, and removed again when saving the series fails before the series
+    /// is stored, so no group is left without series and no series without
+    /// its group.
     /// </remarks>
     /// <param name="series">The new series, not saved yet.</param>
     /// <param name="anime">The anime of the series.</param>
@@ -354,8 +355,16 @@ public class AnimeGroupCreator
         }
         catch
         {
+            // The series repository commits a new series before the rest of its save, so a
+            // failure after that leaves the series stored in the group, which must then stay.
             if (isNewGroup)
-                _animeGroupRepo.Delete(group);
+            {
+                if (series.AnimeSeriesID is 0 || _animeSeriesRepo.GetByID(series.AnimeSeriesID) is null)
+                    _animeGroupRepo.Delete(group);
+                else
+                    ShokoEventHandler.Instance.OnGroupUpdated(group, UpdateReason.Added);
+            }
+
             throw;
         }
 
