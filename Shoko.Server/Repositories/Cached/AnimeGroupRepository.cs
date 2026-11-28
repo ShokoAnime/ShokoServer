@@ -123,6 +123,17 @@ public class AnimeGroupRepository(
     /// </summary>
     public override void RegenerateDb()
     {
+        SystemService.StartupMessage = $"Database - Validating - {nameof(AnimeGroup)} Attaching groups whose parent is gone...";
+        var dangling = FindGroupsWithDanglingParent(Cache.GetAll());
+        foreach (var group in dangling)
+        {
+            group.AnimeGroupParentID = null;
+            Save(group, false);
+        }
+
+        if (dangling.Count > 0)
+            _logger.LogInformation("Made {Count} groups whose parent group is gone, or which were their own ancestor, top-level: {GroupIDs}", dangling.Count, string.Join(", ", dangling.Select(group => group.AnimeGroupID)));
+
         SystemService.StartupMessage = $"Database - Validating - {nameof(AnimeGroup)} Removing empty groups...";
         var empty = Cache.GetAll().Where(group => group.AllSeries.Count == 0).ToList();
         if (empty.Count == 0)
@@ -132,6 +143,58 @@ public class AnimeGroupRepository(
         // removed with its children is never saved on their behalf.
         Delete(empty);
         _logger.LogInformation("Removed {Count} groups holding no series: {GroupIDs}", empty.Count, string.Join(", ", empty.Select(group => group.AnimeGroupID)));
+    }
+
+    /// <summary>
+    ///   The groups that cannot be reached from the top of the tree: those
+    ///   whose parent group no longer exists, and in a loop of groups that are
+    ///   each other's ancestors, the one with the lowest ID, so making each of
+    ///   them top-level puts every group back in the tree.
+    /// </summary>
+    /// <param name="groups">Every group.</param>
+    /// <returns>The groups to make top-level.</returns>
+    internal static List<AnimeGroup> FindGroupsWithDanglingParent(IEnumerable<AnimeGroup> groups)
+    {
+        var byID = groups.ToDictionary(group => group.AnimeGroupID);
+        var result = new List<AnimeGroup>();
+        var settled = new HashSet<int>();
+        foreach (var group in byID.Values.OrderBy(group => group.AnimeGroupID))
+        {
+            // Walk up until the top, a missing parent, a group already settled, or a loop.
+            var path = new List<AnimeGroup>();
+            var onPath = new HashSet<int>();
+            var current = group;
+            while (true)
+            {
+                if (settled.Contains(current.AnimeGroupID))
+                    break;
+
+                if (!onPath.Add(current.AnimeGroupID))
+                {
+                    // A loop: break it at its lowest ID.
+                    var loop = path.SkipWhile(member => member.AnimeGroupID != current.AnimeGroupID).ToList();
+                    result.Add(loop.MinBy(member => member.AnimeGroupID)!);
+                    break;
+                }
+
+                path.Add(current);
+                var parentID = current.AnimeGroupParentID ?? 0;
+                if (parentID is 0)
+                    break;
+
+                if (!byID.TryGetValue(parentID, out var parent))
+                {
+                    result.Add(current);
+                    break;
+                }
+
+                current = parent;
+            }
+
+            settled.UnionWith(path.Select(member => member.AnimeGroupID));
+        }
+
+        return result;
     }
 
     public override void Save(AnimeGroup obj)
