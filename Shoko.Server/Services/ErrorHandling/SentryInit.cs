@@ -244,7 +244,8 @@ public static partial class SentryInit
                             11 /* corrupt db */ or
                             13 /* db or fs is full */ or
                             14 /* cannot open file */ or
-                            22 /* no LFS support */
+                            22 /* no LFS support */ or
+                            26 /* file is not a database */
                     }) return false;
                 if (ex.InnerException is MySqlException { Number: (int)MySqlErrorCode.UnableToConnectToHost }) return false;
             }
