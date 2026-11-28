@@ -1832,6 +1832,12 @@ public class MySQL(SystemService systemService) : BaseDatabase<MySqlConnection>(
         new(210,   3, "ALTER TABLE `Metadata_Ordering` ADD COLUMN `AbsoluteNumbering` INT NOT NULL DEFAULT 0;"),
         new(210,   4, "ALTER TABLE `Metadata_Ordering_Entry` ADD COLUMN `EpisodeNumber` INT NULL;"),
         new(211,   1, "CREATE INDEX IX_AniDB_Anime_Staff_AnimeID_RoleType ON AniDB_Anime_Staff(AnimeID, RoleType);"),
+        new(212,   1, "UPDATE `VideoLocal` SET `DateTimeUpdated` = CASE WHEN `DateTimeCreated` >= '1000-01-01' THEN `DateTimeCreated` ELSE NOW() END WHERE `DateTimeUpdated` < '1000-01-01';"),
+        new(212,   2, "UPDATE `VideoLocal` SET `DateTimeCreated` = `DateTimeUpdated` WHERE `DateTimeCreated` < '1000-01-01';"),
+        new(212,   3, "UPDATE `VideoLocal` SET `DateTimeImported` = NULL WHERE `DateTimeImported` < '1000-01-01';"),
+        new(212,   4, "UPDATE `VideoLocal` SET `LastAVDumped` = NULL WHERE `LastAVDumped` < '1000-01-01';"),
+        new(212,   5, "UPDATE `VideoLocal_User` SET `WatchedDate` = NULL WHERE `WatchedDate` < '1000-01-01';"),
+        new(212,   6, "UPDATE `VideoLocal_User` SET `LastUpdated` = COALESCE(`WatchedDate`, NOW()) WHERE `LastUpdated` < '1000-01-01';"),
     ];
 
     #endregion

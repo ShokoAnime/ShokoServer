@@ -1497,6 +1497,12 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
         new(187,   3, "ALTER TABLE Metadata_Ordering ADD COLUMN AbsoluteNumbering INTEGER NOT NULL DEFAULT 0;"),
         new(187,   4, "ALTER TABLE Metadata_Ordering_Entry ADD COLUMN EpisodeNumber INTEGER NULL;"),
         new(188,   1, "CREATE INDEX IX_AniDB_Anime_Staff_AnimeID_RoleType ON AniDB_Anime_Staff(AnimeID, RoleType);"),
+        new(189,   1, "UPDATE VideoLocal SET DateTimeUpdated = COALESCE(NULLIF(TRIM(DateTimeCreated), ''), datetime('now', 'localtime')) WHERE TRIM(DateTimeUpdated) = '';"),
+        new(189,   2, "UPDATE VideoLocal SET DateTimeCreated = DateTimeUpdated WHERE TRIM(DateTimeCreated) = '';"),
+        new(189,   3, "UPDATE VideoLocal SET DateTimeImported = NULL WHERE TRIM(DateTimeImported) = '';"),
+        new(189,   4, "UPDATE VideoLocal SET LastAVDumped = NULL WHERE TRIM(LastAVDumped) = '';"),
+        new(189,   5, "UPDATE VideoLocal_User SET WatchedDate = NULL WHERE TRIM(WatchedDate) = '';"),
+        new(189,   6, "UPDATE VideoLocal_User SET LastUpdated = COALESCE(WatchedDate, datetime('now', 'localtime')) WHERE TRIM(LastUpdated) = '';"),
     ];
 
     #endregion
