@@ -71,6 +71,35 @@ public sealed class FileSystemServiceTests : IDisposable
     }
 
     [Fact]
+    public void GetFileEntries_SkipsANameThatIsNotValidUtf8()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Needs a file system that takes any bytes in a name.");
+        MakeFile("valid.mkv");
+        // "a\xE6.mkv", a Latin-1 "æ", as Mono's own calls spell it.
+        var invalid = Path.Join(_root, Mono.Unix.UnixEncoding.Instance.GetString([0x61, 0xE6, 0x2E, 0x6D, 0x6B, 0x76]));
+        var fd = Mono.Unix.Native.Syscall.open(invalid, Mono.Unix.Native.OpenFlags.O_CREAT | Mono.Unix.Native.OpenFlags.O_WRONLY, Mono.Unix.Native.FilePermissions.DEFFILEMODE);
+        Assert.True(fd >= 0);
+        Mono.Unix.Native.Syscall.close(fd);
+        try
+        {
+            var entries = _fileSystem.GetFileEntries(_root, new() { Recursive = true }, TestContext.Current.CancellationToken);
+
+            Assert.Equal(["valid.mkv"], entries.Select(entry => entry.Name));
+        }
+        finally
+        {
+            Mono.Unix.Native.Syscall.unlink(invalid);
+        }
+    }
+
+    [Fact]
+    public void DecodeUnrepresentableName_DecodesOnlyANameMonoEscaped()
+    {
+        Assert.Null(FileSystemService.DecodeUnrepresentableName("valid æ.mkv"));
+        Assert.Equal("a\uFFFD.mkv", FileSystemService.DecodeUnrepresentableName(Mono.Unix.UnixEncoding.Instance.GetString([0x61, 0xE6, 0x2E, 0x6D, 0x6B, 0x76])));
+    }
+
+    [Fact]
     public void CopyFile_MakesAnotherFileWithTheSameContents()
     {
         var source = MakeFile("source.mkv");

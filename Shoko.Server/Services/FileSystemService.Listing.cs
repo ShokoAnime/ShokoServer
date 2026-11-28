@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using Microsoft.Extensions.Logging;
+using Mono.Unix;
 using Mono.Unix.Native;
 using Shoko.Abstractions.Utilities;
 
@@ -84,9 +86,11 @@ public partial class FileSystemService
     ///   Reads a directory through <c>readdir_r</c>: the kind comes from
     ///   <c>d_type</c>, so an entry costs nothing more, a link one stat through
     ///   it to tell a link to a folder when asked to, and an entry of unknown
-    ///   kind (some network and FUSE file systems) one lstat.
+    ///   kind (some network and FUSE file systems) one lstat. An entry whose
+    ///   name is not valid UTF-8 is left out with a warning, as no .NET path
+    ///   can name it.
     /// </summary>
-    private static List<DirectoryItem> ReadDirectoryUnix(string path, bool resolveLinks)
+    private List<DirectoryItem> ReadDirectoryUnix(string path, bool resolveLinks)
     {
         const byte DT_UNKNOWN = 0, DT_DIR = 4, DT_LNK = 10;
 
@@ -110,6 +114,12 @@ public partial class FileSystemService
                 var name = entry.d_name;
                 if (name is "." or "..")
                     continue;
+
+                if (DecodeUnrepresentableName(name) is { } unrepresentable)
+                {
+                    logger.LogWarning("Skipping {Name} in {Path}: its name is not valid UTF-8, so it cannot be opened by path.", unrepresentable, path);
+                    continue;
+                }
 
                 var type = entry.d_type;
                 var fullPath = Path.Join(path, name);
@@ -147,6 +157,22 @@ public partial class FileSystemService
 
         return items;
     }
+
+    /// <summary>
+    ///   Tells a name <c>readdir</c> gave that no .NET path can hold. Mono's
+    ///   <see cref="UnixEncoding"/> decodes each byte that is not valid UTF-8
+    ///   to <see cref="UnixEncoding.EscapeByte"/> (<c>\0</c>) and the byte, so
+    ///   the name round-trips through Mono's own calls but is refused by .NET.
+    /// </summary>
+    /// <param name="name">The name, as Mono decoded it.</param>
+    /// <returns>
+    ///   The name decoded as .NET would, each invalid byte replaced, for the
+    ///   log; <c>null</c> when it is a valid name.
+    /// </returns>
+    internal static string? DecodeUnrepresentableName(string name)
+        => name.Contains(UnixEncoding.EscapeByte)
+            ? Encoding.UTF8.GetString(UnixEncoding.Instance.GetBytes(name))
+            : null;
 
     private static Exception ToException(Errno error, string path)
         => error switch
