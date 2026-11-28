@@ -112,6 +112,8 @@ public sealed class EpisodeAiringNotificationService : BackgroundService
 
     private DateTime _watermarkPersistedAt = DateTime.MinValue;
 
+    private int _watermarkFailures;
+
     private DateTime _lastProcessedMinute = DateTime.MinValue;
 
     private bool _started;
@@ -352,7 +354,17 @@ public sealed class EpisodeAiringNotificationService : BackgroundService
     internal void SkipForward(DateTime minute)
     {
         _started = true;
-        var previous = RepoFactory.ScheduledUpdate.GetByUpdateType((int)ScheduledUpdateType.EpisodeAiringNotifications)?.LastUpdate.FromUtcColumn();
+        DateTime? previous = null;
+        try
+        {
+            previous = RepoFactory.ScheduledUpdate.GetByUpdateType((int)ScheduledUpdateType.EpisodeAiringNotifications)?.LastUpdate.FromUtcColumn();
+        }
+        catch (Exception ex)
+        {
+            // Without the stored watermark only the gap log line is lost.
+            _logger.LogWarning(ex, "Unable to read the episode airing notification watermark.");
+        }
+
         if (previous is { } through && through < minute)
             _logger.LogInformation(
                 "Skipping {Gap} of episode airing notifications: the last one was dispatched through {Through:o}, and stale airings are not replayed.",
@@ -366,19 +378,29 @@ public sealed class EpisodeAiringNotificationService : BackgroundService
 
     private void SaveWatermark(DateTime minute)
     {
+        // Counted as an attempt whether or not it lands, so a database that
+        // refuses the write is asked again on the flush interval, not every minute.
+        _watermarkPersistedAt = minute;
         try
         {
             var row = RepoFactory.ScheduledUpdate.GetByUpdateType((int)ScheduledUpdateType.EpisodeAiringNotifications)
                 ?? new ScheduledUpdate { UpdateType = (int)ScheduledUpdateType.EpisodeAiringNotifications, UpdateDetails = string.Empty };
             row.LastUpdate = minute;
             RepoFactory.ScheduledUpdate.Save(row);
-            _watermarkPersistedAt = minute;
+            if (_watermarkFailures > 0)
+                _logger.LogInformation("Saved the episode airing notification watermark again after {Count} failed attempts.", _watermarkFailures);
+
+            _watermarkFailures = 0;
         }
         catch (Exception ex)
         {
             // A watermark that cannot be written costs the next boot its gap
-            // log line, and nothing else, so it must not take the tick with it.
-            _logger.LogError(ex, "Unable to persist the episode airing notification watermark.");
+            // log line, and nothing else, so it must not take the tick with it,
+            // nor fill the log while the database stays unwritable.
+            if (_watermarkFailures++ is 0)
+                _logger.LogWarning(ex, "Unable to persist the episode airing notification watermark; retrying every {Interval}.", WatermarkFlushInterval);
+            else
+                _logger.LogDebug(ex, "Still unable to persist the episode airing notification watermark after {Count} attempts.", _watermarkFailures);
         }
     }
 
