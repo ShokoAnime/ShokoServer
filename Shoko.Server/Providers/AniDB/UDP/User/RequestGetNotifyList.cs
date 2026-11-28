@@ -13,7 +13,18 @@ namespace Shoko.Server.Providers.AniDB.UDP.User;
 public class RequestGetNotifyList : UDPRequest<IList<ResponseNotifyId>>
 {
 
+    /// <summary>
+    /// Whether the last response did not end with its newline, as one cut at the UDP packet limit does.
+    /// </summary>
+    private bool _truncated;
+
     protected override string BaseCommand => "NOTIFYLIST";
+
+    protected override UDPResponse<string> ParseResponse(string response, bool returnFullResponse = false)
+    {
+        _truncated = !response.EndsWith('\n');
+        return base.ParseResponse(response, returnFullResponse);
+    }
 
     protected internal override UDPResponse<IList<ResponseNotifyId>> ParseResponse(UDPResponse<string> response)
     {
@@ -34,67 +45,44 @@ public class RequestGetNotifyList : UDPRequest<IList<ResponseNotifyId>>
             };
         }
 
-        string[] lines;
-        if (receivedData.Contains('\n'))
-        {
-            lines = receivedData.Split('\n');
-        }
-        else
-        {
-            lines = new[] { receivedData };
-        }
-
+        // {str type}|{int4 id}, one per line, where type is M for a message and N for a notification. A long list
+        // can be cut at the UDP packet limit, so a line that does not parse is left out rather than losing the rest.
+        var lines = receivedData.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var notifications = new List<ResponseNotifyId>();
-        foreach (var line in lines)
+        for (var index = 0; index < lines.Length; index++)
         {
-            // {str type}|{int4 id}
-            /*
-                type = M for message, N for notification
-                id = ID of the message or notification
-            */
-            var parts = line.Split("|");
-
-            if (parts.Length != 2)
+            var line = lines[index];
+            // The last line of a cut response may have lost digits of its ID, so it is never read.
+            if (_truncated && index == lines.Length - 1)
             {
-                throw new UnexpectedUDPResponseException("Incorrect Number of Parts Returned", code, receivedData, Command);
+                Logger.LogDebug("Skipping the last line of the AniDB notify list, as the response was cut short: {Line}", line);
+                continue;
             }
 
-            if (!int.TryParse(parts[1], out var id))
-            {
-                throw new UnexpectedUDPResponseException("ID was not an int", code, receivedData, Command);
-            }
-
-            var typeStr = parts[0];
-            if (typeStr.Equals("M"))
-            {
-                notifications.Add(
-                    new()
-                    {
-                        Type = AniDBNotifyType.Message,
-                        ID = id
-                    }
-                );
-            }
-            else if (typeStr.Equals("N"))
-            {
-                notifications.Add(
-                    new()
-                    {
-                        Type = AniDBNotifyType.Notification,
-                        ID = id
-                    }
-                );
-            }
+            if (ParseLine(line) is { } notification)
+                notifications.Add(notification);
             else
-            {
-                throw new UnexpectedUDPResponseException("Type was not M or N", code, receivedData, Command);
-            }
+                Logger.LogWarning("Skipping a line of the AniDB notify list that could not be read: {Line}", line);
         }
 
         return new UDPResponse<IList<ResponseNotifyId>>
         {
             Code = code,
             Response = notifications
+        };
+    }
+
+    private static ResponseNotifyId? ParseLine(string line)
+    {
+        var parts = line.Split('|');
+        if (parts.Length is not 2 || !int.TryParse(parts[1], out var id))
+            return null;
+
+        return parts[0] switch
+        {
+            "M" => new() { Type = AniDBNotifyType.Message, ID = id },
+            "N" => new() { Type = AniDBNotifyType.Notification, ID = id },
+            _ => null,
         };
     }
 
