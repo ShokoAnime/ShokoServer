@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
@@ -217,6 +219,83 @@ public partial class PluginManager
     }
 
     /// <summary>
+    ///   Whether a DLL defines a type implementing <see cref="IPlugin"/>,
+    ///   <see cref="IPlugin{TConfiguration}"/> or the legacy namespace's
+    ///   <c>IPlugin</c> itself, read from its metadata alone, so nothing it
+    ///   depends on has to be found.
+    /// </summary>
+    /// <remarks>
+    ///   A plugin implementing <see cref="IPlugin"/> only through a base class
+    ///   from another assembly reads as defining none.
+    /// </remarks>
+    /// <param name="dllPath">The DLL.</param>
+    /// <returns>
+    ///   <c>true</c> when one of its types names the interface, or when the
+    ///   file cannot be read, so it is treated as a plugin as before.
+    /// </returns>
+    internal static bool DefinesPluginType(string dllPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(dllPath);
+            using var peReader = new PEReader(stream);
+            if (!peReader.HasMetadata)
+                return false;
+
+            var reader = peReader.GetMetadataReader();
+            foreach (var typeHandle in reader.TypeDefinitions)
+            {
+                foreach (var implementationHandle in reader.GetTypeDefinition(typeHandle).GetInterfaceImplementations())
+                {
+                    if (IsPluginInterface(reader, reader.GetInterfaceImplementation(implementationHandle).Interface))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or BadImageFormatException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    private static bool IsPluginInterface(MetadataReader reader, EntityHandle handle)
+    {
+        switch (handle.Kind)
+        {
+            case HandleKind.TypeReference:
+            {
+                var reference = reader.GetTypeReference((TypeReferenceHandle)handle);
+                var typeNamespace = reader.GetString(reference.Namespace);
+                var typeName = reader.GetString(reference.Name);
+                return typeNamespace switch
+                {
+                    "Shoko.Abstractions.Plugin" => typeName is "IPlugin" or "IPlugin`1",
+                    "Shoko.Plugin.Abstractions" => typeName is "IPlugin",
+                    _ => false,
+                };
+            }
+
+            // IPlugin<TConfiguration>, as a generic instance of the interface.
+            case HandleKind.TypeSpecification:
+            {
+                var blob = reader.GetBlobReader(reader.GetTypeSpecification((TypeSpecificationHandle)handle).Signature);
+                if (blob.ReadSignatureTypeCode() is not SignatureTypeCode.GenericTypeInstance)
+                    return false;
+
+                blob.ReadSignatureTypeCode();
+                return IsPluginInterface(reader, blob.ReadTypeHandle());
+            }
+
+            // An interface of the DLL's own is one of its type definitions, so
+            // whether it extends IPlugin is checked on it.
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     ///   Whether a DLL defines a type implementing <see cref="IPlugin"/>, or
     ///   the legacy namespace's <c>IPlugin</c>, read in a load context of its
     ///   own that is unloaded again.
@@ -382,9 +461,20 @@ public partial class PluginManager
 
                     // A version installed as a dependency gets no enabled state of its own, so it can follow
                     // its dependents. Otherwise TryAdd, because if it made it this far, then it's missing or true.
+                    // A library that only references the abstractions, such as a plugin's own DLL loose in the
+                    // plugins folder, is no plugin: it is passed over below rather than failed as one, and gets
+                    // no enabled state. A plugin implementing IPlugin only through a base class from another
+                    // assembly gets its enabled state once its IPlugin type is found.
+                    var definesPlugin = DefinesPluginType(dllPath);
                     var isDependency = File.Exists(GetDependencyFile(dirPath, dllPath));
-                    if (!isDependency && settings.Plugins.EnabledPlugins.TryAdd(name, true))
+                    if (!isDependency && definesPlugin && settings.Plugins.EnabledPlugins.TryAdd(name, true))
                         settingsChanged = true;
+
+                    if (isLegacyNamespace && !definesPlugin)
+                    {
+                        logger.LogDebug("Skipping a DLL that references the legacy abstractions but defines no IPlugin; {DllPath}", dllPath);
+                        continue;
+                    }
 
                     if (isLegacyNamespace)
                     {
@@ -450,6 +540,12 @@ public partial class PluginManager
                         : version.AbstractionVersion.Major < AbstractionVersion.Major
                             ? AbiTooOldMessage
                             : null;
+                    if (abiMismatch is not null && !definesPlugin)
+                    {
+                        logger.LogDebug("Skipping a DLL built for another Shoko.Abstractions that defines no IPlugin; {DllPath}", dllPath);
+                        continue;
+                    }
+
                     if (abiMismatch is not null)
                     {
                         logger.LogInformation("Skipping DLL. {Reason} ({DllName}, {Version})", abiMismatch, name, version);
@@ -493,6 +589,12 @@ public partial class PluginManager
                         metadataAttributeDict.TryGetValue(PackageDependencies, out var depsRaw) ? depsRaw : null,
                         out var dependencyErrors);
                     dependencyErrors.AddRange(PluginDependencyList.Validate(embeddedDependencies));
+                    if (dependencyErrors.Count > 0 && !definesPlugin)
+                    {
+                        logger.LogDebug("Skipping a DLL with an invalid embedded dependency list that defines no IPlugin; {DllPath}", dllPath);
+                        continue;
+                    }
+
                     if (dependencyErrors.Count > 0)
                     {
                         logger.LogError(
@@ -538,6 +640,13 @@ public partial class PluginManager
                     {
                         pluginTypes = assembly.GetExportedTypes();
                     }
+                    catch (Exception e) when (!definesPlugin)
+                    {
+                        // Such as a plugin's library loose in the plugins folder, whose own dependencies sit
+                        // beside the plugin's .deps.json rather than its own.
+                        logger.LogDebug("Skipping a DLL that defines no IPlugin and whose types cannot all be read ({Reason}); {DllPath}", e.Message, dllPath);
+                        continue;
+                    }
                     catch (Exception e)
                     {
                         logger.LogError(e, "Failed to get exported types from DLL. Ensure all dependencies are available; {DllPath}", dllPath);
@@ -582,6 +691,10 @@ public partial class PluginManager
                         .ToList();
                     if (pluginImpl.Count == 0)
                         continue;
+
+                    // A plugin whose IPlugin comes through a base class the metadata check cannot see.
+                    if (!definesPlugin && !isDependency && settings.Plugins.EnabledPlugins.TryAdd(name, true))
+                        settingsChanged = true;
 
                     if (pluginImpl.Count > 1)
                     {
