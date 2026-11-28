@@ -123,17 +123,49 @@ public class ShokoManagedFolderRepository(DatabaseFactory databaseFactory, IFile
         var folders = GetAll();
         foreach (var folder in folders)
         {
-            var folderPath = folder.Path;
-            if (string.Equals(path[..^1], folderPath, PlatformUtility.StringComparison) || path.StartsWith(folderPath, PlatformUtility.StringComparison))
-            {
-                var filePath = PlatformUtility.NormalizePath(path[folderPath.Length..], stripLeadingSlash: true);
-                if (filePath is "")
-                    filePath = null;
-                return (folder, filePath);
-            }
+            if (!TryGetPathWithinFolder(path, folder.Path, out var pathWithinFolder))
+                continue;
+
+            var filePath = PlatformUtility.NormalizePath(pathWithinFolder, stripLeadingSlash: true);
+            if (filePath is "")
+                filePath = null;
+            return (folder, filePath);
         }
 
         return default;
+    }
+
+    /// <summary>
+    ///   Checks whether a path is a folder's own path or lies within it,
+    ///   matching on a directory separator boundary, so <c>/mnt/tv</c> does not
+    ///   claim <c>/mnt/tv shows/file.mkv</c>.
+    /// </summary>
+    /// <param name="path">The absolute path, in the platform's format.</param>
+    /// <param name="folderPath">
+    ///   The folder's absolute path, in the platform's format, with or without
+    ///   a trailing separator.
+    /// </param>
+    /// <param name="pathWithinFolder">
+    ///   The rest of <paramref name="path"/> after the folder's path, starting
+    ///   with a separator, or empty when it is the folder itself.
+    /// </param>
+    /// <returns>Whether the path is the folder or lies within it.</returns>
+    internal static bool TryGetPathWithinFolder(string path, string folderPath, out string pathWithinFolder)
+    {
+        pathWithinFolder = string.Empty;
+        var root = folderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var rest = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!rest.StartsWith(root, PlatformUtility.StringComparison))
+            return false;
+
+        if (rest.Length == root.Length)
+            return true;
+
+        if (rest[root.Length] != Path.DirectorySeparatorChar && rest[root.Length] != Path.AltDirectorySeparatorChar)
+            return false;
+
+        pathWithinFolder = rest[root.Length..];
+        return true;
     }
 
     public override void Delete(ShokoManagedFolder folder)
