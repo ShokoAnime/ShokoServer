@@ -17,6 +17,7 @@ using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Services;
 using Shoko.Server.API.v3.Models.Release;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Release;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories;
@@ -302,7 +303,8 @@ public partial class File
 
         /// <summary>
         /// The absolute path for the file on the server. OS dependent to the
-        /// server's environment.
+        /// server's environment. Not given when the location's managed folder
+        /// is gone.
         /// </summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public string? AbsolutePath { get; set; }
@@ -324,7 +326,8 @@ public partial class File
             ManagedFolderID = location.ManagedFolderID;
             IsKept = location.IsKept;
             RelativePath = location.RelativePath;
-            AbsolutePath = includeAbsolutePaths ? location.Path : null;
+            // A location whose managed folder is gone has no absolute path.
+            AbsolutePath = includeAbsolutePaths ? location.TryGetPath() : null;
             IsAccessible = location.IsAvailable;
             IsSymbolicLink = location.IsSymbolicLink;
             SymbolicLinkTarget = location.SymbolicLinkTarget;

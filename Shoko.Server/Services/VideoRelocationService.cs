@@ -31,6 +31,7 @@ using Shoko.Abstractions.Video.Relocation;
 using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Scheduling;
+using Shoko.Server.Extensions;
 using Shoko.Server.MediaInfo.Subtitles;
 using Shoko.Server.Models.Release;
 using Shoko.Server.Models.Shoko;
@@ -547,7 +548,7 @@ public class VideoRelocationService(
             return;
         }
 
-        if (video.Files.DistinctBy(x => x.ManagedFolderID).All(x => x.ManagedFolder.DropFolderType is DropFolderType.Excluded))
+        if (video.Files.DistinctBy(x => x.ManagedFolderID).All(x => x.TryGetManagedFolder() is not { DropFolderType: not DropFolderType.Excluded }))
         {
             logger.LogTrace("All files for video are not in a drop destination or source. Skipping relocation for video: {FileName} (Video={VideoID})", fileName, video.LocalID);
             return;
@@ -575,8 +576,8 @@ public class VideoRelocationService(
 
     private async Task AutoRelocationForVideoFileCore(IVideoFile file, bool prioritize, bool chainAfterCurrent, CancellationToken cancellationToken)
     {
-        var locationPath = file.Path;
-        var folder = file is VideoLocal_Place place ? place.ManagedFolder : file.ManagedFolder;
+        var folder = file.TryGetManagedFolder();
+        var locationPath = file.TryGetPath();
         if (string.IsNullOrEmpty(locationPath) || folder is null)
         {
             logger.LogTrace("Invalid path or managed folder. Skipping relocation for video file: {Path}. (Video={VideoID}, Location={LocationID})", locationPath, file.VideoID, file.ID);
@@ -589,7 +590,7 @@ public class VideoRelocationService(
             return;
         }
 
-        if (file.ManagedFolder.DropFolderType is DropFolderType.Excluded)
+        if (folder.DropFolderType is DropFolderType.Excluded)
         {
             logger.LogTrace("Not in a drop destination or source. Skipping relocation for video file: {Path}. (Video={VideoID}, Location={LocationID})", locationPath, file.VideoID, file.ID);
             return;
@@ -644,8 +645,8 @@ public class VideoRelocationService(
             return RelocationResponse.FromError("Rename and Move are both set to false. Nothing to do.");
 
         // make sure we can find the file
-        var previousLocation = file.Path;
-        if (!fileSystem.FileExists(previousLocation))
+        var previousLocation = file.TryGetPath();
+        if (previousLocation is null || !fileSystem.FileExists(previousLocation))
             return RelocationResponse.FromError($"Could not find or access the file to move: {file.FileName} ({file.ID})");
 
         var retryPolicy = Policy
@@ -687,7 +688,9 @@ public class VideoRelocationService(
 
     public async Task<RelocationResponse> DirectlyRelocateFile(IVideoFile file, DirectlyRelocateRequest request)
     {
-        var dropFolder = file.ManagedFolder;
+        if (file.TryGetManagedFolder() is not { } dropFolder)
+            return RelocationResponse.FromError($"Unable to find managed folder for file with ID {file.ID}.");
+
         var oldRelativePath = file.RelativePath;
         var previousLocation = Path.Join(dropFolder.Path, oldRelativePath);
         try
@@ -706,8 +709,8 @@ public class VideoRelocationService(
         catch (Exception ex)
         {
             var errorMessage = ex.Message;
-            logger.LogError(ex, "An error occurred while trying to find a new file name for {FilePath}: {ErrorMessage}", file.Path, errorMessage);
-            return RelocationResponse.FromError($"An error occurred while trying to find a new file name for {file.Path}: {errorMessage}", ex);
+            logger.LogError(ex, "An error occurred while trying to find a new file name for {FilePath}: {ErrorMessage}", previousLocation, errorMessage);
+            return RelocationResponse.FromError($"An error occurred while trying to find a new file name for {previousLocation}: {errorMessage}", ex);
         }
     }
 
@@ -774,7 +777,7 @@ public class VideoRelocationService(
         var shouldAllowRelocationInsideDestination = allowRelocationInsideDestination ?? settings.Plugins.Renamer.AllowRelocationInsideDestinationOnImport;
 
         // Make sure the managed folder is reachable.
-        var managedFolder = (IManagedFolder?)place.ManagedFolder;
+        var managedFolder = place.TryGetManagedFolder();
         if (managedFolder is null)
             return RelocationResponse.FromError($"Unable to find managed folder for file with ID {place.VideoID}.");
 
@@ -1500,19 +1503,17 @@ public class VideoRelocationService(
                 if (vid.ED2K == args.File.Video.ED2K) continue;
 
                 var place = vid.Files.FirstOrDefault(b =>
-                    // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
-                    b.ManagedFolder is not null &&
-                    !b.ManagedFolder.DropFolderType.HasFlag(DropFolderType.Source) &&
+                    b.TryGetManagedFolder() is { } folder &&
+                    !folder.DropFolderType.HasFlag(DropFolderType.Source) &&
                     !string.IsNullOrWhiteSpace(b.RelativePath));
-                if (place is null) continue;
-
-                var placeFld = place.ManagedFolder;
+                if (place?.TryGetManagedFolder() is not { } placeFld)
+                    continue;
 
                 // check space
                 if (!skipDiskSpaceChecks && !ManagedFolderHasSpace(placeFld, args.File))
                     continue;
 
-                var placeDir = Path.GetDirectoryName(place.Path);
+                var placeDir = Path.GetDirectoryName(place.TryGetPath());
                 if (placeDir is null)
                     continue;
                 // ensure we aren't moving to the current directory

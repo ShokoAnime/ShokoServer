@@ -10,6 +10,7 @@ using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Events;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Services;
@@ -47,7 +48,7 @@ public class ShokoEventHandler
     {
         // The folder can be unresolvable if the place references a managed folder
         // that no longer exists (e.g. a folder removed while keeping records).
-        if (folder is null)
+        if (folder is null || vlp.TryGetPath() is null)
             return;
 
         var path = vlp.RelativePath;

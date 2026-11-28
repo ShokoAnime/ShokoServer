@@ -24,6 +24,7 @@ using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor.Abstractions;
+using Shoko.Server.Extensions;
 using Shoko.Server.Hashing;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Plugin;
@@ -433,7 +434,7 @@ public class VideoHashingService(
     public async Task<HashingResult> GetHashesForFile(IVideoFile file, bool useExistingHashes = true, bool skipFindRelease = false, bool skipEvents = false, CancellationToken cancellationToken = default)
     {
         EnsureLoaded();
-        var path = PlatformUtility.EnsureUsablePath(file.Path);
+        var path = PlatformUtility.EnsureUsablePath(file.TryGetPath() ?? throw new FileNotFoundException($"The file location {file.ID} has no path, as its managed folder is gone."));
         if (!fileSystem.FileExists(path))
             throw new FileNotFoundException($"File does not exist: {path}", path);
 
@@ -458,7 +459,7 @@ public class VideoHashingService(
     public async Task ScheduleGetHashesForFile(IVideoFile file, bool useExistingHashes = true, bool skipFindRelease = false, bool skipEvents = false, bool prioritize = false)
     {
         EnsureLoaded();
-        var path = PlatformUtility.EnsureUsablePath(file.Path);
+        var path = PlatformUtility.EnsureUsablePath(file.TryGetPath() ?? throw new FileNotFoundException($"The file location {file.ID} has no path, as its managed folder is gone."));
         if (!fileSystem.FileExists(path))
             throw new FileNotFoundException($"File does not exist: {path}", path);
 
@@ -621,21 +622,29 @@ public class VideoHashingService(
             }
         }
 
-        try
+        // A location removed as a duplicate, or one whose managed folder is gone, leaves no file to tell of.
+        if (wasDeleted || videoLocation.Path is null)
         {
-            VideoFileHashed?.Invoke(null, new(videoLocation.RelativePath, folder, videoLocation, video)
-            {
-                IsNewFile = isNewFile,
-                IsNewVideo = isNewVideo,
-                UsedExistingHashes = useExistingHashes,
-                SkipEvents = skipEvents,
-                Hashes = hashes,
-                Actor = ActorContext.CurrentActor,
-            });
+            logger.LogDebug("Not dispatching the hashed event for file location {LocationID}, as it was removed or has no path.", videoLocation.ID);
         }
-        catch (Exception ex)
+        else
         {
-            logger.LogError(ex, "Error occurred in 'VideoFileHashed' event");
+            try
+            {
+                VideoFileHashed?.Invoke(null, new(videoLocation.RelativePath, folder, videoLocation, video)
+                {
+                    IsNewFile = isNewFile,
+                    IsNewVideo = isNewVideo,
+                    UsedExistingHashes = useExistingHashes,
+                    SkipEvents = skipEvents,
+                    Hashes = hashes,
+                    Actor = ActorContext.CurrentActor,
+                });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Error occurred in 'VideoFileHashed' event");
+            }
         }
 
         var settings = settingsProvider.GetSettings();
@@ -957,7 +966,7 @@ public class VideoHashingService(
         logger.LogWarning("Found Duplicate File");
         logger.LogWarning("---------------------------------------------");
         logger.LogWarning("New File (to delete): {FullServerPath}", videoLocation.Path);
-        logger.LogWarning("Existing File (to keep): {FullServerPath}", dupPlace.Path);
+        logger.LogWarning("Existing File (to keep): {FullServerPath}", dupPlace.TryGetPath());
         logger.LogWarning("---------------------------------------------");
 
         var settings = settingsProvider.GetSettings();

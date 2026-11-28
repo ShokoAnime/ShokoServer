@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Plugin.LegacyPlex.Models.TVShow;
+using Shoko.Server.Models.Shoko;
 
 namespace Shoko.Plugin.LegacyPlex.TVShow;
 
@@ -35,7 +36,7 @@ internal class SVR_Episode : Episode
 
             var file = Helper.VideoService
                 .GetAllVideoFiles()
-                .FirstOrDefault(location => location.Path.EndsWith(filenameWithParent, StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(location => location is VideoLocal_Place { Path: { } path } && path.EndsWith(filenameWithParent, StringComparison.OrdinalIgnoreCase));
 
             return file?.Video.Episodes.FirstOrDefault();
         }

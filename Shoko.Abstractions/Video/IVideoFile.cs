@@ -87,6 +87,10 @@ public interface IVideoFile
     /// <summary>
     /// The absolute path leading to the location of the file. Uses an OS dependent directory separator.
     /// </summary>
+    /// <exception cref="System.NullReferenceException">
+    /// The location's <see cref="ManagedFolder"/> is gone, such as when it was
+    /// removed while its records were kept, so the location has no absolute path.
+    /// </exception>
     string Path { get; }
 
     /// <summary>
@@ -114,6 +118,10 @@ public interface IVideoFile
     /// <summary>
     /// The managed folder tied to the video file location.
     /// </summary>
+    /// <exception cref="System.NullReferenceException">
+    /// The managed folder is gone, such as when it was removed while its
+    /// records were kept.
+    /// </exception>
     IManagedFolder ManagedFolder { get; }
 
     /// <summary>
