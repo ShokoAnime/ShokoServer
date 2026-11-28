@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Namotion.Reflection;
+using Newtonsoft.Json.Linq;
 using Polly;
 using Shoko.Abstractions.Config;
 using Shoko.Abstractions.Config.Services;
@@ -24,6 +25,7 @@ using Shoko.Abstractions.Video.Events;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor.Abstractions;
+using Shoko.QueueProcessor.Orchestration;
 using Shoko.Server.Extensions;
 using Shoko.Server.Hashing;
 using Shoko.Server.Models.Shoko;
@@ -475,6 +477,50 @@ public class VideoHashingService(
             b => (b.FilePath, b.ForceHash, b.SkipFindRelease, b.SkipEvents) = (path, !useExistingHashes, skipFindRelease, skipEvents),
             JobPriorities.ForFileSize(file.Size, isNew: false, prioritize: prioritize)
         );
+    }
+
+    /// <summary>
+    ///   Removes the waiting hash jobs for files in a managed folder that no
+    ///   managed folder holds any longer, as when the folder is removed or
+    ///   moved, so they never run for a file outside of every managed folder.
+    ///   Running jobs are left alone.
+    /// </summary>
+    /// <param name="folderPath">The folder's absolute path, as it was.</param>
+    internal async Task RemoveQueuedHashJobsForFolder(string folderPath)
+    {
+        if (string.IsNullOrEmpty(folderPath) || serviceProvider.GetService<QueueOrchestrator>() is not { } orchestrator)
+            return;
+
+        folderPath = PlatformUtility.NormalizePath(folderPath, platformFormat: true);
+        var removed = 0;
+        foreach (var job in orchestrator.GetWaiting(int.MaxValue, 0, job => orchestrator.TryResolveType(job.JobType) == typeof(HashFileJob)))
+        {
+            if (ReadFilePath(job.JobDataJson) is not { Length: > 0 } filePath
+                || !ShokoManagedFolderRepository.TryGetPathWithinFolder(PlatformUtility.NormalizePath(filePath, platformFormat: true), folderPath, out _)
+                || managedFolderRepository.GetFromAbsolutePath(filePath).folder is not null)
+                continue;
+
+            await schedulerFactory.Remove(job.JobKey).ConfigureAwait(false);
+            removed++;
+        }
+
+        if (removed > 0)
+            logger.LogInformation("Removed {Count} queued hash jobs for files in managed folder: {Path}", removed, folderPath);
+
+        static string? ReadFilePath(string? json)
+        {
+            if (string.IsNullOrEmpty(json))
+                return null;
+
+            try
+            {
+                return JObject.Parse(json).Value<string>(nameof(HashFileJob.FilePath));
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
     }
 
     #region Internals

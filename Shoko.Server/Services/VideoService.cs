@@ -1443,7 +1443,12 @@ public class VideoService : IVideoService
             IsWatched = folderUpdate.WatchForNewFiles ?? current.IsWatched,
             IsNetworkShare = folderUpdate.HasIsNetworkShare ? folderUpdate.IsNetworkShare : current.IsNetworkShare,
         };
-        return _managedFolderRepository.SaveFolder(managedFolder);
+        var previousPath = current.Path;
+        var saved = _managedFolderRepository.SaveFolder(managedFolder);
+        if (!string.Equals(previousPath, saved.Path, StringComparison.Ordinal))
+            RemoveQueuedHashJobsForFolder(previousPath);
+
+        return saved;
     }
 
     public async Task RemoveManagedFolder(IManagedFolder folder, bool keepRecords = false, bool skipEvents = false)
@@ -1451,6 +1456,7 @@ public class VideoService : IVideoService
         if (keepRecords)
         {
             _managedFolderRepository.Delete(folder.ID);
+            await _videoHashingService.RemoveQueuedHashJobsForFolder(folder.Path);
             return;
         }
 
@@ -1463,8 +1469,27 @@ public class VideoService : IVideoService
             await RemoveRecordWithOpenTransaction(session, vid, affectedSeries, skipEvents);
 
         _managedFolderRepository.Delete(folder.ID);
+        await _videoHashingService.RemoveQueuedHashJobsForFolder(folder.Path);
         await Task.WhenAll(affectedSeries.Select(a => _scheduler.StartJob<RefreshAnimeStatsJob>(b => b.AnimeID = a.AniDB_ID, ct: CancellationToken.None)));
     }
+
+    /// <summary>
+    ///   Removes the waiting hash jobs for files in a folder's old path in the
+    ///   background, as the update itself does not wait on the queue.
+    /// </summary>
+    /// <param name="folderPath">The folder's old path.</param>
+    private void RemoveQueuedHashJobsForFolder(string folderPath)
+        => Task.Run(async () =>
+        {
+            try
+            {
+                await _videoHashingService.RemoveQueuedHashJobsForFolder(folderPath);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Unable to remove the queued hash jobs for the old path of a managed folder: {Path}", folderPath);
+            }
+        });
 
     public async Task ScanManagedFolder(IManagedFolder folder, ManagedFolderScanOptions? options = null)
         => await ScanManagedFolder((ShokoManagedFolder)folder, options ?? ManagedFolderScanOptions.Default, null, CancellationToken.None);
