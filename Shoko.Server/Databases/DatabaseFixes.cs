@@ -716,6 +716,29 @@ public partial class DatabaseFixes
         _logger.Info($"Moved {total} TMDB images on disc. Skipped {skipped} images.");
     }
 
+    /// <summary>
+    ///   Reads the source an old AniDB file row stored. Older versions kept
+    ///   AniDB's own spelling ("HD-DVD", "Blu-ray", "www", "LD"), newer ones the
+    ///   enum's names ("HDDVD", "BluRay", "Web", "LaserDisc"); both are read,
+    ///   ignoring case and punctuation, and anything else is unknown.
+    /// </summary>
+    /// <param name="source">The stored text.</param>
+    /// <returns>The release source.</returns>
+    internal static ReleaseSource ParseLegacyFileSource(string? source)
+        => string.Concat((source ?? string.Empty).Where(char.IsLetterOrDigit)).ToLowerInvariant() switch
+        {
+            "tv" or "dtv" or "hdtv" => ReleaseSource.TV,
+            "dvd" or "hkdvd" or "hddvd" => ReleaseSource.DVD,
+            "vhs" => ReleaseSource.VHS,
+            "camcorder" => ReleaseSource.Camera,
+            "vcd" or "svcd" => ReleaseSource.VCD,
+            "ld" or "laserdisc" => ReleaseSource.LaserDisc,
+            "bluray" => ReleaseSource.BluRay,
+            "web" or "www" => ReleaseSource.Web,
+            "8mm" or "16mm" or "35mm" or "8mmfilm" or "16mmfilm" or "35mmfilm" or "film8mm" or "film16mm" or "film35mm" => ReleaseSource.Film,
+            _ => ReleaseSource.Unknown,
+        };
+
     public static void MoveAnidbFileDataToReleaseInfoFormat()
     {
         using var session = ISystemService.StaticServices.GetRequiredService<DatabaseFactory>().SessionFactory.OpenSession();
@@ -903,7 +926,11 @@ public partial class DatabaseFixes
                     Value = video.CRC32,
                 });
         }
-        RepoFactory.VideoLocalHashDigest.Save(videoLocalHashDigests);
+        // A run that failed further on has saved its digests already, and this one runs again.
+        var savedDigests = RepoFactory.VideoLocalHashDigest.GetAll()
+            .Select(digest => (digest.VideoLocalID, digest.Type))
+            .ToHashSet();
+        RepoFactory.VideoLocalHashDigest.Save(videoLocalHashDigests.Where(digest => !savedDigests.Contains((digest.VideoLocalID, digest.Type))).ToList());
 
         // create the releases using the above info
         var systemService = ISystemService.StaticServices.GetRequiredService<SystemService>();
@@ -986,26 +1013,7 @@ public partial class DatabaseFixes
                     (!string.IsNullOrEmpty(anidbFile.FileName) && creditlessRegex.IsMatch(anidbFile.FileName)) ||
                     (video?.Places is { Count: > 0 } places && places.Any(x => creditlessRegex.IsMatch(x.FileName)));
                 storedReleaseInfo.IsCorrupted = anidbFile.IsDeprecated;
-                storedReleaseInfo.Source = Enum.Parse<GetFile_Source>(anidbFile.File_Source, ignoreCase: true) switch
-                {
-                    GetFile_Source.TV => ReleaseSource.TV,
-                    GetFile_Source.DTV => ReleaseSource.TV,
-                    GetFile_Source.HDTV => ReleaseSource.TV,
-                    GetFile_Source.DVD => ReleaseSource.DVD,
-                    GetFile_Source.HKDVD => ReleaseSource.DVD,
-                    GetFile_Source.HDDVD => ReleaseSource.DVD,
-                    GetFile_Source.VHS => ReleaseSource.VHS,
-                    GetFile_Source.Camcorder => ReleaseSource.Camera,
-                    GetFile_Source.VCD => ReleaseSource.VCD,
-                    GetFile_Source.SVCD => ReleaseSource.VCD,
-                    GetFile_Source.LaserDisc => ReleaseSource.LaserDisc,
-                    GetFile_Source.BluRay => ReleaseSource.BluRay,
-                    GetFile_Source.Web => ReleaseSource.Web,
-                    GetFile_Source.Film8mm => ReleaseSource.Film,
-                    GetFile_Source.Film16mm => ReleaseSource.Film,
-                    GetFile_Source.Film35mm => ReleaseSource.Film,
-                    _ => ReleaseSource.Unknown,
-                };
+                storedReleaseInfo.Source = ParseLegacyFileSource(anidbFile.File_Source);
                 storedReleaseInfo.ProvidedFileSize = fileSize;
                 storedReleaseInfo.Hashes = [
                     new() { Type = "ED2K", Value = ed2k },
