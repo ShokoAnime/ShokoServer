@@ -5,6 +5,7 @@ using System.Linq;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.User;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 
 namespace Shoko.Server.Models.Shoko;
@@ -110,7 +111,7 @@ public class AnimeEpisode_User : IEpisodeUserData
 
     int IUserData.UserID => UserID;
 
-    DateTime IUserData.LastUpdatedAt => LastUpdated;
+    DateTime IUserData.LastUpdatedAt => LastUpdated.FromLocalColumn();
 
     IUser IUserData.User => RepoFactory.ShokoUser.GetByID(UserID) ??
         throw new NullReferenceException($"Unable to find IUser with the given id. (User={UserID})");
@@ -125,12 +126,12 @@ public class AnimeEpisode_User : IEpisodeUserData
 
     int IEpisodeUserData.PlaybackCount => WatchedCount;
 
-    DateTime? IEpisodeUserData.LastPlayedAt => WatchedDate;
+    DateTime? IEpisodeUserData.LastPlayedAt => WatchedDate.FromLocalColumn();
 
     // Skim it at runtime until we decide to cache it in the DB.
     DateTime? IEpisodeUserData.LastVideoPlayedAt
         => (AnimeEpisode?.VideoLocals ?? [])
-            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate)
+            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();
@@ -138,7 +139,7 @@ public class AnimeEpisode_User : IEpisodeUserData
     // Skim it at runtime until we decide to cache it in the DB.
     DateTime? IEpisodeUserData.LastVideoUpdatedAt
         => (AnimeEpisode?.VideoLocals ?? [])
-            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.LastUpdated)
+            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.LastUpdated.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();

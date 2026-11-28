@@ -9,6 +9,7 @@ using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image.CrossReferences;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Stub;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Interfaces;
 using Shoko.Server.Models.Metadata;
 using Shoko.Server.Repositories;
@@ -64,7 +65,8 @@ public class AniDB_Character : ICharacter, IInlineTextSource
 
     #region IWithUpdateDate Implementation
 
-    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdated;
+    // AniDB gives the day of its last update, not a local time.
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdated.FromUtcColumn();
 
     #endregion
 

@@ -348,7 +348,7 @@ public class AnidbAnimeCatalog(
     /// <returns>The current and last listed seasons, and the time they are as of, in UTC.</returns>
     private ((int Year, YearlySeason Season) Current, (int Year, YearlySeason Season) Last, DateTime Now) GetListedSeasons(DateTime? at)
     {
-        var now = at is { } value ? AiringReadContext.ToUtc(value) : _timeProvider.GetUtcNow().UtcDateTime;
+        var now = at is { } value ? value.FromUtcColumn() : _timeProvider.GetUtcNow().UtcDateTime;
         // The server's own day, as the season of an entry still airing goes by.
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, _timeProvider.LocalTimeZone));
         var current = SeasonCalendar.GetYearlySeason(today);

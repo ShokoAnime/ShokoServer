@@ -12,6 +12,7 @@ using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.User;
 using Shoko.Abstractions.Utilities;
+using Shoko.Server.Extensions;
 using Shoko.Server.Plugin;
 using Shoko.Server.Telemetry;
 using Shoko.Server.Utilities;
@@ -360,7 +361,7 @@ public sealed class SuspensionService : ISuspensionService, IDisposable
     internal void Suspend(Type providerType, SuspensionKind kind, string? reason, DateTime? resumesAt, bool isLiftable)
     {
         var entry = Require(providerType);
-        var end = resumesAt is { } value ? ToUtc(value) : (DateTime?)null;
+        var end = resumesAt is { } value ? value.FromUtcColumn() : (DateTime?)null;
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         if (end <= now)
             return;
@@ -511,13 +512,6 @@ public sealed class SuspensionService : ISuspensionService, IDisposable
                 : suspensions.Max(suspension => suspension.ResumesAt),
         };
     }
-
-    private static DateTime ToUtc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Local => value.ToUniversalTime(),
-        DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-        _ => value,
-    };
 
     private void Raise(SuspensionChangedEventArgs args)
     {

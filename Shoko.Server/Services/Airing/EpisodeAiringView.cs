@@ -5,6 +5,7 @@ using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Anidb;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Shoko;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Airing;
 using Shoko.Server.Repositories;
 using Shoko.Server.Utilities;
@@ -132,8 +133,8 @@ internal sealed class EpisodeAiringView : IEpisodeAiring
             _pinnedID = row.EpisodeID;
         }
 
-        AiredAt = row.AiredAt;
-        OriginalAiredAt = row.OriginalAiredAt;
+        AiredAt = row.AiredAt.FromUtcColumn();
+        OriginalAiredAt = row.OriginalAiredAt.FromUtcColumn();
         IsDelayed = row.IsDelayed;
         _providerKind = row.Kind;
     }
@@ -179,8 +180,8 @@ internal sealed class EpisodeAiringView : IEpisodeAiring
         SequenceNumber = sequenceNumber;
         _pinnedSource = episodeSource;
         _pinnedID = episodeID;
-        AiredAt = airedAt;
-        OriginalAiredAt = originalAiredAt;
+        AiredAt = airedAt.FromUtcColumn();
+        OriginalAiredAt = originalAiredAt.FromUtcColumn();
         IsDelayed = false;
         IsEstimated = true;
         _providerKind = EpisodeAiringKind.Normal;
@@ -394,10 +395,10 @@ internal sealed class EpisodeAiringView : IEpisodeAiring
     }
 
     /// <inheritdoc/>
-    public DateTime CreatedAt => _row?.CreatedAt ?? _schedule.LastUpdatedAt;
+    public DateTime CreatedAt => (_row?.CreatedAt ?? _schedule.LastUpdatedAt).FromUtcColumn();
 
     /// <inheritdoc/>
-    public DateTime LastUpdatedAt => _row?.LastUpdatedAt ?? _schedule.LastUpdatedAt;
+    public DateTime LastUpdatedAt => (_row?.LastUpdatedAt ?? _schedule.LastUpdatedAt).FromUtcColumn();
 
     /// <summary>
     /// Resolve the AniDB and shoko views of the episode this airing was read

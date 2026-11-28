@@ -5,6 +5,7 @@ using System.Linq;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Enums;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Airing;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services.Airing;
@@ -92,8 +93,8 @@ public partial class AiringScheduleService
             {
                 Key = entry.Key,
                 EpisodeKey = entry.LineKey,
-                AiredAt = entry.Data.AiredAt,
-                OriginalAiredAt = entry.Data.OriginalAiredAt,
+                AiredAt = entry.Data.AiredAt.FromUtcColumn(),
+                OriginalAiredAt = entry.Data.OriginalAiredAt.FromUtcColumn(),
                 IsDelayed = entry.Data.IsDelayed,
                 Kind = entry.Data.Kind,
             })
@@ -156,8 +157,8 @@ public partial class AiringScheduleService
                 entry.Kind = submission.Data.Kind;
             }
 
-            entry.AiredAt = airing.AiredAt;
-            entry.OriginalAiredAt = airing.OriginalAiredAt;
+            entry.AiredAt = airing.AiredAt.FromUtcColumn();
+            entry.OriginalAiredAt = airing.OriginalAiredAt.FromUtcColumn();
             entry.IsDelayed = airing.IsDelayed;
             // A row a write hands back exactly as it is stored is left alone,
             // timestamp and all, and reported in none of the three lists.

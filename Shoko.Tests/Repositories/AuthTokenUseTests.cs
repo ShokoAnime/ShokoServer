@@ -9,7 +9,7 @@ namespace Shoko.Tests.Repositories;
 
 /// <summary>
 ///   A token's use is written at most once per five minutes, and a stored
-///   token is handed out with its ID and times.
+///   token is handed out with its ID and times, in UTC.
 /// </summary>
 public class AuthTokenUseTests
 {
@@ -43,7 +43,11 @@ public class AuthTokenUseTests
 
         var token = stored.ToApiToken(user);
 
-        Assert.Equal((42, "desktop", "key", _now.AddDays(-1), _now), (token.ID, token.Device, token.Token, token.CreatedAt, token.LastUsedAt));
+        Assert.Equal(
+            (42, "desktop", "key", _now.AddDays(-1).ToUniversalTime(), _now.ToUniversalTime()),
+            (token.ID, token.Device, token.Token, token.CreatedAt, token.LastUsedAt)
+        );
+        Assert.Equal(DateTimeKind.Utc, token.CreatedAt?.Kind);
         Assert.DoesNotContain("key", token.ToString());
     }
 }

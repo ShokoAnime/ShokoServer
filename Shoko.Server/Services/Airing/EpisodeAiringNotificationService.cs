@@ -10,6 +10,7 @@ using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Server.API.v3.Models.Airing;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Internal;
 using Shoko.Server.Repositories;
 using Shoko.Server.Server;
@@ -289,7 +290,7 @@ public sealed class EpisodeAiringNotificationService : BackgroundService
             if (airing.AiredAt is not { } airedAt)
                 continue;
 
-            airedAt = airedAt.ToUtc();
+            airedAt = airedAt.FromUtcColumn();
             if (airedAt <= from || airedAt > to)
                 continue;
 
@@ -351,7 +352,7 @@ public sealed class EpisodeAiringNotificationService : BackgroundService
     internal void SkipForward(DateTime minute)
     {
         _started = true;
-        var previous = RepoFactory.ScheduledUpdate.GetByUpdateType((int)ScheduledUpdateType.EpisodeAiringNotifications)?.LastUpdate.ToUtc();
+        var previous = RepoFactory.ScheduledUpdate.GetByUpdateType((int)ScheduledUpdateType.EpisodeAiringNotifications)?.LastUpdate.FromUtcColumn();
         if (previous is { } through && through < minute)
             _logger.LogInformation(
                 "Skipping {Gap} of episode airing notifications: the last one was dispatched through {Through:o}, and stale airings are not replayed.",

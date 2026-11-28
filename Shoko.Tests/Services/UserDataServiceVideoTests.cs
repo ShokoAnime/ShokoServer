@@ -140,7 +140,8 @@ public class UserDataServiceVideoTests
 
         var result = await harness.Service.SetVideoWatchedStatus(harness.Video, harness.User, watched: true, watchedAt: watchedAt);
 
-        Assert.Equal(watchedAt, result.LastPlayedAt);
+        Assert.Equal(watchedAt.ToUniversalTime(), result.LastPlayedAt);
+        Assert.Equal(DateTimeKind.Utc, result.LastPlayedAt!.Value.Kind);
         Assert.Equal(watchedAt, harness.Stored!.WatchedDate);
     }
 
@@ -198,8 +199,23 @@ public class UserDataServiceVideoTests
         // Stored as local, otherwise an unchanged date from a UTC source reads as a change every
         // time it is compared against the stored local one. Asserted on the kind as well as the
         // value, so this still means something when the tests run on a machine set to UTC.
-        Assert.Equal(utc.ToLocalTime(), result.LastPlayedAt);
+        Assert.Equal(utc.ToLocalTime(), harness.Stored!.WatchedDate);
         Assert.Equal(DateTimeKind.Local, harness.Stored!.WatchedDate!.Value.Kind);
+        Assert.Equal(utc, result.LastPlayedAt);
+    }
+
+    [Fact]
+    public async Task AnUpdateTimeGivenInUtcIsStoredAsLocalTime()
+    {
+        using var harness = Create();
+        var utc = new DateTime(2024, 5, 1, 12, 0, 0, DateTimeKind.Utc);
+
+        var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User, new() { LastPlayedAt = utc, LastUpdatedAt = utc });
+
+        Assert.Equal(utc.ToLocalTime(), harness.Stored!.LastUpdated);
+        Assert.Equal(DateTimeKind.Local, harness.Stored!.LastUpdated.Kind);
+        Assert.Equal(utc, result.LastUpdatedAt);
+        Assert.Equal(DateTimeKind.Utc, result.LastUpdatedAt.Kind);
     }
 
     #endregion
@@ -327,7 +343,7 @@ public class UserDataServiceVideoTests
         // A client without event names repeats its position past the end until it stops.
         var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User, new() { ProgressPosition = s_duration * 0.99 });
 
-        Assert.Equal(watchedAt, result.LastPlayedAt);
+        Assert.Equal(watchedAt.ToUniversalTime(), result.LastPlayedAt);
         Assert.Equal(1, result.PlaybackCount);
         Assert.False(raised);
     }

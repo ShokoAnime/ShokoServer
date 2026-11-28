@@ -8,6 +8,7 @@ using Shoko.Abstractions.Metadata.Containers;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image.CrossReferences;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Metadata.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
@@ -121,10 +122,16 @@ public class Metadata_Character : ICharacter, IMetadataStoreRow<Metadata_Charact
 
     #endregion
 
+    #region IWithCreationDate Implementation
+
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    #endregion
+
     #region IWithUpdateDate Implementation
 
     // A stub was never written by its source.
-    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt ?? DateTime.UnixEpoch;
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn() ?? DateTime.UnixEpoch;
 
     #endregion
 

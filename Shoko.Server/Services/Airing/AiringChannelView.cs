@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Airing;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Airing;
 
 namespace Shoko.Server.Services.Airing;
@@ -47,5 +48,5 @@ internal sealed class AiringChannelView : IAiringChannel
     public bool IsHidden => _row.IsHidden;
 
     /// <inheritdoc/>
-    public DateTime CreatedAt => _row.CreatedAt;
+    public DateTime CreatedAt => _row.CreatedAt.FromUtcColumn();
 }

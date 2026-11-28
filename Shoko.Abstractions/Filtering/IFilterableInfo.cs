@@ -288,12 +288,14 @@ public interface IFilterableInfo
     PartialDateOnly? LastAirDate { get; }
 
     /// <summary>
-    /// When it was first added to the collection
+    /// When it was first added to the collection, in the server's local time,
+    /// as every date the filters compare is.
     /// </summary>
     DateTime AddedDate { get; }
 
     /// <summary>
-    /// When it was most recently added to the collection
+    /// When it was most recently added to the collection, in the server's
+    /// local time, as every date the filters compare is.
     /// </summary>
     DateTime? LastAddedDate { get; }
 

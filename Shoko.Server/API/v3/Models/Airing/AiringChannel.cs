@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using Shoko.Abstractions.Metadata.Airing;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.API.v3.Models.Airing;
 
@@ -61,7 +62,7 @@ public class AiringChannel(IAiringChannel channel)
     /// When the channel was first registered.
     /// </summary>
     [Required]
-    public DateTime CreatedAt { get; init; } = channel.CreatedAt.ToUtc();
+    public DateTime CreatedAt { get; init; } = channel.CreatedAt.FromUtcColumn();
 }
 
 /// <summary>

@@ -322,17 +322,6 @@ public class MetadataEntryControllerTests
         Assert.Equal(1, model.SeasonCount);
     }
 
-    [Theory]
-    [InlineData(DateTimeKind.Utc)]
-    [InlineData(DateTimeKind.Unspecified)]
-    public void AnAirTimeIsSentAsUtc(DateTimeKind kind)
-    {
-        var time = MetadataModelBuilder.AsUtc(new DateTime(2026, 9, 26, 16, 50, 0, kind));
-
-        Assert.Equal(DateTimeKind.Utc, time.Kind);
-        Assert.Equal(new DateTime(2026, 9, 26, 16, 50, 0, DateTimeKind.Utc), time);
-    }
-
     [Fact]
     public void AniDBAndShokoEntriesFollowTheUsersRestrictions()
     {

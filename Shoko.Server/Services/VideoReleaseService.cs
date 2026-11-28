@@ -26,6 +26,7 @@ using Shoko.Abstractions.Video.Release;
 using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.CrossReference;
 using Shoko.Server.Models.Release;
 using Shoko.Server.Models.Shoko;
@@ -462,8 +463,8 @@ public class VideoReleaseService(
                     ReleaseInfo = null,
                     IsSaved = true,
                     IsAutomatic = true,
-                    StartedAt = startedAt,
-                    CompletedAt = startedAt,
+                    StartedAt = startedAt.FromLocalColumn(),
+                    CompletedAt = startedAt.FromLocalColumn(),
                     Exception = null,
                     AttemptedProviders = providerList,
                     SelectedProvider = null,
@@ -547,8 +548,8 @@ public class VideoReleaseService(
             ReleaseInfo = releaseInfo,
             IsSaved = !wasDeleted,
             IsAutomatic = true,
-            StartedAt = attempt.AttemptStartedAt,
-            CompletedAt = attempt.AttemptEndedAt,
+            StartedAt = attempt.AttemptStartedAt.FromLocalColumn(),
+            CompletedAt = attempt.AttemptEndedAt.FromLocalColumn(),
             Exception = exception,
             AttemptedProviders = providerList,
             SelectedProvider = selectedProvider,
@@ -836,8 +837,8 @@ public class VideoReleaseService(
                 ReleaseInfo = releaseInfo,
                 IsSaved = saveRelease && !videoDeleted,
                 IsAutomatic = isAutomatic,
-                StartedAt = startedAt,
-                CompletedAt = completedAt,
+                StartedAt = startedAt.FromLocalColumn(),
+                CompletedAt = completedAt.FromLocalColumn(),
                 Exception = exception,
                 AttemptedProviders = providerList,
                 SelectedProvider = selectedProvider,
@@ -1002,8 +1003,8 @@ public class VideoReleaseService(
         {
             ProviderName = release.ProviderName,
             EmbeddedAttemptProviderNames = release.ProviderName,
-            AttemptStartedAt = DateTime.UtcNow,
-            AttemptEndedAt = DateTime.UtcNow,
+            AttemptStartedAt = DateTime.Now,
+            AttemptEndedAt = DateTime.Now,
             ED2K = video.ED2K,
             FileSize = video.Size,
         }, skipEvents, autoManagement: true);

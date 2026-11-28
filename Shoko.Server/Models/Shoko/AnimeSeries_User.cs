@@ -6,6 +6,7 @@ using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.User;
 using Shoko.Abstractions.User.Enums;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 
 namespace Shoko.Server.Models.Shoko;
@@ -146,7 +147,7 @@ public class AnimeSeries_User : ISeriesUserData
 
     int IUserData.UserID => UserID;
 
-    DateTime IUserData.LastUpdatedAt => LastUpdated;
+    DateTime IUserData.LastUpdatedAt => LastUpdated.FromLocalColumn();
 
     IUser IUserData.User => RepoFactory.ShokoUser.GetByID(UserID) ??
         throw new NullReferenceException($"Unable to find IUser with the given id. (User={UserID})");
@@ -159,19 +160,19 @@ public class AnimeSeries_User : ISeriesUserData
 
     int ISeriesUserData.VideoPlaybackCount => WatchedCount;
 
-    DateTime? ISeriesUserData.LastEpisodePlayedAt => WatchedDate;
+    DateTime? ISeriesUserData.LastEpisodePlayedAt => WatchedDate.FromLocalColumn();
 
-    DateTime? ISeriesUserData.LastEpisodeUpdatedAt => LastEpisodeUpdate;
+    DateTime? ISeriesUserData.LastEpisodeUpdatedAt => LastEpisodeUpdate.FromLocalColumn();
 
     // Skim it at runtime until we decide to cache it in the DB.
     DateTime? ISeriesUserData.LastVideoPlayedAt
         => (AnimeSeries?.VideoLocals ?? [])
-            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate)
+            .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();
 
-    DateTime? ISeriesUserData.LastVideoUpdatedAt => LastVideoUpdate;
+    DateTime? ISeriesUserData.LastVideoUpdatedAt => LastVideoUpdate.FromLocalColumn();
 
     IReadOnlyList<string> ISeriesUserData.UserTags => UserTags;
 

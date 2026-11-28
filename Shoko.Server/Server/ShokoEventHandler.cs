@@ -163,7 +163,7 @@ public class ShokoEventHandler
             SessionID = session.SessionID,
             VideoIDs = session.VideoIDs,
             AbsolutePaths = session.AbsolutePaths,
-            StartedAt = session.StartedAt,
+            StartedAt = session.StartedAt.ToUniversalTime(),
             Progress = 0,
             SucceededCreqCount = 0,
             FailedCreqCount = 0,
@@ -185,8 +185,8 @@ public class ShokoEventHandler
             ED2Ks = session.IsSuccess ? session.ED2Ks.ToList() : null,
             Message = session.StandardOutput,
             ErrorMessage = string.IsNullOrEmpty(session.StandardError) ? null : session.StandardError,
-            StartedAt = session.StartedAt,
-            EndedAt = session.EndedAt,
+            StartedAt = session.StartedAt.ToUniversalTime(),
+            EndedAt = session.EndedAt?.ToUniversalTime(),
         });
     }
 
@@ -224,8 +224,8 @@ public class ShokoEventHandler
         {
             SessionID = session.SessionID,
             Message = session.StandardOutput,
-            StartedAt = session.StartedAt,
-            EndedAt = session.EndedAt,
+            StartedAt = session.StartedAt.ToUniversalTime(),
+            EndedAt = session.EndedAt?.ToUniversalTime(),
         });
     }
 }

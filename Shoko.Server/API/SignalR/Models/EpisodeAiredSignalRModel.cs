@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Server.API.v3.Models.Airing;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.API.SignalR.Models;
 
@@ -35,7 +36,7 @@ public class EpisodeAiredSignalRModel
     /// <param name="airings">The airings to include.</param>
     public EpisodeAiredSignalRModel(DateTime airedAt, IEnumerable<IEpisodeAiring> airings)
     {
-        AiredAt = airedAt.ToUtc();
+        AiredAt = airedAt.FromUtcColumn();
         Airings = airings.Select(airing => new EpisodeAiring(airing)).ToList();
     }
 

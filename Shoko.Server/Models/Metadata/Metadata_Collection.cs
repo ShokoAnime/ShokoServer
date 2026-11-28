@@ -5,6 +5,7 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Containers;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image.CrossReferences;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Metadata.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
@@ -141,6 +142,10 @@ public class Metadata_Collection : IMovieCollection, IMetadataStoreRow<Metadata_
     #region ICollection Implementation
 
     DateTime? ICollection.LastRefreshedAt => LastRefreshedAt?.ToUniversalTime();
+
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
 
     #endregion
 

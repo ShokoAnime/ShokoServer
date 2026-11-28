@@ -11,6 +11,7 @@ using Shoko.Abstractions.Metadata.Image.CrossReferences;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Metadata.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Utilities;
@@ -270,6 +271,10 @@ public class Metadata_Movie : IMovie, IMetadataStoreRow<Metadata_Movie>, IMetada
     #region IMovie Implementation
 
     DateTime? IMovie.LastRefreshedAt => LastRefreshedAt?.ToUniversalTime();
+
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
 
     IReadOnlyList<int> IMovie.ShokoSeriesIDs => [.. ((IMovie)this).ShokoSeries.Select(series => series.LocalID)];
 

@@ -18,7 +18,7 @@ namespace Shoko.Abstractions.User;
 ///   the key never ends up in a log or a stored copy by accident.
 /// </param>
 /// <param name="ExpiresAt">
-///   The optional expiration time, or <c>null</c> if it never expires.
+///   The optional expiration time, in UTC, or <c>null</c> if it never expires.
 /// </param>
 public record ApiToken(
     IUser User,
@@ -35,14 +35,13 @@ public record ApiToken(
     public int ID { get; init; }
 
     /// <summary>
-    ///   When the token was made, in the server's local time as
-    ///   <see cref="ExpiresAt"/> is, or <c>null</c> when it is not known, as
-    ///   for a token made before the server kept it.
+    ///   When the token was made, in UTC, or <c>null</c> when it is not known,
+    ///   as for a token made before the server kept it.
     /// </summary>
     public DateTime? CreatedAt { get; init; }
 
     /// <summary>
-    ///   When the token was last used, in the server's local time, to within
+    ///   When the token was last used, in UTC, to within
     ///   five minutes: a use is only written once the stored time is that
     ///   old. <c>null</c> when it was not used since the server kept it.
     /// </summary>

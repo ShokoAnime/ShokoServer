@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Shoko.Abstractions.User;
 using Shoko.Abstractions.Video;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 
 namespace Shoko.Server.Models.Shoko;
@@ -67,7 +68,7 @@ public class VideoLocal_User : IVideoUserData
 
     int IUserData.UserID => UserID;
 
-    DateTime IUserData.LastUpdatedAt => LastUpdated;
+    DateTime IUserData.LastUpdatedAt => LastUpdated.FromLocalColumn();
 
     IUser IUserData.User => User ??
         throw new NullReferenceException($"Unable to find IUser with the given id. (User={UserID})");
@@ -82,7 +83,7 @@ public class VideoLocal_User : IVideoUserData
 
     TimeSpan IVideoUserData.ProgressPosition => ProgressPosition ?? TimeSpan.Zero;
 
-    DateTime? IVideoUserData.LastPlayedAt => WatchedDate;
+    DateTime? IVideoUserData.LastPlayedAt => WatchedDate.FromLocalColumn();
 
     IVideo? IVideoUserData.Video => VideoLocal;
 

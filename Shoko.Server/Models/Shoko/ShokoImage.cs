@@ -5,9 +5,11 @@ using System.IO;
 using System.Linq;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata;
+using Shoko.Abstractions.Metadata.Containers;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image;
 using Shoko.Abstractions.Metadata.Image.CrossReferences;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
 using Shoko.Server.Utilities;
@@ -65,12 +67,12 @@ public class ShokoImage : IImage
     public string ContentType { get; set; } = ContentTypeHelper.UnknownMimeType;
 
     /// <summary>
-    /// When the Image record was created.
+    /// When the Image record was created, in UTC.
     /// </summary>
     public DateTime CreatedAt { get; set; }
 
     /// <summary>
-    /// When the Image was last updated (downloaded, xref created/updated, metadata changed).
+    /// When the Image was last updated (downloaded, xref created/updated, metadata changed), in UTC.
     /// </summary>
     public DateTime LastUpdatedAt { get; set; }
 
@@ -80,6 +82,12 @@ public class ShokoImage : IImage
 
     /// <inheritdoc/>
     ImageEntityType IImage.Type => ImageEntityType.None;
+
+    /// <inheritdoc/>
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromUtcColumn();
+
+    /// <inheritdoc/>
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromUtcColumn();
 
     /// <inheritdoc/>
     public bool IsDesired => RepoFactory.ShokoImage_Entity.AnyByImageID(ID, xref => xref.IsEnabled && xref.IsDesired);

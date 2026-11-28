@@ -6,6 +6,7 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Anidb;
 using Shoko.Abstractions.Metadata.Containers;
 using Shoko.Abstractions.Metadata.Enums;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 
 namespace Shoko.Server.Models.AniDB;
@@ -20,7 +21,8 @@ public class AniDB_Anime_Tag_Abstract(AniDB_Tag tag, AniDB_Anime_Tag xref) : IAn
 
     #region IWithUpdateDate Implementation
 
-    DateTime IWithUpdateDate.LastUpdatedAt => tag.LastUpdated.ToUniversalTime();
+    // AniDB gives the day of its last update, not a local time.
+    DateTime IWithUpdateDate.LastUpdatedAt => tag.LastUpdated.FromUtcColumn();
 
     #endregion
 

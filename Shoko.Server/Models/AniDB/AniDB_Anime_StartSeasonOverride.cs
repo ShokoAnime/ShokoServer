@@ -1,6 +1,7 @@
 using System;
 using Shoko.Abstractions.Metadata.Anidb.Models;
 using Shoko.Abstractions.Metadata.Enums;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.Models.AniDB;
 
@@ -59,7 +60,7 @@ public class AniDB_Anime_StartSeasonOverride
     /// </summary>
     /// <returns>The override.</returns>
     public AnidbStartSeasonOverride ToAbstraction()
-        => new(AnimeID, Year, Season, CreatedAt, UpdatedAt, UserID);
+        => new(AnimeID, Year, Season, CreatedAt.FromUtcColumn(), UpdatedAt.FromUtcColumn(), UserID);
 
     #endregion
 }

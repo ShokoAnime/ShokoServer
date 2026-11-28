@@ -445,7 +445,7 @@ public class UserService(
         {
             try
             {
-                handlers.Invoke(this, new() { ApiToken = new(user, token.DeviceName, token.Token, token.ExpiresAt), OccurredAt = occurredAt, Actor = actor });
+                handlers.Invoke(this, new() { ApiToken = token.ToApiToken(user), OccurredAt = occurredAt, Actor = actor });
             }
             catch (Exception ex)
             {

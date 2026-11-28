@@ -6,6 +6,7 @@ using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Anidb.Models;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Services.Airing;
@@ -44,7 +45,7 @@ public class AiringCalendarService(
         ArgumentOutOfRangeException.ThrowIfGreaterThan(year, 9999);
 
         // Taken once, so the anime and both airing reads agree on what now is.
-        var at = airingOptions?.At is { } value ? ToUtc(value) : _timeProvider.GetUtcNow().UtcDateTime;
+        var at = airingOptions?.At is { } value ? value.FromUtcColumn() : _timeProvider.GetUtcNow().UtcDateTime;
         var entries = catalog.GetAnime((animeOptions ?? new()) with { Seasons = [(year, season)], At = at });
         return BuildEntries(entries, airingOptions ?? new(), at);
     }
@@ -255,7 +256,7 @@ public class AiringCalendarService(
         if (airing.IsDateOnly)
             return (1, airing.AirDate is { } airDate ? airDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).Ticks : 0);
 
-        return (0, (airing.AiredAt ?? airing.OriginalAiredAt) is { } time ? ToUtc(time).Ticks : 0);
+        return (0, (airing.AiredAt ?? airing.OriginalAiredAt) is { } time ? time.FromUtcColumn().Ticks : 0);
     }
 
     /// <summary>
@@ -583,20 +584,7 @@ public class AiringCalendarService(
     /// <param name="zone">The time zone.</param>
     /// <returns>The time in the zone, or <c>null</c>.</returns>
     private static DateTimeOffset? ToZone(DateTime? value, TimeZoneInfo zone)
-        => value is { } time ? TimeZoneInfo.ConvertTime(new DateTimeOffset(ToUtc(time)), zone) : null;
-
-    /// <summary>
-    ///   A stored time as UTC. A time without a kind is UTC already.
-    /// </summary>
-    /// <param name="value">The time.</param>
-    /// <returns>The time, in UTC.</returns>
-    private static DateTime ToUtc(DateTime value)
-        => value.Kind switch
-        {
-            DateTimeKind.Utc => value,
-            DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-            _ => value.ToUniversalTime(),
-        };
+        => value is { } time ? TimeZoneInfo.ConvertTime(new DateTimeOffset(time.FromUtcColumn()), zone) : null;
 
     #endregion
 }

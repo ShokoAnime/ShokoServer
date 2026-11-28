@@ -9,6 +9,7 @@ using Shoko.Abstractions.Metadata.CrossReferences;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Image.CrossReferences;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Metadata.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
@@ -199,6 +200,10 @@ public class Metadata_Season : ISeason<ISeries, IEpisode>, IMetadataStoreRow<Met
     #region ISeason Implementation
 
     DateTime? ISeason.LastRefreshedAt => RepoFactory.Metadata_Series.GetByProviderID(Source, SeriesID)?.LastRefreshedAt?.ToUniversalTime();
+
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
 
     MetadataGuid ISeason.SeriesID => new(Source, MetadataEntityType.Series, SeriesID);
 

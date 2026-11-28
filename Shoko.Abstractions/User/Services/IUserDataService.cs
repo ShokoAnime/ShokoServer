@@ -86,7 +86,8 @@ public interface IUserDataService
     ///   otherwise, it will be marked as unwatched.
     /// </param>
     /// <param name="lastPlayedAt">
-    ///   Optional. When the video was watched.
+    ///   Optional. When the video was watched, in UTC; a time without a kind
+    ///   is read as UTC. Defaults to now.
     /// </param>
     /// <param name="reason">
     ///   Optional. The reason why the video watch status was updated.
@@ -343,7 +344,8 @@ public interface IUserDataService
     ///   otherwise, it will be marked as unwatched.
     /// </param>
     /// <param name="lastPlayedAt">
-    ///   Optional. When the video was watched.
+    ///   Optional. When the video was watched, in UTC; a time without a kind
+    ///   is read as UTC. Defaults to now.
     /// </param>
     /// <param name="videoReason">
     ///   Optional. The video reason why the episode watch status was updated.

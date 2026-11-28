@@ -275,7 +275,8 @@ public class AniDB_Episode : IEpisode, IAnidbEpisode, IInlineTextSource
 
     #region IWithUpdateDate Implementation
 
-    DateTime IWithUpdateDate.LastUpdatedAt => DateTimeUpdated.ToUniversalTime();
+    // AniDB gives the day of its last update, not a local time.
+    DateTime IWithUpdateDate.LastUpdatedAt => DateTimeUpdated.FromUtcColumn();
 
     #endregion
 

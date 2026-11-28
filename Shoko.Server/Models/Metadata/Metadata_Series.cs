@@ -11,6 +11,7 @@ using Shoko.Abstractions.Metadata.Image.CrossReferences;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Video;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Metadata.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Utilities;
@@ -309,6 +310,10 @@ public class Metadata_Series : ISeries<ISeries, IEpisode>, IMetadataStoreRow<Met
     #region ISeries Implementation
 
     DateTime? ISeries.LastRefreshedAt => LastRefreshedAt?.ToUniversalTime();
+
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
 
     IReadOnlyList<INetwork> ISeries.Networks => MetadataStoredEntry.Networks(ID);
 

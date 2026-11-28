@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Airing;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Airing;
 
 namespace Shoko.Server.Services.Airing;
@@ -202,8 +203,8 @@ internal sealed class AiringScheduleView : IAiringSchedule
     }
 
     /// <inheritdoc/>
-    public DateTime CreatedAt => _row.CreatedAt;
+    public DateTime CreatedAt => _row.CreatedAt.FromUtcColumn();
 
     /// <inheritdoc/>
-    public DateTime LastUpdatedAt => _row.LastUpdatedAt;
+    public DateTime LastUpdatedAt => _row.LastUpdatedAt.FromUtcColumn();
 }

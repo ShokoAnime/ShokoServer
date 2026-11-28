@@ -12,6 +12,7 @@ using Shoko.Abstractions.Metadata.Storage;
 using Shoko.Server.API.Converters;
 using Shoko.Server.API.v3.Models.Common;
 using Shoko.Server.API.v3.Models.Metadata;
+using Shoko.Server.Extensions;
 
 using AbstractResource = Shoko.Abstractions.Metadata.Resource;
 using Resource = Shoko.Server.API.v3.Models.Common.Resource;
@@ -176,7 +177,7 @@ public sealed class MetadataModelBuilder(
             SeasonNumber = episode.SeasonNumber,
             Runtime = episode.Runtime,
             AirDate = episode.AirDate,
-            AiredAt = episode.AirDateWithTime is { } airedAt ? AsUtc(airedAt) : null,
+            AiredAt = episode.AirDateWithTime is { } airedAt ? airedAt.FromUtcColumn() : null,
             EarlyAirDate = episode.EarlyAirDate,
             Rating = Rating(episode.Source, episode.Rating, episode.RatingVotes),
             ShokoEpisodeIDs = episode.ShokoEpisodeIDs,
@@ -631,20 +632,6 @@ public sealed class MetadataModelBuilder(
 
         return [.. entry.Resources.Select((AbstractResource resource) => new Resource(resource))];
     }
-
-    /// <summary>
-    /// A time the abstractions give in UTC, marked as such however it was
-    /// read back.
-    /// </summary>
-    /// <param name="time">The time, in UTC unless marked local.</param>
-    /// <returns>The time in UTC.</returns>
-    internal static DateTime AsUtc(DateTime time)
-        => time.Kind switch
-        {
-            DateTimeKind.Utc => time,
-            DateTimeKind.Local => time.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(time, DateTimeKind.Utc),
-        };
 
     /// <summary>
     /// A rating, when the source gives one.

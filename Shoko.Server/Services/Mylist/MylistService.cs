@@ -690,7 +690,7 @@ public class MylistService(
                     await ImportWatchedState(episodeEntry, readStates, episodeWatchedDate, updateDate => userDataService.ImportEpisodeUserData(episode, user, new()
                     {
                         LastPlayedAt = updateDate,
-                        LastUpdatedAt = episodeEntry.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
+                        LastUpdatedAt = episodeEntry.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                     }, "AniDB")).ConfigureAwait(false);
             }
         }
@@ -703,7 +703,7 @@ public class MylistService(
                 {
                     ProgressPosition = TimeSpan.Zero,
                     LastPlayedAt = updateDate,
-                    LastUpdatedAt = mylistEntry.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
+                    LastUpdatedAt = mylistEntry.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                 }, "AniDB")).ConfigureAwait(false);
         }
 
@@ -2222,7 +2222,7 @@ public class MylistService(
                 {
                     ProgressPosition = TimeSpan.Zero,
                     LastPlayedAt = date,
-                    LastUpdatedAt = myItem.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
+                    LastUpdatedAt = myItem.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                 }, "AniDB", false).ConfigureAwait(false);
                 video.AnimeEpisodes
                     .DistinctBy(a => a.AnimeSeriesID)
@@ -2285,7 +2285,7 @@ public class MylistService(
                 await userDataService.ImportEpisodeUserData(episode, anidbUser!, new()
                 {
                     LastPlayedAt = date,
-                    LastUpdatedAt = myItem.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified),
+                    LastUpdatedAt = myItem.UpdatedAt.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                 }, "AniDB", VideoUserDataSaveReason.None, false).ConfigureAwait(false);
                 if (episode.AnimeSeries is { } series) modifiedSeries.Add(series);
             },

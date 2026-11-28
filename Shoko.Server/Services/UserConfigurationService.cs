@@ -16,6 +16,7 @@ using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Exceptions;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.User;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Internal;
 using Shoko.Server.Plugin;
 using Shoko.Server.Repositories.Direct;
@@ -159,7 +160,7 @@ public class UserConfigurationService(
             HasSchema = false,
             ConfigurationInfo = null,
             PluginInfo = pluginManager.GetPluginInfo(stored.PluginID),
-            UpdatedAt = isStored ? stored.UpdatedAt : null,
+            UpdatedAt = isStored ? stored.UpdatedAt.FromUtcColumn() : null,
         };
 
     /// <summary>
@@ -181,7 +182,7 @@ public class UserConfigurationService(
             HasSchema = registration.ConfigurationType is not null || registration.SchemaPath is not null || registration.SchemaJson is not null,
             ConfigurationInfo = registration.ConfigurationType is null ? null : GetSchemaState(registration).Configuration,
             PluginInfo = pluginInfo,
-            UpdatedAt = stored?.UpdatedAt,
+            UpdatedAt = stored?.UpdatedAt.FromUtcColumn(),
         };
     }
 

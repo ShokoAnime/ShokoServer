@@ -8,7 +8,7 @@ namespace Shoko.Abstractions.Metadata.Containers;
 public interface IWithCreationDate
 {
     /// <summary>
-    ///   When the entity was initially created in the local system.
+    ///   When the entity was initially created in the local system, in UTC.
     /// </summary>
     DateTime CreatedAt { get; }
 }

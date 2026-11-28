@@ -8,7 +8,8 @@ namespace Shoko.Abstractions.Filtering.Expressions.Containers;
 public interface IWithDateParameter
 {
     /// <summary>
-    /// The date parameter value, or <c>null</c> when it is not set.
+    /// The date parameter value, in the server's local time as the dates it is
+    /// compared with are, or <c>null</c> when it is not set.
     /// </summary>
     DateTime? Parameter { get; set; }
 }

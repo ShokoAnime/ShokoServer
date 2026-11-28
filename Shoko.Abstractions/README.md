@@ -434,6 +434,24 @@ it; each is `null` for a plugin built without the mark.
 
 ---
 
+## Dates and times
+
+Every `DateTime` in this package is in UTC (`DateTimeKind.Utc`) unless its
+documentation says otherwise. That goes both ways: what the server hands you is
+UTC, and a `DateTime` you hand the server is read as UTC, a value without a
+kind included, while a `DateTimeKind.Local` value is converted.
+
+The exceptions say so where they are declared:
+
+- the filtering system's dates (`IFilterableInfo`, `IFilterableUserInfo` and
+  the date expressions' `Parameter`) are in the server's local time;
+- `DateOnly` values, such as air dates, are calendar dates in no particular
+  time zone;
+- `DateTimeOffset` values carry their own offset, such as the airing
+  calendar's, which are in the calendar's time zone.
+
+---
+
 ## Configuration
 
 Any exported class implementing `IConfiguration` is discovered and handed to

@@ -9,6 +9,7 @@ using Shoko.Abstractions.Metadata.CrossReferences;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.User;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Airing;
 using Shoko.Server.Models.AniDB.Embedded;
 using Shoko.Server.Models.Shoko.Embedded;
@@ -125,22 +126,8 @@ internal sealed class AiringReadContext
         _service = service;
         IncludeDisabled = includeDisabled;
         IncludeHiddenChannels = includeHiddenChannels;
-        Now = at is { } value ? ToUtc(value) : service.UtcNow;
+        Now = at is { } value ? value.FromUtcColumn() : service.UtcNow;
     }
-
-    /// <summary>
-    /// A time as UTC. A time without a kind is UTC already, and a local one is
-    /// converted.
-    /// </summary>
-    /// <param name="value">The time.</param>
-    /// <returns>The time, in UTC.</returns>
-    internal static DateTime ToUtc(DateTime value)
-        => value.Kind switch
-        {
-            DateTimeKind.Utc => value,
-            DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
-            _ => value.ToUniversalTime(),
-        };
 
     #region Settings
 

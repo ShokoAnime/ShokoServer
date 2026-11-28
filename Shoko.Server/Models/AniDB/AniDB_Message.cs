@@ -2,6 +2,7 @@ using System;
 using Shoko.Abstractions.Metadata.Anidb;
 using Shoko.Abstractions.Metadata.Anidb.Enums;
 using Shoko.Abstractions.Video;
+using Shoko.Server.Extensions;
 using Shoko.Server.Providers.AniDB.Release;
 using Shoko.Server.Repositories;
 using Shoko.Server.Server;
@@ -137,6 +138,10 @@ public class AniDB_Message : IAnidbMessage
     AnidbMessageKind IAnidbMessage.Kind => IsFileMoved ? AnidbMessageKind.FileMoved : AnidbMessageKind.Generic;
 
     int IAnidbMessage.FromUserID => FromUserId;
+
+    DateTime IAnidbMessage.SentAt => SentAt.FromLocalColumn();
+
+    DateTime IAnidbMessage.FetchedAt => FetchedAt.FromLocalColumn();
 
     bool IAnidbMessage.IsReadOnAnidb => IsReadOnAniDB;
 

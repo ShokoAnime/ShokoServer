@@ -5,6 +5,7 @@ using System.Linq;
 using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Server.API.v3.Models.Common;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.API.v3.Models.Airing;
 
@@ -249,10 +250,10 @@ public class EpisodeAiring
         ScheduleID = airing.Schedule?.ID;
         IsDateOnly = airing.IsDateOnly;
         AirDate = airing.AirDate;
-        AiredAt = airing.AiredAt.ToUtc();
-        OriginalAiredAt = airing.OriginalAiredAt.ToUtc();
+        AiredAt = airing.AiredAt.FromUtcColumn();
+        OriginalAiredAt = airing.OriginalAiredAt.FromUtcColumn();
         Duration = airing.Duration;
-        EndsAt = airing.EndsAt.ToUtc();
+        EndsAt = airing.EndsAt.FromUtcColumn();
         IsDelayed = airing.IsDelayed;
         Kind = airing.Kind;
         IsEstimated = airing.IsEstimated;

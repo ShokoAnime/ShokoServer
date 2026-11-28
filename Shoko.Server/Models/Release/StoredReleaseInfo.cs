@@ -9,6 +9,7 @@ using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Enums;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Release;
+using Shoko.Server.Extensions;
 using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Models.Release;
@@ -53,8 +54,8 @@ public class StoredReleaseInfo : IReleaseInfo, IReleaseGroup, IReleaseMediaInfo,
         }
         CrossReferences = releaseInfo.CrossReferences;
         ReleasedAt = releaseInfo.ReleasedAt;
-        LastUpdatedAt = releaseInfo.LastUpdatedAt;
-        CreatedAt = releaseInfo.CreatedAt;
+        LastUpdatedAt = releaseInfo.LastUpdatedAt.ToLocalColumn();
+        CreatedAt = releaseInfo.CreatedAt.ToLocalColumn();
         IsPublic = releaseInfo.IsPublic;
         PreventRescan = releaseInfo.PreventRescan;
     }
@@ -232,6 +233,10 @@ public class StoredReleaseInfo : IReleaseInfo, IReleaseGroup, IReleaseMediaInfo,
     private sealed record ReadHashes(List<HashDigest>? List, string? Text);
 
     long? IReleaseInfo.FileSize => ProvidedFileSize;
+
+    DateTime IReleaseInfo.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
+
+    DateTime IReleaseInfo.CreatedAt => CreatedAt.FromLocalColumn();
 
     IReadOnlyList<IHashDigest>? IReleaseInfo.Hashes => Hashes;
 

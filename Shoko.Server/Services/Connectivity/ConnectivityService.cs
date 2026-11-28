@@ -37,7 +37,7 @@ public class ConnectivityService : IConnectivityService
 
     private NetworkAvailability _networkAvailability = NetworkAvailability.NoInterfaces;
 
-    private DateTime _lastChangedAt = DateTime.Now;
+    private DateTime _lastChangedAt = DateTime.UtcNow;
 
     /// <inheritdoc/>
     public event EventHandler<NetworkAvailabilityChangedEventArgs>? NetworkAvailabilityChanged;
@@ -51,7 +51,7 @@ public class ConnectivityService : IConnectivityService
             var hasChanged = _networkAvailability != value;
             if (hasChanged)
             {
-                _lastChangedAt = DateTime.Now;
+                _lastChangedAt = DateTime.UtcNow;
                 _networkAvailability = value;
                 Task.Run(() => NetworkAvailabilityChanged?.Invoke(null, new(value, _lastChangedAt))).ConfigureAwait(false);
             }

@@ -778,7 +778,7 @@ public class ImageManager(
                 foreach (var xref in xrefsToUpdate)
                 {
                     xref.PrimaryImageID = nextPrimaryID;
-                    xref.LastUpdatedAt = now;
+                    xref.LastUpdatedAt = now.ToLocalColumn();
                     xrefsToSave.Add(xref);
                 }
             }
@@ -1607,7 +1607,7 @@ public class ImageManager(
                 };
 
             xref = new ShokoImage_Entity(image, entity, imageCrossReferenceData, xrefs.Count);
-            localImage.LastUpdatedAt = xref.LastUpdatedAt;
+            localImage.LastUpdatedAt = xref.LastUpdatedAt.FromLocalColumn();
 
             xrefRepository.Save(xref);
         }
@@ -1626,7 +1626,7 @@ public class ImageManager(
                 xrefRepository.Save(siblingXref);
                 if (imageRepository.GetByID(siblingXref.ImageID) is { } siblingImage)
                 {
-                    siblingImage.LastUpdatedAt = siblingXref.LastUpdatedAt;
+                    siblingImage.LastUpdatedAt = siblingXref.LastUpdatedAt.FromLocalColumn();
                     imageRepository.Save(siblingImage);
                     Task.Run(() => ImageUpdated?.Invoke(this, new() { Image = siblingImage }));
                 }
@@ -1697,7 +1697,7 @@ public class ImageManager(
                 xrefRepository.Save(siblingXref);
                 if (imageRepository.GetByID(siblingXref.ImageID) is { } siblingImage)
                 {
-                    siblingImage.LastUpdatedAt = siblingXref.LastUpdatedAt;
+                    siblingImage.LastUpdatedAt = siblingXref.LastUpdatedAt.FromLocalColumn();
                     imageRepository.Save(siblingImage);
                     Task.Run(() => ImageUpdated?.Invoke(this, new() { Image = siblingImage }));
                 }
@@ -1714,7 +1714,7 @@ public class ImageManager(
 
         if (imageRepository.GetByID(localCrossReference.ImageID) is { } localImage)
         {
-            localImage.LastUpdatedAt = localCrossReference.LastUpdatedAt;
+            localImage.LastUpdatedAt = localCrossReference.LastUpdatedAt.FromLocalColumn();
             imageRepository.Save(localImage);
             Task.Run(() => ImageUpdated?.Invoke(this, new() { Image = localImage }));
         }

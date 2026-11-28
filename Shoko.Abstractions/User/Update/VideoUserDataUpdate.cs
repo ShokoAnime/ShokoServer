@@ -46,7 +46,8 @@ public class VideoUserDataUpdate
     public bool HasLastPlayedAt { get; private set; }
 
     /// <summary>
-    ///   Override or set the date and time the video was last played.
+    ///   Override or set the date and time the video was last played, in UTC.
+    ///   A time without a kind is read as UTC.
     /// </summary>
     public DateTime? LastPlayedAt
     {
@@ -59,8 +60,8 @@ public class VideoUserDataUpdate
     }
 
     /// <summary>
-    ///   Override when the data was last updated. If not set, then the current
-    ///   time will be used.
+    ///   Override when the data was last updated, in UTC. A time without a kind
+    ///   is read as UTC. If not set, then the current time will be used.
     /// </summary>
     public DateTime? LastUpdatedAt { get; set; }
 

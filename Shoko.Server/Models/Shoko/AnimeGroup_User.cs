@@ -4,6 +4,7 @@ using System.Linq;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.User;
+using Shoko.Server.Extensions;
 using Shoko.Server.Repositories;
 
 namespace Shoko.Server.Models.Shoko;
@@ -47,7 +48,7 @@ public class AnimeGroup_User : IGroupUserData
 
     int IUserData.UserID => UserID;
 
-    DateTime IUserData.LastUpdatedAt => LastUpdated;
+    DateTime IUserData.LastUpdatedAt => LastUpdated.FromLocalColumn();
 
     IUser IUserData.User => RepoFactory.ShokoUser.GetByID(UserID) ??
         throw new NullReferenceException($"Unable to find IUser with the given id. (User={UserID})");
@@ -58,27 +59,27 @@ public class AnimeGroup_User : IGroupUserData
 
     int IGroupUserData.GroupID => AnimeGroupID;
 
-    DateTime? IGroupUserData.LastPlayedAt => WatchedDate;
+    DateTime? IGroupUserData.LastPlayedAt => WatchedDate.FromLocalColumn();
 
     int IGroupUserData.PlaybackCount => WatchedCount;
 
     DateTime? IGroupUserData.LastSeriesUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
-            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastUpdated)
+            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastUpdated.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();
 
     DateTime? IGroupUserData.LastEpisodeUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
-            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastEpisodeUpdate)
+            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastEpisodeUpdate.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();
 
     DateTime? IGroupUserData.LastVideoUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
-            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastVideoUpdate)
+            .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastVideoUpdate.FromLocalColumn())
             .WhereNotNull()
             .OrderDescending()
             .FirstOrDefault();

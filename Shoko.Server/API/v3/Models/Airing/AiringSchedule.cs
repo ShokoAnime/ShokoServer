@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Airing;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.API.v3.Models.Airing;
 
@@ -110,11 +111,11 @@ public class AiringSchedule(IAiringSchedule schedule)
     /// When the schedule was created.
     /// </summary>
     [Required]
-    public DateTime CreatedAt { get; init; } = schedule.CreatedAt.ToUtc();
+    public DateTime CreatedAt { get; init; } = schedule.CreatedAt.FromUtcColumn();
 
     /// <summary>
     /// When the schedule was last updated.
     /// </summary>
     [Required]
-    public DateTime LastUpdatedAt { get; init; } = schedule.LastUpdatedAt.ToUtc();
+    public DateTime LastUpdatedAt { get; init; } = schedule.LastUpdatedAt.FromUtcColumn();
 }

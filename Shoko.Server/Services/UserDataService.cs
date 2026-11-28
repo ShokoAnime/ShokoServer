@@ -18,6 +18,7 @@ using Shoko.Abstractions.User.Update;
 using Shoko.Abstractions.Video;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Scheduling;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Repositories.Cached;
@@ -150,8 +151,10 @@ public class UserDataService(
         // sync reads AniDB, which is UTC throughout. Read as local for both the
         // compare and the store, or an equal date in the other kind reads as a
         // change every time. Kept local to the method; the caller's update is
-        // theirs, and assigning back would also flip HasLastPlayedAt.
-        var lastPlayedAt = userDataUpdate.LastPlayedAt?.ToLocalTime();
+        // theirs, and assigning back would also flip HasLastPlayedAt. The same
+        // goes for LastUpdated.
+        var lastPlayedAt = userDataUpdate.LastPlayedAt.ToLocalColumn();
+        var lastUpdatedAt = userDataUpdate.LastUpdatedAt.ToLocalColumn();
 
         var watchedStatusChanged = userDataUpdate.HasLastPlayedAt && (
             lastPlayedAt.HasValue
@@ -160,7 +163,7 @@ public class UserDataService(
         );
         var shouldSave = userData.VideoLocal_UserID is 0 ||
             watchedStatusChanged ||
-            (userDataUpdate.LastUpdatedAt.HasValue && userDataUpdate.LastUpdatedAt.Value != userData.LastUpdated);
+            (lastUpdatedAt.HasValue && lastUpdatedAt.Value != userData.LastUpdated);
         if (watchedStatusChanged)
             userData.WatchedDate = lastPlayedAt;
 
@@ -249,7 +252,7 @@ public class UserDataService(
 
         if (shouldSave)
         {
-            userData.LastUpdated = userDataUpdate.LastUpdatedAt ?? DateTime.Now;
+            userData.LastUpdated = lastUpdatedAt ?? DateTime.Now;
             videoUserDataRepository.Save(userData);
 
             logger.LogDebug("Got update for {VideoID} with reason {Reason}. (WatchedStatusChanged={WatchedStatusChanged}, User={User})", video.LocalID, reason, watchedStatusChanged, user.LocalID);
@@ -562,8 +565,10 @@ public class UserDataService(
         // sync reads AniDB, which is UTC throughout. Read as local for both the
         // compare and the store, or an equal date in the other kind reads as a
         // change every time. Kept local to the method; the caller's update is
-        // theirs, and assigning back would also flip HasLastPlayedAt.
-        var lastPlayedAt = userDataUpdate.LastPlayedAt?.ToLocalTime();
+        // theirs, and assigning back would also flip HasLastPlayedAt. The same
+        // goes for LastUpdated.
+        var lastPlayedAt = userDataUpdate.LastPlayedAt.ToLocalColumn();
+        var lastUpdatedAt = userDataUpdate.LastUpdatedAt.ToLocalColumn();
 
         var watchedStatusChanged = userDataUpdate.HasLastPlayedAt && (
             lastPlayedAt.HasValue
@@ -572,7 +577,7 @@ public class UserDataService(
         );
         var shouldSave = userData.AnimeEpisode_UserID is 0 ||
             watchedStatusChanged ||
-            (userDataUpdate.LastUpdatedAt.HasValue && !userData.LastUpdated.Equals(userDataUpdate.LastUpdatedAt.Value));
+            (lastUpdatedAt.HasValue && !userData.LastUpdated.Equals(lastUpdatedAt.Value));
         if (watchedStatusChanged)
         {
             reason |= EpisodeUserDataSaveReason.LastPlayedAt;
@@ -637,7 +642,7 @@ public class UserDataService(
 
         if (shouldSave)
         {
-            userData.LastUpdated = userDataUpdate.LastUpdatedAt ?? DateTime.Now;
+            userData.LastUpdated = lastUpdatedAt ?? DateTime.Now;
             episodeUserDataRepository.Save(userData);
 
             if (user.IsAnidbUser && reason.HasFlag(EpisodeUserDataSaveReason.UserRating))

@@ -70,7 +70,7 @@ public class ApiTokenHubFilterTests
     {
         var clock = new ManualTimeProvider();
         var lifetime = TimeSpan.FromHours(hours);
-        var token = new ApiToken(Mock.Of<IUser>(), "device", "key", clock.GetLocalNow().DateTime + lifetime);
+        var token = new ApiToken(Mock.Of<IUser>(), "device", "key", clock.GetUtcNow().UtcDateTime + lifetime);
         var users = new Mock<IUserService>();
         users.Setup(u => u.GetApiTokenFromHttpContext(It.IsAny<HttpContext>())).Returns(token);
         using var filter = new ApiTokenHubFilter(users.Object, NullLogger<ApiTokenHubFilter>.Instance, clock);

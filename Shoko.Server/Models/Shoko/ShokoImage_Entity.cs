@@ -95,10 +95,14 @@ public class ShokoImage_Entity : IImageCrossReference
     /// <inheritdoc/>
     public MetadataSource Source { get; set; } = null!;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// When the cross-reference was created, in the server's local time.
+    /// </summary>
     public DateTime CreatedAt { get; set; }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// When the cross-reference was last changed, in the server's local time.
+    /// </summary>
     public DateTime LastUpdatedAt { get; set; }
 
     #endregion
@@ -265,6 +269,12 @@ public class ShokoImage_Entity : IImageCrossReference
 
     /// <inheritdoc/>
     IImage? IImageCrossReference.GetPrimaryImage() => GetPrimaryImage();
+
+    /// <inheritdoc/>
+    DateTime IWithCreationDate.CreatedAt => CreatedAt.FromLocalColumn();
+
+    /// <inheritdoc/>
+    DateTime IWithUpdateDate.LastUpdatedAt => LastUpdatedAt.FromLocalColumn();
 
     #endregion
 }

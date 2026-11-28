@@ -66,12 +66,14 @@ public interface IFilterableUserInfo
     int SeriesPermanentVoteCount { get; }
 
     /// <summary>
-    /// First Watched Date
+    /// First Watched Date, in the server's local time, as every date the
+    /// filters compare is.
     /// </summary>
     DateTime? WatchedDate { get; }
 
     /// <summary>
-    /// Latest Watched Date
+    /// Latest Watched Date, in the server's local time, as every date the
+    /// filters compare is.
     /// </summary>
     DateTime? LastWatchedDate { get; }
 

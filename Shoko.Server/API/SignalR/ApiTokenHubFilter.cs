@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.User.Events;
 using Shoko.Abstractions.User.Services;
+using Shoko.Server.Extensions;
 
 namespace Shoko.Server.API.SignalR;
 
@@ -110,10 +111,10 @@ public sealed class ApiTokenHubFilter : IHubFilter, IDisposable
     /// </summary>
     /// <param name="key">The token's key.</param>
     /// <param name="tracked">The connection.</param>
-    /// <param name="expiresAt">When the token expires, in local time, as the tokens are stored.</param>
+    /// <param name="expiresAt">When the token expires, in UTC, as the abstractions give it.</param>
     private void ScheduleExpiry(string key, TrackedConnection tracked, DateTime expiresAt)
     {
-        var wait = expiresAt - _timeProvider.GetLocalNow().DateTime;
+        var wait = expiresAt.FromUtcColumn() - _timeProvider.GetUtcNow().UtcDateTime;
         if (wait <= TimeSpan.Zero)
         {
             CloseExpired(key, tracked);

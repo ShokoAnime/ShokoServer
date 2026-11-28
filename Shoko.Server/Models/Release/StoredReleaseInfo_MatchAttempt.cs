@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Video.Release;
+using Shoko.Server.Extensions;
 using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Models.Release;
@@ -97,4 +98,12 @@ public class StoredReleaseInfo_MatchAttempt : IReleaseMatchAttempt
         }
         set => EmbeddedAttemptProviderNames = value.Join(',');
     }
+
+    #region IReleaseMatchAttempt Implementation
+
+    DateTime IReleaseMatchAttempt.AttemptStartedAt => AttemptStartedAt.FromLocalColumn();
+
+    DateTime IReleaseMatchAttempt.AttemptEndedAt => AttemptEndedAt.FromLocalColumn();
+
+    #endregion
 }
