@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.FileSystem.Services;
 using Shoko.Abstractions.Video;
@@ -47,6 +48,9 @@ namespace Shoko.Server.API.v3.Controllers;
 /// <param name="fileSystem">
 ///   The file system.
 /// </param>
+/// <param name="logger">
+///   The logger.
+/// </param>
 [ApiController]
 [Route("/api/v{version:apiVersion}/[controller]")]
 [ApiV3]
@@ -57,7 +61,8 @@ public class ManagedFolderController(
     ShokoManagedFolderRepository managedFolderRepository,
     VideoLocalRepository videoRepository,
     VideoLocal_PlaceRepository videoPlaceRepository,
-    IFileSystem fileSystem
+    IFileSystem fileSystem,
+    ILogger<ManagedFolderController> logger
 ) : BaseController(settingsProvider)
 {
     /// <summary>
@@ -123,7 +128,8 @@ public class ManagedFolderController(
     /// </summary>
     /// <param name="body">The body containing the absolute path.</param>
     /// <returns>
-    ///   No content.
+    ///   No content, or a validation problem when the path is outside of every
+    ///   managed folder.
     /// </returns>
     [Authorize("admin")]
     [HttpPost("NotifyChangeDetected")]
@@ -131,9 +137,33 @@ public class ManagedFolderController(
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] ManagedFolder.Input.NotifyChangeDetectedAbsoluteBody body
     )
     {
-        Task.Run(ActorContext.Carry(() => videoService.NotifyVideoFileChangeDetected(body.Path, body.UpdateMylist)));
+        var (folder, relativePath) = managedFolderRepository.GetFromAbsolutePath(body.Path);
+        if (folder is null)
+            return ValidationProblem("The path is outside of every managed folder.", nameof(body.Path));
+
+        NotifyInBackground(folder, relativePath, body.UpdateMylist);
         return NoContent();
     }
+
+    /// <summary>
+    ///   Handles a detected change after the request has been answered,
+    ///   logging a failure rather than leaving it unobserved.
+    /// </summary>
+    /// <param name="folder">The managed folder.</param>
+    /// <param name="relativePath">The path relative to the folder, or <c>null</c> for the whole folder.</param>
+    /// <param name="updateMylist">Whether to update the user's MyList.</param>
+    private void NotifyInBackground(ShokoManagedFolder folder, string? relativePath, bool updateMylist)
+        => Task.Run(ActorContext.Carry(async () =>
+        {
+            try
+            {
+                await videoService.NotifyVideoFileChangeDetected(folder, relativePath, updateMylist);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Could not process the change detected at {RelativePath} in managed folder {FolderID}", relativePath, folder.ID);
+            }
+        }));
 
     /// <summary>
     /// Get the <see cref="ManagedFolder"/> by the given <paramref name="folderID"/>.
@@ -299,7 +329,8 @@ public class ManagedFolderController(
     {
         if (managedFolderRepository.GetByID(folderID) is not { } folder)
             return NotFound("Folder not found.");
-        Task.Run(ActorContext.Carry(() => videoService.NotifyVideoFileChangeDetected(folder, body.RelativePath, body.UpdateMylist)));
+
+        NotifyInBackground(folder, body.RelativePath, body.UpdateMylist);
         return NoContent();
     }
 
