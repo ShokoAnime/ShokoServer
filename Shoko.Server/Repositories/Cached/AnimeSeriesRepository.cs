@@ -116,23 +116,33 @@ public class AnimeSeriesRepository(DatabaseFactory databaseFactory) : BaseCached
                 _ = series.Titles;
             }
 
-            var sers = Cache.GetAll().Where(a => a.AnimeGroupID == 0 || RepoFactory.AnimeGroup.GetByID(a.AnimeGroupID) == null).ToList();
+            var sers = FindSeriesWithoutGroup(Cache.GetAll(), groupID => RepoFactory.AnimeGroup.GetByID(groupID) is not null);
             var max = sers.Count;
             SystemService.StartupMessage = $"Database - Validating - {nameof(AnimeSeries)} Database Regeneration - Ensuring Groups Exist...";
 
             var groupCreator = ISystemService.StaticServices.GetRequiredService<AnimeGroupCreator>();
+            var failed = 0;
             for (var i = 0; i < max; i++)
             {
                 var s = sers[i];
+                var missingGroupID = s.AnimeGroupID;
+                AnimeGroup? group = null;
                 try
                 {
-                    var group = groupCreator.GetOrCreateSingleGroupForSeries(s);
+                    group = groupCreator.GetOrCreateSingleGroupForSeries(s);
                     s.AnimeGroupID = group.AnimeGroupID;
                     Save(s, false);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // ignore
+                    failed++;
+                    s.AnimeGroupID = missingGroupID;
+                    logger.Warn(ex, "Unable to give series {SeriesID} (AniDB anime {AnimeID}) a group in place of missing group {GroupID}.", s.AnimeSeriesID, s.AniDB_ID,
+                        missingGroupID);
+
+                    // A group made for the series and left without it would have no name.
+                    if (group is { AnimeGroupID: > 0 } && group.AllSeries.Count == 0)
+                        RepoFactory.AnimeGroup.Delete(group);
                 }
 
                 if (i % 10 != 0) continue;
@@ -142,6 +152,8 @@ public class AnimeSeriesRepository(DatabaseFactory databaseFactory) : BaseCached
 
             SystemService.StartupMessage =
                 $"Database - Validating - {nameof(AnimeSeries)} DbRegen - Ensuring Groups Exist - {max}/{max}...";
+            if (max > 0)
+                logger.Info("Gave {Count} series whose group was missing a group; {Failed} could not be given one.", max - failed, failed);
         }
         catch (Exception e)
         {
@@ -149,6 +161,16 @@ public class AnimeSeriesRepository(DatabaseFactory databaseFactory) : BaseCached
             throw;
         }
     }
+
+    /// <summary>
+    ///   The series without a group: stored without one, or in a group that
+    ///   no longer exists.
+    /// </summary>
+    /// <param name="series">The series to look through.</param>
+    /// <param name="groupExists">Tells whether a group ID names a stored group.</param>
+    /// <returns>The series without a group.</returns>
+    internal static List<AnimeSeries> FindSeriesWithoutGroup(IEnumerable<AnimeSeries> series, Func<int, bool> groupExists)
+        => series.Where(s => s.AnimeGroupID is 0 || !groupExists(s.AnimeGroupID)).ToList();
 
     public override void Save(AnimeSeries obj)
     {
