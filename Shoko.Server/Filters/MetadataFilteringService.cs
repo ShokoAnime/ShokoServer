@@ -90,7 +90,7 @@ public class MetadataFilteringService(
             if (!a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var hasGroups = filters.Any(a => !a.ApplyAtSeriesLevel);
         var groupsNeedUser = hasGroups && filters.Any(a =>
@@ -98,7 +98,7 @@ public class MetadataFilteringService(
             if (a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var needsUser = seriesNeedsUser || groupsNeedUser;
         if (needsUser)
@@ -144,7 +144,7 @@ public class MetadataFilteringService(
             if (!a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var hasGroups = filters.Any(a => !a.ApplyAtSeriesLevel);
         var groupsNeedUser = hasGroups && filters.Any(a =>
@@ -152,7 +152,7 @@ public class MetadataFilteringService(
             if (a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var needsUser = seriesNeedsUser || groupsNeedUser;
         if (needsUser)
@@ -402,7 +402,7 @@ public class MetadataFilteringService(
     private static void EnsureValidFilter(IFilter filter, IUser? user)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        var needsUser = (filter.Expression?.UserDependent ?? false) || (filter.SortingExpression?.UserDependent ?? false);
+        var needsUser = (filter.Expression?.UserDependent ?? false) || (filter.SortingExpression.IsChainUserDependent());
         if (needsUser)
             ArgumentNullException.ThrowIfNull(user);
     }

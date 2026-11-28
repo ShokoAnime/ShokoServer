@@ -26,7 +26,7 @@ public class FilteringEngine(ILogger<FilteringEngine> logger, AnimeGroupReposito
     public IReadOnlyList<(int GroupID, int SeriesID)> EvaluateFilterWithTuples(IFilter filter, IUser? user = null, DateTime? time = null, bool skipSorting = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        var needsUser = (filter.Expression?.UserDependent ?? false) || (filter.SortingExpression?.UserDependent ?? false);
+        var needsUser = (filter.Expression?.UserDependent ?? false) || (filter.SortingExpression.IsChainUserDependent());
         if (needsUser)
             ArgumentNullException.ThrowIfNull(user);
         if (filter is IFilterPreset { IsDirectory: true })
@@ -123,7 +123,7 @@ public class FilteringEngine(ILogger<FilteringEngine> logger, AnimeGroupReposito
             if (!a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var hasGroups = filters.Any(a => !a.ApplyAtSeriesLevel);
         var groupsNeedUser = hasGroups && filters.Any(a =>
@@ -131,7 +131,7 @@ public class FilteringEngine(ILogger<FilteringEngine> logger, AnimeGroupReposito
             if (a.ApplyAtSeriesLevel) return false;
             if (a.Expression?.UserDependent ?? false) return true;
             if (skipSorting) return false;
-            return a.SortingExpression?.UserDependent ?? false;
+            return a.SortingExpression.IsChainUserDependent();
         });
         var needsUser = seriesNeedsUser || groupsNeedUser;
         if (needsUser)
