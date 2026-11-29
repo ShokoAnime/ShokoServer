@@ -1845,7 +1845,10 @@ public partial class DatabaseFixes
         foreach (var old in oldPreferredImages)
         {
             Guid guid;
-            if (old is { ImageSource: 0 /* abstractions and old internal anidb */, ImageType: ImageEntityType.Primary })
+            if (GetLegacyPreferredImageSource(old.ImageSource, old.ImageType, old.AnidbAnimeID, old.AnidbEpisodeID, old.ImageID, oldTMDBImageIDToNewGuid.ContainsKey) is not { } imageSource)
+                continue;
+
+            if (imageSource == MetadataSource.AniDB)
             {
                 // AniDB Poster — find Picname from the anime record
                 var anime = RepoFactory.AniDB_Anime.GetByAnimeID(old.AnidbAnimeID);
@@ -1854,15 +1857,11 @@ public partial class DatabaseFixes
 
                 guid = IImageManager.GetIDForImageSourceAndResourceID(MetadataSource.AniDB, anime.Picname);
             }
-            else if (old is { ImageSource: 1 /* abstractions tmdb */ or 4 /* old internal tmdb */})
+            else
             {
                 // TMDB — look up from old TMDB ImageID
                 if (!oldTMDBImageIDToNewGuid.TryGetValue(old.ImageID, out guid))
                     continue;
-            }
-            else
-            {
-                continue;
             }
 
             MetadataEntityType entityType;
@@ -1905,8 +1904,7 @@ public partial class DatabaseFixes
                 ImageID = guid,
                 PrimaryImageID = guid,
                 ImageType = old.ImageType,
-                // Only 0 (AniDB) and 1 or 4 (TMDB) get this far.
-                ImageSource = old.ImageSource is 0 ? MetadataSource.AniDB : MetadataSource.TMDB,
+                ImageSource = imageSource,
                 EntitySource = entitySource,
                 EntityType = entityType,
                 EntityID = preferredEntityID,
