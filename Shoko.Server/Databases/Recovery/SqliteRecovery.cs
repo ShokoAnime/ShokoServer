@@ -74,7 +74,7 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
             logger.LogInformation("Found the copy of the database written from memory at {Path}, from {WrittenAt:u}", memoryCopy.Path, memoryCopy.WrittenAt);
 
         progress("Database - Corrupt - Rebuilding the database...");
-        var rebuild = new SqliteRebuild(logger).Build(databasePath, memoryCopy, folder, salvageWithoutMemoryCopy: false);
+        var rebuild = new SqliteRebuild(logger).Build(databasePath, memoryCopy, folder, salvageWithoutMemoryCopy: errorCode is SqliteCorruption.CorruptErrorCode);
         if (!rebuild.Succeeded)
             return new(false, true, folder, rebuild.FailureReason, "The original files were kept in place.");
 

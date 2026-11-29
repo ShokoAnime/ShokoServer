@@ -19,8 +19,9 @@ namespace Shoko.Server.Databases.Health;
 ///   Acts on the database turning read-only: holds every worker pool of the
 ///   queue, as every job may write, and writes what the cached repositories
 ///   hold into an emergency copy next to the database, which the next start
-///   rebuilds the database from. Releases the pools it held once the database
-///   is writable again.
+///   rebuilds the database from. For a malformed file it then tries an
+///   online repair of its indexes. Releases the pools it held once the
+///   database is writable again.
 /// </summary>
 /// <remarks>
 ///   The pools it holds are its own: they are kept out of the holds saved in
@@ -97,7 +98,14 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         using (DetachedFlow.Suppress())
         {
             lock (_lock)
-                _emergencyCopy = Task.Run(() => WriteEmergencyCopy(state, _stopping.Token));
+                _emergencyCopy = Task.Run(() =>
+                {
+                    WriteEmergencyCopy(state, _stopping.Token);
+
+                    // A malformed file may only have broken indexes; a file that is not a database never is.
+                    if (state.ErrorCode is SqliteCorruption.CorruptErrorCode)
+                        TryRepairIndexes(state, _stopping.Token);
+                });
         }
 
         try
@@ -168,6 +176,39 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         }
 
         logger.LogWarning("Held {Count} pool(s) of the queue while the database is read-only", pools.Count);
+    }
+
+    /// <summary>
+    ///   Runs an integrity check on the database and, when every problem it
+    ///   finds is in an index, rebuilds those indexes; once the file passes a
+    ///   quick check, the database is writable again.
+    /// </summary>
+    private void TryRepairIndexes(DatabaseReadOnlyState state, CancellationToken cancellationToken)
+    {
+        if (_databasePath is not { } databasePath || cancellationToken.IsCancellationRequested)
+            return;
+
+        try
+        {
+            logger.LogInformation("Checking the integrity of the database for broken indexes");
+            var result = SqliteIndexRepair.TryRepair(databasePath, cancellationToken);
+            if (!result.Repaired)
+            {
+                logger.LogWarning("The database could not be repaired while running ({Reason}); it stays read-only until the server restarts and recovers it", result.Reason);
+                return;
+            }
+
+            logger.LogInformation("Rebuilt the broken indexes {Indexes} of the database, and it passed a quick check", string.Join(", ", result.Indexes));
+            _health.Leave($"the broken indexes {string.Join(", ", result.Indexes)} were rebuilt");
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogInformation("The repair of the database was stopped");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The repair of the database failed; it stays read-only until the server restarts and recovers it");
+        }
     }
 
     /// <summary>

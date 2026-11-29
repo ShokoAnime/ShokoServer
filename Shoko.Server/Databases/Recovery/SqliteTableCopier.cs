@@ -10,11 +10,22 @@ namespace Shoko.Server.Databases.Recovery;
 /// </summary>
 /// <param name="Copied">The rows copied.</param>
 /// <param name="Failed">Whether a read failed before the end of the table.</param>
-public sealed record TableCopyResult(long Copied, bool Failed);
+/// <param name="LostRanges">The <c>rowid</c> ranges skipped over as unreadable.</param>
+public sealed record TableCopyResult(long Copied, bool Failed, IReadOnlyList<(long From, long To)> LostRanges)
+{
+    /// <summary>
+    ///   At most how many rows were lost: every <c>rowid</c> skipped over,
+    ///   as if none of them had been deleted before.
+    /// </summary>
+    public long MostRowsLost => LostRanges.Sum(range => range.To - range.From + 1);
+}
 
 /// <summary>
 ///   Copies the readable rows of a table from a corrupt file into the new
-///   database, in <c>rowid</c> order and in batches.
+///   database, in <c>rowid</c> order and in batches. When a read fails
+///   part-way, it skips forward past the unreadable range, doubling its step
+///   until a read works again and then narrowing it down, and counts what it
+///   skipped.
 /// </summary>
 internal static class SqliteTableCopier
 {
@@ -34,54 +45,166 @@ internal static class SqliteTableCopier
     {
         var columns = SqliteNames.Columns(target, "main", table.Name);
         if (columns.Count is 0)
-            return new(0, true);
+            return new(0, true, []);
 
         if (table.IsWithoutRowID)
             return CopyWithoutRowID(source, target, table.Name, columns);
 
         var explicitRowID = !HasRowIDAlias(target, table.Name);
         using var insert = PrepareInsert(target, table.Name, explicitRowID ? ["rowid", .. columns] : columns);
+        var lost = new List<(long, long)>();
+        long? highest = null;
         long copied = 0;
-        long last = long.MinValue;
+        var last = long.MinValue;
+        var failed = false;
         while (true)
         {
-            List<object?[]> batch;
-            try
-            {
-                batch = ReadBatch(source, table.Name, columns, last);
-            }
-            catch (SqliteException)
-            {
-                return new(copied, true);
-            }
-
-            if (batch.Count is 0)
-                return new(copied, false);
-
+            var (batch, readFailed) = ReadBatch(source, table.Name, columns, last);
             copied += Insert(target, insert, batch, explicitRowID);
-            last = (long)batch[^1][0]!;
+            if (batch.Count > 0)
+                last = (long)batch[^1][0]!;
+            if (!readFailed)
+            {
+                if (batch.Count < BatchSize)
+                    return new(copied, failed, lost);
+                continue;
+            }
+
+            failed = true;
+            highest ??= TryReadHighestRowID(source, table.Name);
+            var from = last == long.MinValue ? 1 : last + 1;
+            if (SkipForward(source, table.Name, columns, last, highest) is not { } resume)
+            {
+                // Nothing reads past here: up to the highest rowid, when it reads, is lost.
+                lost.Add((from, highest is { } max && max >= from ? max : from));
+                return new(copied, failed, lost);
+            }
+
+            if (resume - 1 >= from)
+                lost.Add((from, resume - 1));
+            // Never read the same failing batch again.
+            last = batch.Count is 0 && resume - 1 <= last ? last + 1 : resume - 1;
         }
     }
 
     /// <summary>
-    ///   Reads the rows after a <c>rowid</c>, the <c>rowid</c> first.
+    ///   Finds the first readable <c>rowid</c> after an unreadable one:
+    ///   steps forward by doubling until a read works, then narrows it down.
     /// </summary>
-    internal static List<object?[]> ReadBatch(SqliteConnection source, string table, IReadOnlyList<string> columns, long after)
+    /// <param name="source">An open connection to the corrupt file.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="columns">Its columns.</param>
+    /// <param name="last">The last <c>rowid</c> read; the one after it failed to read.</param>
+    /// <param name="highest">The highest <c>rowid</c> of the table, if it reads.</param>
+    /// <returns>The first <c>rowid</c> after the unreadable range that reads, or <c>null</c> when none does.</returns>
+    internal static long? SkipForward(SqliteConnection source, string table, IReadOnlyList<string> columns, long last, long? highest)
     {
-        using var command = source.CreateCommand();
-        command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid > $after ORDER BY rowid LIMIT {BatchSize}";
-        command.Parameters.AddWithValue("$after", after);
-        using var reader = command.ExecuteReader();
-        var rows = new List<object?[]>();
-        while (reader.Read())
+        var failing = last == long.MinValue ? 0 : last;
+        long step = 1;
+        while (true)
         {
-            var row = new object?[reader.FieldCount];
-            for (var index = 0; index < row.Length; index++)
-                row[index] = reader.IsDBNull(index) ? null : reader.GetValue(index);
-            rows.Add(row);
+            var probe = failing > long.MaxValue - step ? long.MaxValue : failing + step;
+            if (highest is { } max && probe > max)
+                probe = max;
+            if (probe <= failing)
+                return null;
+
+            // Reading the rows after probe - 1 starts at probe.
+            var (read, found) = TryReadFirstAfter(source, table, columns, probe - 1);
+            if (read)
+                return Narrow(source, table, columns, failing, probe) ?? found;
+
+            if (probe == long.MaxValue || (highest is { } top && probe >= top))
+                return null;
+            failing = probe;
+            step = step > long.MaxValue / 2 ? long.MaxValue : step * 2;
+        }
+    }
+
+    /// <summary>
+    ///   Narrows the first readable <c>rowid</c> down between one that fails
+    ///   to read and one from which reading works.
+    /// </summary>
+    private static long? Narrow(SqliteConnection source, string table, IReadOnlyList<string> columns, long failing, long working)
+    {
+        var low = failing;
+        var high = working;
+        while (high - low > 1)
+        {
+            var middle = low + ((high - low) / 2);
+            if (TryReadFirstAfter(source, table, columns, middle - 1).Read)
+                high = middle;
+            else
+                low = middle;
         }
 
-        return rows;
+        return TryReadFirstAfter(source, table, columns, high - 1) is (true, { } first) ? first : null;
+    }
+
+    /// <summary>
+    ///   Reads the first row after a <c>rowid</c>.
+    /// </summary>
+    /// <returns>Whether the read worked, and the <c>rowid</c> it found, if any.</returns>
+    private static (bool Read, long? RowID) TryReadFirstAfter(SqliteConnection source, string table, IReadOnlyList<string> columns, long after)
+    {
+        try
+        {
+            using var command = source.CreateCommand();
+            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid > $after ORDER BY rowid LIMIT 1";
+            command.Parameters.AddWithValue("$after", after);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read())
+                return (true, null);
+            for (var index = 0; index < reader.FieldCount; index++)
+                _ = reader.GetValue(index);
+            return (true, reader.GetInt64(0));
+        }
+        catch (SqliteException)
+        {
+            return (false, null);
+        }
+    }
+
+    private static long? TryReadHighestRowID(SqliteConnection source, string table)
+    {
+        try
+        {
+            return SqliteNames.Scalar(source, $"SELECT max(rowid) FROM {SqliteNames.Quote(table)}") is long highest ? highest : null;
+        }
+        catch (SqliteException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///   Reads the rows after a <c>rowid</c>, the <c>rowid</c> first, as far
+    ///   as they read.
+    /// </summary>
+    /// <returns>The rows read, and whether a read failed before the batch was full.</returns>
+    internal static (List<object?[]> Rows, bool Failed) ReadBatch(SqliteConnection source, string table, IReadOnlyList<string> columns, long after)
+    {
+        var rows = new List<object?[]>();
+        try
+        {
+            using var command = source.CreateCommand();
+            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid > $after ORDER BY rowid LIMIT {BatchSize}";
+            command.Parameters.AddWithValue("$after", after);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var row = new object?[reader.FieldCount];
+                for (var index = 0; index < row.Length; index++)
+                    row[index] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+                rows.Add(row);
+            }
+
+            return (rows, false);
+        }
+        catch (SqliteException)
+        {
+            return (rows, true);
+        }
     }
 
     /// <summary>
@@ -163,11 +286,12 @@ internal static class SqliteTableCopier
         }
         catch (SqliteException)
         {
+            // Best-effort: what read before the failure is kept.
             copied += Insert(target, insert, batch, explicitRowID: false);
-            return new(copied, true);
+            return new(copied, true, []);
         }
 
         copied += Insert(target, insert, batch, explicitRowID: false);
-        return new(copied, false);
+        return new(copied, false, []);
     }
 }

@@ -175,6 +175,9 @@ public sealed class SqliteRebuild(ILogger logger)
                     var copy = SqliteTableCopier.Copy(source, target, entry);
                     table.FromFile = copy.Copied;
                     table.ReadFailed = copy.Failed;
+                    table.LostRanges.AddRange(copy.LostRanges);
+                    if (copy.Failed)
+                        logger.LogWarning("Reading {Table} from the corrupt file failed part-way; copied {Copied} rows, skipped up to {Lost} unreadable ones", entry.Name, copy.Copied, copy.MostRowsLost);
                 }
 
                 if (memory is not null && memoryCopy!.Tables.ContainsKey(entry.Name))
