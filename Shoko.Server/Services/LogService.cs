@@ -56,7 +56,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
         _timer.Elapsed -= HandleTimerElapsed;
         _timer.Elapsed += HandleTimerElapsed;
-        RunRotationMaintenance();
+        TryRunRotationMaintenance();
         using (DetachedFlow.Suppress())
             _timer.Start();
     }
@@ -71,7 +71,23 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
     private void HandleTimerElapsed(object? sender, ElapsedEventArgs e)
     {
-        RunRotationMaintenance();
+        TryRunRotationMaintenance();
+    }
+
+    /// <summary>
+    ///   Runs the rotation maintenance, logging what fails instead of throwing,
+    ///   as it runs in the start path and on a timer.
+    /// </summary>
+    private void TryRunRotationMaintenance()
+    {
+        try
+        {
+            RunRotationMaintenance();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to run the log rotation maintenance");
+        }
     }
 
     private void CompressLogs()
@@ -84,90 +100,105 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
         // Compress .jsonl → .jsonl.gz
         foreach (var file in logDir.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase)))
-        {
-            var destination = file.FullName + ".gz";
-            var existingCompressed = new FileInfo(destination);
-            if (existingCompressed.Exists)
-            {
-                if (existingCompressed.LastWriteTimeUtc >= file.LastWriteTimeUtc)
-                {
-                    file.Delete();
-                    continue;
-                }
-
-                existingCompressed.Delete();
-            }
-
-            using (var source = File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                using var destinationStream = File.Open(destination, FileMode.Create, FileAccess.Write, FileShare.Read);
-                using var gzip = new GZipStream(destinationStream, CompressionLevel.Optimal);
-                source.CopyTo(gzip);
-            }
-            file.Delete();
-        }
+            TryCompressLog(file);
 
         // Compress legacy .log → .log.gz
         foreach (var file in logDir.GetFiles("*.log"))
-        {
-            var destination = file.FullName + ".gz";
-            var existingCompressed = new FileInfo(destination);
-            if (existingCompressed.Exists)
-            {
-                if (existingCompressed.LastWriteTimeUtc >= file.LastWriteTimeUtc)
-                {
-                    file.Delete();
-                    continue;
-                }
-
-                existingCompressed.Delete();
-            }
-
-            using (var source = File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-            {
-                using var destinationStream = File.Open(destination, FileMode.Create, FileAccess.Write, FileShare.Read);
-                using var gzip = new GZipStream(destinationStream, CompressionLevel.Optimal);
-                source.CopyTo(gzip);
-            }
-            file.Delete();
-        }
+            TryCompressLog(file);
 
         // Migrate legacy .zip (containing .log) → .log.gz
         foreach (var file in logDir.GetFiles("*.zip"))
+            TryMigrateZipLog(file);
+    }
+
+    /// <summary>
+    ///   Compresses a log file next to itself and removes it. A file that
+    ///   cannot be compressed is left where it is.
+    /// </summary>
+    /// <param name="file">The log file.</param>
+    /// <returns><c>true</c> if the file was compressed or already was.</returns>
+    private bool TryCompressLog(FileInfo file)
+    {
+        try
+        {
+            var destination = file.FullName + ".gz";
+            var existingCompressed = new FileInfo(destination);
+            if (!existingCompressed.Exists || existingCompressed.LastWriteTimeUtc < file.LastWriteTimeUtc)
+                WriteCompressed(() => File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), destination);
+
+            file.Delete();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to compress log file: {File}", file.FullName);
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///   Converts a legacy <c>.zip</c> log archive into a <c>.log.gz</c> file
+    ///   next to it and removes the archive. An archive that cannot be read,
+    ///   such as a corrupt one or a file that is no zip at all, is left where
+    ///   it is.
+    /// </summary>
+    /// <param name="file">The archive.</param>
+    /// <returns><c>true</c> if the archive was converted and removed.</returns>
+    private bool TryMigrateZipLog(FileInfo file)
+    {
+        try
         {
             var baseName = Path.GetFileNameWithoutExtension(file.FullName);
             var destination = Path.Combine(file.DirectoryName!, baseName + ".log.gz");
             var existingCompressed = new FileInfo(destination);
-            if (existingCompressed.Exists && existingCompressed.LastWriteTimeUtc >= file.LastWriteTimeUtc)
-            {
-                file.Delete();
-                continue;
-            }
-
-            try
+            if (!existingCompressed.Exists || existingCompressed.LastWriteTimeUtc < file.LastWriteTimeUtc)
             {
                 using var zipArchive = new ZipArchive(File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read), ZipArchiveMode.Read);
-                var entry = zipArchive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name));
-                if (entry is null)
-                {
-                    file.Delete();
-                    continue;
-                }
-
-                if (existingCompressed.Exists)
-                    existingCompressed.Delete();
-
-                using var destinationStream = File.Open(destination, FileMode.Create, FileAccess.Write, FileShare.Read);
-                using var gzip = new GZipStream(destinationStream, CompressionLevel.Optimal);
-                using var entryStream = entry.Open();
-                entryStream.CopyTo(gzip);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning(ex, "Failed to migrate zip log file: {File}", file.FullName);
+                if (zipArchive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name)) is { } entry)
+                    WriteCompressed(entry.Open, destination);
             }
 
             file.Delete();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to migrate zip log file, leaving it in place: {File}", file.FullName);
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///   Writes the gzip-compressed source to a temporary file first and then
+    ///   moves it over the destination, so a failure leaves the destination as
+    ///   it was.
+    /// </summary>
+    private static void WriteCompressed(Func<Stream> openSource, string destination)
+    {
+        var temporary = destination + ".tmp";
+        try
+        {
+            using (var source = openSource())
+            {
+                using var destinationStream = File.Open(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+                using var gzip = new GZipStream(destinationStream, CompressionLevel.Optimal);
+                source.CopyTo(gzip);
+            }
+
+            File.Move(temporary, destination, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(temporary);
+            }
+            catch
+            {
+                // The failure being thrown says more than this one.
+            }
+
+            throw;
         }
     }
 
@@ -180,7 +211,16 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         var currentLog = GetCurrentLogFilePath();
         var threshold = DateTime.UtcNow.AddDays(-settings.RotationDeleteDays.Value);
         foreach (var file in EnsureLogDirectory().GetFiles().Where(file => DetermineFormat(file) is ({ }, true) && !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase) && file.LastWriteTimeUtc < threshold))
-            file.Delete();
+        {
+            try
+            {
+                file.Delete();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to delete old log file: {File}", file.FullName);
+            }
+        }
     }
 
     #endregion

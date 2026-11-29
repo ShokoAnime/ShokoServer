@@ -460,6 +460,48 @@ public class LogServiceTests : IDisposable
         return [.. names];
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RunRotationMaintenance_ShouldLeaveAnUnreadableZipAndConvertTheRest(bool truncatedZip)
+    {
+        var badPath = Path.Combine(_tempDirectory, "2020-01-01.zip");
+        if (truncatedZip)
+        {
+            var bytes = CreateZip("2020-01-01.log", new string('x', 4096));
+            File.WriteAllBytes(badPath, bytes[..(bytes.Length / 2)]);
+        }
+        else
+        {
+            File.WriteAllText(badPath, "not a zip archive");
+        }
+
+        var goodPath = Path.Combine(_tempDirectory, "2020-01-02.zip");
+        File.WriteAllBytes(goodPath, CreateZip("2020-01-02.log", "a line"));
+
+        var service = CreateService(compress: true);
+        service.RunRotationMaintenance();
+
+        Assert.True(File.Exists(badPath));
+        Assert.False(File.Exists(Path.Combine(_tempDirectory, "2020-01-01.log.gz")));
+        Assert.False(File.Exists(goodPath));
+        using var gzip = new GZipStream(File.OpenRead(Path.Combine(_tempDirectory, "2020-01-02.log.gz")), CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        Assert.Equal("a line", reader.ReadToEnd());
+    }
+
+    private static byte[] CreateZip(string entryName, string content)
+    {
+        using var memory = new MemoryStream();
+        using (var archive = new ZipArchive(memory, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(entryName).Open());
+            writer.Write(content);
+        }
+
+        return memory.ToArray();
+    }
+
     public void Dispose()
     {
         LogManager.Configuration = _previousNlogConfiguration;
@@ -467,11 +509,11 @@ public class LogServiceTests : IDisposable
             Directory.Delete(_tempDirectory, true);
     }
 
-    private LogService CreateService()
+    private LogService CreateService(bool compress = false)
     {
         var settings = new ServerSettings();
         settings.Logging.RotationEnabled = false;
-        settings.Logging.RotationCompress = false;
+        settings.Logging.RotationCompress = compress;
         settings.Logging.RotationDeleteEnabled = false;
 
         var settingsProvider = new Mock<ISettingsProvider>();
