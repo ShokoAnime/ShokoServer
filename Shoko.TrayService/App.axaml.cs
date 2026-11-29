@@ -60,13 +60,7 @@ public partial class App : Application
             // The server logged the failure; say it where whoever started the tray can see it too.
             _startFailed = true;
             ReportStartupFailure(systemService);
-
-            // Exit after 1s if we failed to start properly.
-            Task.Run(() =>
-            {
-                Thread.Sleep(1000);
-                _ = DispatchShutdown();
-            });
+            ShowStartupFailure(systemService);
         }
         else
         {
@@ -96,6 +90,36 @@ public partial class App : Application
         catch
         {
             // No console to write to.
+        }
+    }
+
+    /// <summary>
+    ///   Shows why the start failed and exits once the window is closed, or
+    ///   at once when no window can be shown.
+    /// </summary>
+    private void ShowStartupFailure(SystemService systemService)
+    {
+        try
+        {
+            string? logsPath = null;
+            try
+            {
+                logsPath = ApplicationPaths.Instance.LogsPath;
+            }
+            catch (Exception)
+            {
+                // The failure came before the paths were known.
+            }
+
+            var window = new StartupFailedWindow(systemService.StartupMessage, systemService.StartupFailedException?.ToString(), logsPath);
+            window.Closed += (_, _) => _ = DispatchShutdown();
+            window.Show();
+            window.Activate();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Could not show why the start failed");
+            _ = DispatchShutdown();
         }
     }
 
