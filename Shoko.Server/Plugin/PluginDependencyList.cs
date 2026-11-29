@@ -4,12 +4,6 @@ using System.Collections.Generic;
 namespace Shoko.Server.Plugin;
 
 /// <summary>
-///   One plugin dependency, as a plugin's <c>PackageDependencies</c> assembly
-///   metadata carries it.
-/// </summary>
-internal readonly record struct PluginDependencyEntry(Guid PluginID, string VersionRange, bool IsOptional);
-
-/// <summary>
 ///   Parses the dependency list a plugin's <c>PackageDependencies</c> assembly
 ///   metadata carries:
 ///   <c>guid@range[:optional|:required][,guid@range[:optional|:required]]*</c>.
