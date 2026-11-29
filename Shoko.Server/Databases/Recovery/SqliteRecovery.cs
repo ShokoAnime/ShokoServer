@@ -40,15 +40,19 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
     /// <param name="errorCode">The SQLite error code it failed with.</param>
     /// <param name="now">The time, in UTC.</param>
     /// <param name="tryQuickCheck">Whether to try the checkpoint and quick check first.</param>
+    /// <param name="originalsFolder">
+    ///   The folder the original files were already copied into, before
+    ///   anything opened them, if they were.
+    /// </param>
     /// <returns>What it gave.</returns>
-    public SqliteRecoveryOutcome Recover(string databasePath, int errorCode, DateTime now, bool tryQuickCheck = true)
+    public SqliteRecoveryOutcome Recover(string databasePath, int errorCode, DateTime now, bool tryQuickCheck = true, string? originalsFolder = null)
     {
         SqliteConnection.ClearAllPools();
         string folder;
         try
         {
             progress("Database - Corrupt - Copying the original files aside...");
-            folder = SetAsideOriginals(databasePath, now);
+            folder = originalsFolder ?? SetAsideOriginals(databasePath, now);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -142,8 +146,24 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
     }
 
     /// <summary>
+    ///   Whether nothing beside the database holds changes a read must see:
+    ///   no write-ahead log with anything in it, and no rollback journal.
+    /// </summary>
+    /// <param name="databasePath">The database.</param>
+    /// <returns><c>true</c> if the file alone is the database.</returns>
+    public static bool HasNoPendingLog(string databasePath)
+        => new FileInfo(databasePath + "-wal") is not { Exists: true, Length: > 0 } && !File.Exists(databasePath + "-journal");
+
+    /// <summary>
     ///   Runs a quick check on a database opened read-only, changing nothing.
     /// </summary>
+    /// <remarks>
+    ///   A read-only open of a database in WAL mode still makes its
+    ///   <c>-wal</c> and <c>-shm</c> files. When nothing beside the file holds
+    ///   changes (<see cref="HasNoPendingLog"/>), it is opened as immutable,
+    ///   which makes no file; otherwise the log must be read, so the caller
+    ///   copies the originals aside first.
+    /// </remarks>
     /// <param name="databasePath">The database.</param>
     /// <param name="lines">What the quick check reported, or why it could not run.</param>
     /// <param name="errorCode">The corruption error code it failed with, if it failed with one.</param>
@@ -153,7 +173,10 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
         errorCode = null;
         try
         {
-            using var connection = new SqliteConnection(SqliteNames.ConnectionString(databasePath, SqliteOpenMode.ReadOnly));
+            var dataSource = HasNoPendingLog(databasePath)
+                ? new Uri(Path.GetFullPath(databasePath)).AbsoluteUri + "?immutable=1"
+                : databasePath;
+            using var connection = new SqliteConnection(SqliteNames.ConnectionString(dataSource, SqliteOpenMode.ReadOnly));
             connection.Open();
             lines = SqliteNames.Check(connection, "quick_check");
             return SqliteNames.IsOk(lines);

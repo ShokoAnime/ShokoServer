@@ -1356,12 +1356,13 @@ public class SystemService : ISystemService
     {
         DatabaseHealth.Instance.SetArmed(false);
         var recoveries = new List<SqliteRecoveryOutcome>();
+        string? originalsFolder = null;
         while (true)
         {
             try
             {
                 // A file found corrupt while the server last ran may still open, so it is checked first.
-                if (recoveries.Count is 0 && databaseFactory.Instance is SQLite pending && FindPreviousCorruption(pending.GetDatabaseFile()) is { } previous)
+                if (recoveries.Count is 0 && databaseFactory.Instance is SQLite pending && FindPreviousCorruption(pending.GetDatabaseFile(), out originalsFolder) is { } previous)
                     throw new SqliteException($"SQLite Error {previous}: the database was found corrupt while the server last ran, and fails its quick check.", previous);
 
                 if (!InitializeDatabaseOnce(databaseFactory, repositoryFactory, cancellationToken))
@@ -1380,7 +1381,7 @@ public class SystemService : ISystemService
 
                 // A checkpoint and a quick check first, then a rebuild; a third corruption ends it.
                 var outcome = recoveries.Count < 2
-                    ? new SqliteRecovery(_logger, message => StartupMessage = message).Recover(databasePath, errorCode, DateTime.UtcNow, tryQuickCheck: recoveries.Count is 0)
+                    ? new SqliteRecovery(_logger, message => StartupMessage = message).Recover(databasePath, errorCode, DateTime.UtcNow, tryQuickCheck: recoveries.Count is 0, originalsFolder: recoveries.Count is 0 ? originalsFolder : null)
                     : new SqliteRecoveryOutcome(false, true, recoveries[^1].OriginalsFolder, "the recovered database was found corrupt as well", string.Empty);
                 if (outcome.Succeeded)
                 {
@@ -1411,14 +1412,34 @@ public class SystemService : ISystemService
     ///   memory written then, no later start or repair has left behind, and
     ///   a file that still fails its quick check.
     /// </summary>
+    /// <remarks>
+    ///   When a log beside the file holds changes, the check must read it,
+    ///   which changes the files beside it, so the originals are copied aside
+    ///   first.
+    /// </remarks>
     /// <param name="databasePath">The database.</param>
+    /// <param name="originalsFolder">The folder the originals were copied into before the check, if they were.</param>
     /// <returns>The SQLite error code to recover from, or <c>null</c>.</returns>
-    private int? FindPreviousCorruption(string databasePath)
+    private int? FindPreviousCorruption(string databasePath, out string? originalsFolder)
     {
+        originalsFolder = null;
         if (!File.Exists(databasePath) || SqliteMemoryCopy.FindUsable(databasePath) is not { } copy)
             return null;
 
         StartupMessage = "Database - Checking the database found corrupt while the server last ran...";
+        if (!SqliteRecovery.HasNoPendingLog(databasePath))
+        {
+            try
+            {
+                originalsFolder = SqliteRecovery.SetAsideOriginals(databasePath, DateTime.UtcNow);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The recovery copies them aside again, and stops if it cannot.
+                _logger.LogWarning(ex, "The original database files could not be copied aside before the check");
+            }
+        }
+
         if (SqliteRecovery.QuickCheck(databasePath, out var lines, out var errorCode))
             return null;
 

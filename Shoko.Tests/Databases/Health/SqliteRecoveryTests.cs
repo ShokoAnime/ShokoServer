@@ -56,6 +56,32 @@ public sealed class SqliteRecoveryTests : IDisposable
     }
 
     [Fact]
+    public void ChecksAClosedWalDatabaseWithoutMakingFiles()
+    {
+        CreateDatabase(_database, 50);
+        using (var connection = new SqliteConnection($"Data Source={_database};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.False(File.Exists(_database + "-wal"));
+        Assert.True(SqliteRecovery.HasNoPendingLog(_database));
+        Assert.True(SqliteRecovery.QuickCheck(_database, out var lines, out _));
+        Assert.Equal(["ok"], lines);
+        Assert.False(File.Exists(_database + "-wal"));
+        Assert.False(File.Exists(_database + "-shm"));
+
+        DestroyHeader(_database);
+        Assert.False(SqliteRecovery.QuickCheck(_database, out _, out var errorCode));
+        Assert.Equal(SqliteCorruption.NotADatabaseErrorCode, errorCode);
+        Assert.False(File.Exists(_database + "-wal"));
+        Assert.False(File.Exists(_database + "-shm"));
+    }
+
+    [Fact]
     public void KeepsTheOriginalsOfADestroyedHeaderWithoutACopyFromMemory()
     {
         CreateDatabase(_database, 50);
