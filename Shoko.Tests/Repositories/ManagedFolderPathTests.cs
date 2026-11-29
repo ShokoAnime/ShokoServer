@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Tests.Infrastructure;
@@ -10,13 +12,16 @@ namespace Shoko.Tests.Repositories;
 /// </summary>
 public class ManagedFolderPathTests
 {
+    // A rooted path on every platform; "/mnt/tv" is not one on Windows.
+    private static readonly string Root = OperatingSystem.IsWindows() ? @"C:\tv" : "/mnt/tv";
+
     private static ShokoManagedFolderRepository Folders()
-        => CachedRepo.Build<ShokoManagedFolderRepository, int, ShokoManagedFolder>(folder => folder.ID, new ShokoManagedFolder { ID = 1, Path = "/mnt/tv" });
+        => CachedRepo.Build<ShokoManagedFolderRepository, int, ShokoManagedFolder>(folder => folder.ID, new ShokoManagedFolder { ID = 1, Path = Root });
 
     [Fact]
     public void AFileInTheFolder_IsFound()
     {
-        var (folder, relativePath) = Folders().GetFromAbsolutePath("/mnt/tv/show/episode.mkv");
+        var (folder, relativePath) = Folders().GetFromAbsolutePath(Path.Combine(Root, "show", "episode.mkv"));
 
         Assert.Equal(1, folder?.ID);
         Assert.Equal("show/episode.mkv", relativePath);
@@ -25,7 +30,7 @@ public class ManagedFolderPathTests
     [Fact]
     public void AFileInASiblingFolderSharingTheName_IsNotFound()
     {
-        var (folder, relativePath) = Folders().GetFromAbsolutePath("/mnt/tv shows/show/episode.mkv");
+        var (folder, relativePath) = Folders().GetFromAbsolutePath(Path.Combine(Root + " shows", "show", "episode.mkv"));
 
         Assert.Null(folder);
         Assert.Null(relativePath);
@@ -34,7 +39,7 @@ public class ManagedFolderPathTests
     [Fact]
     public void TheFolderItself_IsFoundWithoutARelativePath()
     {
-        var (folder, relativePath) = Folders().GetFromAbsolutePath("/mnt/tv");
+        var (folder, relativePath) = Folders().GetFromAbsolutePath(Root);
 
         Assert.Equal(1, folder?.ID);
         Assert.Null(relativePath);
