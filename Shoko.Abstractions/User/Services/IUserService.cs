@@ -274,6 +274,35 @@ public interface IUserService
     ApiToken? GetApiTokenFromHttpContext(HttpContext context);
 
     /// <summary>
+    ///   Get an API token by its value, such as one a plugin's own listener
+    ///   received.
+    /// </summary>
+    /// <param name="token">
+    ///   The token's value.
+    /// </param>
+    /// <returns>
+    ///   The API token, or <c>null</c> when it is unknown, expired, or its
+    ///   user is gone.
+    /// </returns>
+    ApiToken? GetApiToken(string token);
+
+    /// <summary>
+    ///   Records that an API token was used, for a request the core's own
+    ///   API did not authenticate, such as one to a plugin's own listener.
+    ///   The core records the uses of its own requests itself. It writes
+    ///   <see cref="ApiToken.LastUsedAt"/> only now and then, so it may be
+    ///   called for every request.
+    /// </summary>
+    /// <param name="token">
+    ///   The token, as <see cref="GetApiToken"/> gave it.
+    /// </param>
+    /// <returns>
+    ///   <c>true</c> if the token is still valid, whether or not this use
+    ///   was written; <c>false</c> once it was invalidated or expired.
+    /// </returns>
+    bool RecordApiTokenUse(ApiToken token);
+
+    /// <summary>
     ///   Invalidate a API token for the given user and device.
     /// </summary>
     /// <param name="user">

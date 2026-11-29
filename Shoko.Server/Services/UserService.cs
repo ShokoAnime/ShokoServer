@@ -310,6 +310,35 @@ public class UserService(
         return authToken.ToApiToken(user);
     }
 
+    public ApiToken? GetApiToken(string token)
+    {
+        var authToken = _authTokensRepository.GetByToken(token);
+        if (authToken is null || _userRepository.GetByID(authToken.UserID) is not { } user)
+            return null;
+
+        return authToken.ToApiToken(user);
+    }
+
+    public bool RecordApiTokenUse(ApiToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        var authToken = _authTokensRepository.GetByToken(token.Token);
+        if (authToken is null || _userRepository.GetByID(authToken.UserID) is null)
+            return false;
+
+        // When it was last used is a convenience: failing to write it never fails the caller.
+        try
+        {
+            _authTokensRepository.RecordUse(authToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not record the use of an API token. (User={UserID})", authToken.UserID);
+        }
+
+        return true;
+    }
+
     public Task<ApiToken> GenerateApiTokenForUser(IUser user, string deviceName)
     {
         ArgumentNullException.ThrowIfNull(user);
