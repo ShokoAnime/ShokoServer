@@ -57,6 +57,11 @@ public interface IVideoFile
     /// <summary>
     /// True if the file currently exists on disk and is usable by Shoko.
     /// </summary>
+    /// <remarks>
+    /// False for a location whose <see cref="ManagedFolder"/> is gone, so check
+    /// it before reading <see cref="Path"/> or <see cref="ManagedFolder"/> when
+    /// going through files that may include such a location.
+    /// </remarks>
     bool IsAvailable { get; }
 
     /// <summary>
@@ -87,6 +92,10 @@ public interface IVideoFile
     /// <summary>
     /// The absolute path leading to the location of the file. Uses an OS dependent directory separator.
     /// </summary>
+    /// <remarks>
+    /// <see cref="IsAvailable"/> is false for a location without one, so check
+    /// it first when that can happen.
+    /// </remarks>
     /// <exception cref="System.NullReferenceException">
     /// The location's <see cref="ManagedFolder"/> is gone, such as when it was
     /// removed while its records were kept, so the location has no absolute path.
@@ -118,6 +127,10 @@ public interface IVideoFile
     /// <summary>
     /// The managed folder tied to the video file location.
     /// </summary>
+    /// <remarks>
+    /// <see cref="IsAvailable"/> is false for a location whose managed folder
+    /// is gone, so check it first when that can happen.
+    /// </remarks>
     /// <exception cref="System.NullReferenceException">
     /// The managed folder is gone, such as when it was removed while its
     /// records were kept.
