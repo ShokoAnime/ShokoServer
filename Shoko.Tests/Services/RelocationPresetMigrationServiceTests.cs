@@ -162,4 +162,40 @@ public sealed class RelocationPresetMigrationServiceTests : IDisposable
         Assert.Empty(_stored);
         Assert.Equal(bytes, File.ReadAllBytes(path));
     }
+    [Fact]
+    public void AFileMovedAside_IsSupersededByANewerFileOfTheSameName()
+    {
+        var path = Write("RenamerConfig", "Custom.messagepack", PackedSettingsOfAnOlderVersion("-- newer"));
+        var errorPath = Write("RenamerConfig", "Custom.error", PackedSettingsOfAnOlderVersion("-- older"));
+
+        _service.MigrateFailedPresets();
+
+        var (_, configuration) = Assert.Single(_stored);
+        Assert.Equal("-- newer", Assert.IsType<WebAOMSettings>(configuration).Script);
+        Assert.False(File.Exists(path));
+        Assert.False(File.Exists(errorPath));
+    }
+
+    [Fact]
+    public void SettingsThatAreNotAnObject_AreMovedAside_AndKept()
+    {
+        var bytes = MessagePackSerializer.Serialize(new object[] { "-- keep me", 5 }, cancellationToken: TestContext.Current.CancellationToken);
+        var path = Write("RenamerConfig", "Custom.messagepack", bytes);
+
+        _service.MigrateFailedPresets();
+
+        Assert.Empty(_stored);
+        Assert.Equal(bytes, File.ReadAllBytes(Path.ChangeExtension(path, ".error")));
+    }
+
+    [Fact]
+    public void ImportingTheLastFile_LeavesTheFoldersAboveTheFailedMigrationsAlone()
+    {
+        Write("RenamerConfig", "Custom.messagepack", PackedSettingsOfAnOlderVersion("-- keep me"));
+
+        _service.MigrateFailedPresets();
+
+        Assert.False(Directory.Exists(_failedPath));
+        Assert.True(Directory.Exists(_dataPath));
+    }
 }

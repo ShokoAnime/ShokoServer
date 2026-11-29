@@ -1220,7 +1220,11 @@ public partial class DatabaseFixes
                             ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
                             : null;
                         if (dropped.Count > 0)
-                            _logger.Warn("A RenamerInstance was converted to StoredRelocationPreset without settings the renamer no longer has. Renamer name: " + renamerConfig.Name + " Renamer type: " + renamerConfig.Type + Environment.NewLine + "Dropped: " + string.Join(", ", dropped.Select(a => a.Key + "=" + a.Value)));
+                            _logger.Warn(
+                                "A RenamerInstance was converted to StoredRelocationPreset without settings the renamer no longer has. Renamer name: "
+                                + renamerConfig.Name + " Renamer type: " + renamerConfig.Type + Environment.NewLine
+                                + "Dropped: " + string.Join(", ", dropped.Select(a => a.Key + "=" + a.Value))
+                            );
 
                         rawPresets.Add(new() { Name = renamerConfig.Name, ProviderID = providerInfo.ID, Configuration = configuration, IsDefault = renamerConfig.Name == defaultRenamerConfigName });
                     }
