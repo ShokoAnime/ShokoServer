@@ -1503,6 +1503,7 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
         new(189,   4, "UPDATE VideoLocal SET LastAVDumped = NULL WHERE TRIM(LastAVDumped) = '';"),
         new(189,   5, "UPDATE VideoLocal_User SET WatchedDate = NULL WHERE TRIM(WatchedDate) = '';"),
         new(189,   6, "UPDATE VideoLocal_User SET LastUpdated = COALESCE(WatchedDate, datetime('now', 'localtime')) WHERE TRIM(LastUpdated) = '';"),
+        new(189,   7, DatabaseFixes.RepairMixedUpPreferredPosters),
     ];
 
     #endregion

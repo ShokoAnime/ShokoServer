@@ -1838,6 +1838,7 @@ public class MySQL(SystemService systemService) : BaseDatabase<MySqlConnection>(
         new(212,   4, "UPDATE `VideoLocal` SET `LastAVDumped` = NULL WHERE `LastAVDumped` < '1000-01-01';"),
         new(212,   5, "UPDATE `VideoLocal_User` SET `WatchedDate` = NULL WHERE `WatchedDate` < '1000-01-01';"),
         new(212,   6, "UPDATE `VideoLocal_User` SET `LastUpdated` = COALESCE(`WatchedDate`, NOW()) WHERE `LastUpdated` < '1000-01-01';"),
+        new(212,   7, DatabaseFixes.RepairMixedUpPreferredPosters),
     ];
 
     #endregion
