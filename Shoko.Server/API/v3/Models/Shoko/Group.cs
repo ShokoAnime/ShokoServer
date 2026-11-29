@@ -189,10 +189,10 @@ public class Group : BaseModel
     public class GroupUserData
     {
         /// <summary>
-        ///   The unique tags assigned to the group by the user.
+        ///   The unique tags assigned to the group by the user. Left out or
+        ///   <c>null</c>, it is empty.
         /// </summary>
-        [Required]
-        public IReadOnlyList<string> UserTags { get; set; }
+        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
 
         /// <summary>
         /// When the entry was last updated. Defaults to now when omitted.

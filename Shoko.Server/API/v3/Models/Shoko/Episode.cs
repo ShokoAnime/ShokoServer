@@ -477,10 +477,10 @@ public class Episode : BaseModel
         public bool IsFavorite { get; set; }
 
         /// <summary>
-        ///   The unique tags assigned to the episode by the user.
+        ///   The unique tags assigned to the episode by the user. Left out or
+        ///   <c>null</c>, it is empty.
         /// </summary>
-        [Required]
-        public IReadOnlyList<string> UserTags { get; set; }
+        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
 
         /// <summary>
         ///   The user rating, on a scale of 1-10 with a maximum of 1 decimal places, or <c>null</c> if unrated.

@@ -635,10 +635,10 @@ public partial class File
         public int? LastSubtitleStreamIndex { get; set; }
 
         /// <summary>
-        /// The unique tags assigned to the file by the user.
+        /// The unique tags assigned to the file by the user. Left out or
+        /// <c>null</c>, it is empty.
         /// </summary>
-        [Required]
-        public IReadOnlyList<string> UserTags { get; set; }
+        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
 
         public FileUserData() : this(null) { }
 
