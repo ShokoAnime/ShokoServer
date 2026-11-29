@@ -43,7 +43,8 @@ public sealed class RelocationPresetMigrationServiceTests : IDisposable
         var applicationPaths = new Mock<IApplicationPaths>(MockBehavior.Loose);
         applicationPaths.SetupGet(paths => paths.DataPath).Returns(_dataPath);
         applicationPaths.SetupGet(paths => paths.ConfigurationsPath).Returns(Path.Join(_dataPath, "configurations"));
-        var configurationService = new ConfigurationService(NullLoggerFactory.Instance, applicationPaths.Object, new Mock<IPluginManager>(MockBehavior.Loose).Object);
+        var pluginManager = new Mock<IPluginManager>(MockBehavior.Loose);
+        var configurationService = new ConfigurationService(NullLoggerFactory.Instance, applicationPaths.Object, pluginManager.Object);
 
         // Only the type of the configuration is read on the paths under test.
         var configurationInfo = (ConfigurationInfo)RuntimeHelpers.GetUninitializedObject(typeof(ConfigurationInfo));
@@ -64,11 +65,22 @@ public sealed class RelocationPresetMigrationServiceTests : IDisposable
 
         var presetManager = new Mock<Shoko.Abstractions.Video.Services.IRelocationPresetManager>(MockBehavior.Loose);
         presetManager
-            .Setup(manager => manager.StorePreset(It.IsAny<IRelocationProvider>(), It.IsAny<string>(), It.IsAny<IRelocationProviderConfiguration?>(), It.IsAny<bool>()))
+            .Setup(manager => manager.StorePreset(
+                It.IsAny<IRelocationProvider>(),
+                It.IsAny<string>(),
+                It.IsAny<IRelocationProviderConfiguration?>(),
+                It.IsAny<bool>()
+            ))
             .Callback((IRelocationProvider _, string name, IRelocationProviderConfiguration? configuration, bool _) => _stored.Add((name, configuration)));
 
         var settings = new ServerSettings { Database = { DatabaseBackupDirectory = _dataPath } };
-        _service = new(relocationService.Object, presetManager.Object, configurationService, new StubSettingsProvider(settings), NullLogger<RelocationPresetMigrationService>.Instance);
+        _service = new(
+            relocationService.Object,
+            presetManager.Object,
+            configurationService,
+            new StubSettingsProvider(settings),
+            NullLogger<RelocationPresetMigrationService>.Instance
+        );
     }
 
     public void Dispose()

@@ -14,14 +14,15 @@ namespace Shoko.Server.Services;
 ///   type into the settings type of the provider that replaced it.
 /// </summary>
 /// <remarks>
-///   A packed settings object names its type with the assembly's exact version,
-///   so it only reads back through that type while the plugin is of the same
-///   version, which a newer build never is. Reading by property name does not
-///   depend on the plugin's version.
+///   A packed settings object names its type by name, which only resolves for
+///   a type the server can load itself, never a plugin's, which lives in the
+///   plugin's own load context. Reading by property name does not depend on
+///   where the type lives.
 /// </remarks>
 internal static class LegacyRenamerSettings
 {
-    private static readonly MessagePackSerializerOptions _packedOptions = MessagePackSerializer.DefaultOptions.WithCompression(MessagePackCompression.Lz4BlockArray);
+    private static readonly MessagePackSerializerOptions _packedOptions =
+        MessagePackSerializer.DefaultOptions.WithCompression(MessagePackCompression.Lz4BlockArray);
 
     /// <summary>
     ///   Makes a provider's settings from the settings an older version packed

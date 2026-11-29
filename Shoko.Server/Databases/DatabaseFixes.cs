@@ -1134,7 +1134,11 @@ public partial class DatabaseFixes
                             if (renamerScript.RenamerType == "GroupAwareRenamer" && webAomRenamer is not null)
                             {
                                 var groupAwareSettings = new JsonObject { ["Script"] = renamerScript.Script, ["GroupAwareSorting"] = true };
-                                configuration = LegacyRenamerSettings.CarryOverSettings(configurationService, webAomRenamer, groupAwareSettings.ToJsonString()) is { } config
+                                configuration = LegacyRenamerSettings.CarryOverSettings(
+                                    configurationService,
+                                    webAomRenamer,
+                                    groupAwareSettings.ToJsonString()
+                                ) is { } config
                                     ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
                                     : null;
                                 rawPresets.Add(new() { Name = renamerScript.ScriptName, ProviderID = webAomRenamer.ID, Configuration = configuration, IsDefault = renamerScript.ScriptName == defaultRenamerConfigName });
@@ -1214,9 +1218,14 @@ public partial class DatabaseFixes
                             continue;
                         }
 
-                        // The packed settings name their type with the plugin's exact version, which a newer build of the plugin never has.
+                        // The type the settings are packed with never resolves for a plugin's settings, so they are read by name.
                         var dropped = new List<KeyValuePair<string, string>>();
-                        configuration = LegacyRenamerSettings.CarryOverPackedSettings(configurationService, providerInfo, renamerConfig.Settings, dropped) is { } config
+                        configuration = LegacyRenamerSettings.CarryOverPackedSettings(
+                            configurationService,
+                            providerInfo,
+                            renamerConfig.Settings,
+                            dropped
+                        ) is { } config
                             ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
                             : null;
                         if (dropped.Count > 0)

@@ -107,7 +107,7 @@ public class RelocationPresetMigrationService(
                 try
                 {
                     var bytes = File.ReadAllBytes(file);
-                    // Read by name: the packed settings name the plugin's exact old version, which a newer build never matches.
+                    // The type the settings are packed with never resolves for a plugin's settings, so they are read by name.
                     var dropped = new List<KeyValuePair<string, string>>();
                     var config = LegacyRenamerSettings.CarryOverPackedSettings(configurationService, provider, bytes, dropped);
                     if (dropped.Count > 0)

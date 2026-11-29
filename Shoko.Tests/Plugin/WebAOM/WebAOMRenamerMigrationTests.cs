@@ -102,7 +102,10 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
     [Fact]
     public void CarryOverPackedSettings_ReadsTheSettingsOfAV5RenamerInstanceByName()
     {
-        var packed = MessagePackSerializer.Typeless.Serialize(new V5WebAOMSettings { MaxEpisodeLength = 50, GroupAwareSorting = true, Script = "DO ADD '%ann'" }, cancellationToken: TestContext.Current.CancellationToken);
+        var packed = MessagePackSerializer.Typeless.Serialize(
+            new V5WebAOMSettings { MaxEpisodeLength = 50, GroupAwareSorting = true, Script = "DO ADD '%ann'" },
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverPackedSettings(_configurationService, _provider, packed));
 
@@ -114,7 +117,10 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
     [Fact]
     public void CarryOverPackedSettings_ReadsThroughTheProvidersOwnType_WhileItIsTheOneStored()
     {
-        var packed = MessagePackSerializer.Typeless.Serialize(new WebAOMSettings { MaxEpisodeLength = 50, GroupAwareSorting = true, Script = "DO ADD '%ann'" }, cancellationToken: TestContext.Current.CancellationToken);
+        var packed = MessagePackSerializer.Typeless.Serialize(
+            new WebAOMSettings { MaxEpisodeLength = 50, GroupAwareSorting = true, Script = "DO ADD '%ann'" },
+            cancellationToken: TestContext.Current.CancellationToken
+        );
 
         var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverPackedSettings(_configurationService, _provider, packed));
 
@@ -128,7 +134,9 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
     {
         var dropped = new List<KeyValuePair<string, string>>();
 
-        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, """{"$type":"Old.Settings, Old","Script":"DO ADD '%ann'","Gone":{"A":1}}""", dropped));
+        const string Stored = """{"$type":"Old.Settings, Old","Script":"DO ADD '%ann'","Gone":{"A":1}}""";
+
+        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, Stored, dropped));
 
         Assert.Equal("DO ADD '%ann'", settings.Script);
         var (name, value) = Assert.Single(dropped);
@@ -151,7 +159,9 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
     {
         var defaults = (WebAOMSettings)_configurationService.New(_provider.ConfigurationInfo!);
 
-        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, """{"Script":"DO ADD '%ann'","GroupAwareSorting":true}"""));
+        const string Stored = """{"Script":"DO ADD '%ann'","GroupAwareSorting":true}""";
+
+        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, Stored));
 
         Assert.Equal(defaults.MaxEpisodeLength, settings.MaxEpisodeLength);
         Assert.True(settings.GroupAwareSorting);
