@@ -57,7 +57,7 @@ shoko-build [options] [-- <msbuild-args>]
 | `--url <url>` | `-u` | **Required.** Download URL recorded for the archive in the manifest. Supports `{runtime}`, `{version}`, `{name}`, `{abstraction}` and `{tag}` templates. Recorded as given after substitution. |
 | `--output <path>` | `-o` | **Required.** Output path for the packed `.zip` archive. Supports `{runtime}`, `{version}`, `{name}`, `{abstraction}` and `{tag}` templates. Intermediate directories are created. |
 | `--tag <tag>` | `-t` | Release tag recorded in the assembly and the manifest entry, and used for `{tag}`. Defaults to the `v<major>.<minor>.<patch>` tag on `HEAD`, if there is one; `{tag}` then falls back to `v<version>`. |
-| `--channel <name>` | | Release channel for the manifest entry: `Stable`, `Dev` or `Debug`, case-insensitive. An unrecognised name is an error. See below for more info. |
+| `--channel <name>` | | Release channel for the manifest entry and the assembly: `Stable`, `Dev` or `Debug`, case-insensitive. An unrecognised name is an error. See below for more info. |
 | `--release-notes <text>` | | Release notes recorded on the manifest entry. See below. |
 | `--release-notes-path <path>` | | Read the release notes from a file instead. Mutually exclusive with `--release-notes`. |
 | `--id <guid>` | | Plugin ID. See [Plugin metadata](#plugin-metadata). |
@@ -115,7 +115,11 @@ Three ways to arrive at one, in order:
 3. Neither — inferred from the assembly version's revision number being above 0 for `Dev`, otherwise `Stable`.
 
 Stated beats inferred; the two are never merged. An unrecognised name is
-an error in both the tool and the targets package.
+an error in both the tool and the targets package. A stated channel is also
+passed to the build as the `ReleaseChannel` property, so
+`Shoko.BuildTools.Targets` stamps the same one into the assembly; an inferred
+one is not stamped, and the server reads an assembly without one by its
+revision, as this tool infers it.
 
 ### Plugin metadata
 

@@ -92,7 +92,11 @@ internal static class BuildCommand
             }
 
             if (resolvedChannel is not null)
+            {
+                // The assembly carries the channel the manifest gets, so the server reads it without the manifest.
+                properties["ReleaseChannel"] = resolvedChannel.Value.ToString();
                 Console.WriteLine($"Release channel: {resolvedChannel}");
+            }
 
             // ── Plugin metadata ───────────────────────────────────────
             // A flag beats the matching MSBuild property, which beats the
