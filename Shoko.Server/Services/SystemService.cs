@@ -1355,29 +1355,75 @@ public class SystemService : ISystemService
     private bool InitializeDatabase(DatabaseFactory databaseFactory, RepoFactory repositoryFactory, CancellationToken cancellationToken)
     {
         DatabaseHealth.Instance.SetArmed(false);
+        var recoveries = new List<SqliteRecoveryOutcome>();
+        while (true)
+        {
+            try
+            {
+                if (!InitializeDatabaseOnce(databaseFactory, repositoryFactory, cancellationToken))
+                    return false;
+
+                if (databaseFactory.Instance is SQLite loaded)
+                    RememberSqliteDatabase(loaded.GetDatabaseFile());
+                return true;
+            }
+            catch (Exception ex) when (databaseFactory.Instance is SQLite sqlite && SqliteCorruption.TryGetErrorCode(ex, out var errorCode))
+            {
+                _logger.LogError(ex, "The database file is corrupt (SQLite error {ErrorCode}: {Description})", errorCode, DatabaseCorruptedException.DescribeErrorCode(errorCode));
+                databaseFactory.CloseSessionFactory();
+                SqliteConnection.ClearAllPools();
+                var databasePath = sqlite.GetDatabaseFile();
+
+                // A checkpoint and a quick check first, then a rebuild; a third corruption ends it.
+                var outcome = recoveries.Count < 2
+                    ? new SqliteRecovery(_logger, message => StartupMessage = message).Recover(databasePath, errorCode, DateTime.UtcNow, tryQuickCheck: recoveries.Count is 0)
+                    : new SqliteRecoveryOutcome(false, true, recoveries[^1].OriginalsFolder, "the recovered database was found corrupt as well", string.Empty);
+                if (outcome.Succeeded)
+                {
+                    recoveries.Add(outcome);
+                    _logger.LogWarning("Recovered the corrupt database {Path}: {Summary} The original files are in {Folder}.", databasePath, outcome.Summary, outcome.OriginalsFolder);
+                    StartupMessage = $"Database - Recovered the corrupt database: {outcome.Summary} The original files are in \"{outcome.OriginalsFolder}\".";
+                    continue;
+                }
+
+                var backup = SqliteBackups.FindNewest(DatabaseBackupLocation.GetDirectory(ApplicationPaths.Instance), BootstrappedAt);
+                FailDatabaseStart(new(
+                    errorCode,
+                    databasePath,
+                    outcome.OriginalsFolder,
+                    backup?.Path,
+                    backup?.WrittenAt,
+                    outcome.Attempted,
+                    outcome.FailureReason,
+                    ex
+                ));
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
+    ///   Reads the schema and versions of the SQLite database the start-up
+    ///   loaded, for an emergency copy should the file turn corrupt later, and
+    ///   leaves the copies of earlier corruptions behind, as the file is good.
+    /// </summary>
+    /// <param name="databasePath">The database.</param>
+    private void RememberSqliteDatabase(string databasePath)
+    {
+        SqliteSchemaSnapshot? schema = null;
         try
         {
-            return InitializeDatabaseOnce(databaseFactory, repositoryFactory, cancellationToken);
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = databasePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            connection.Open();
+            schema = SqliteSchemaSnapshot.Read(connection);
         }
-        catch (Exception ex) when (databaseFactory.Instance is SQLite sqlite && SqliteCorruption.TryGetErrorCode(ex, out var errorCode))
+        catch (SqliteException ex)
         {
-            _logger.LogError(ex, "The database file is corrupt (SQLite error {ErrorCode}: {Description})", errorCode, DatabaseCorruptedException.DescribeErrorCode(errorCode));
-            databaseFactory.CloseSessionFactory();
-            SqliteConnection.ClearAllPools();
-            var backup = SqliteBackups.FindNewest(DatabaseBackupLocation.GetDirectory(ApplicationPaths.Instance), BootstrappedAt);
-            var corrupted = new DatabaseCorruptedException(
-                errorCode,
-                sqlite.GetDatabaseFile(),
-                null,
-                backup?.Path,
-                backup?.WrittenAt,
-                false,
-                "no recovery is available",
-                ex
-            );
-            FailDatabaseStart(corrupted);
-            return false;
+            _logger.LogWarning(ex, "Could not read the schema of the database for an emergency copy");
         }
+
+        _webHost!.Services.GetRequiredService<DatabaseHealthMonitor>().SetDatabase(databasePath, schema);
+        SqliteMemoryCopy.MarkSuperseded(databasePath, "a later start loaded the database");
     }
 
     /// <summary>

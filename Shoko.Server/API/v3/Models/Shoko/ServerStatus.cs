@@ -145,6 +145,12 @@ public class ServerStatus
         /// Where the corruption was seen.
         /// </summary>
         public string? Reason { get; init; }
+
+        /// <summary>
+        /// The copy of the cached tables written from memory, once written,
+        /// which the next start rebuilds the database from.
+        /// </summary>
+        public string? EmergencyCopyPath { get; init; }
     }
 
     public class DatabaseBlockedInfo

@@ -1,18 +1,26 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Shoko.QueueProcessor.Abstractions;
+using Shoko.Server.Databases.Recovery;
+using Shoko.Server.Repositories;
+using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Databases.Health;
 
 /// <summary>
 ///   Acts on the database turning read-only: holds every worker pool of the
-///   queue, as every job may write, and releases the pools it held once the
-///   database is writable again.
+///   queue, as every job may write, and writes what the cached repositories
+///   hold into an emergency copy next to the database, which the next start
+///   rebuilds the database from. Releases the pools it held once the database
+///   is writable again.
 /// </summary>
 /// <remarks>
 ///   The pools it holds are its own: they are kept out of the holds saved in
@@ -21,13 +29,22 @@ namespace Shoko.Server.Databases.Health;
 /// </remarks>
 /// <param name="logger">The logger.</param>
 /// <param name="scheduler">The queue.</param>
-public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger, IQueueScheduler scheduler) : IHostedService
+/// <param name="services">The services, for the database and its caches.</param>
+public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger, IQueueScheduler scheduler, IServiceProvider services) : IHostedService
 {
     private readonly Lock _lock = new();
 
     private readonly HashSet<string> _heldPools = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly DatabaseHealth _health = DatabaseHealth.Instance;
+
+    private readonly CancellationTokenSource _stopping = new();
+
+    private string? _databasePath;
+
+    private SqliteSchemaSnapshot? _schema;
+
+    private Task _emergencyCopy = Task.CompletedTask;
 
     /// <summary>
     ///   The pools held because the database is read-only, which the admin
@@ -42,6 +59,23 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         }
     }
 
+    /// <summary>
+    ///   The emergency copy being written, or the last one written.
+    /// </summary>
+    internal Task EmergencyCopy => _emergencyCopy;
+
+    /// <summary>
+    ///   Takes the database file and the schema read once the start-up has
+    ///   loaded it, which the emergency copy carries.
+    /// </summary>
+    /// <param name="databasePath">The SQLite database.</param>
+    /// <param name="schema">Its schema and versions.</param>
+    internal void SetDatabase(string databasePath, SqliteSchemaSnapshot? schema)
+    {
+        _databasePath = databasePath;
+        _schema = schema;
+    }
+
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -51,15 +85,21 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
     }
 
     /// <inheritdoc />
-    public Task StopAsync(CancellationToken cancellationToken)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
         _health.ReadOnlyEntered -= OnReadOnlyEntered;
         _health.ReadOnlyLeft -= OnReadOnlyLeft;
-        return Task.CompletedTask;
+        await _stopping.CancelAsync().ConfigureAwait(false);
     }
 
     private void OnReadOnlyEntered(object? sender, DatabaseReadOnlyState state)
     {
+        using (DetachedFlow.Suppress())
+        {
+            lock (_lock)
+                _emergencyCopy = Task.Run(() => WriteEmergencyCopy(state, _stopping.Token));
+        }
+
         try
         {
             HoldPools().GetAwaiter().GetResult();
@@ -93,6 +133,10 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
 
         if (pools.Length > 0)
             logger.LogInformation("Released the {Count} pool(s) of the queue held while the database was read-only", pools.Length);
+
+        // The file is good again and will be written to, so the copy is behind it from now on.
+        if (_databasePath is { } databasePath)
+            SqliteMemoryCopy.MarkSuperseded(databasePath, "the database was repaired while the server ran");
     }
 
     /// <summary>
@@ -124,5 +168,50 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         }
 
         logger.LogWarning("Held {Count} pool(s) of the queue while the database is read-only", pools.Count);
+    }
+
+    /// <summary>
+    ///   Writes what the cached repositories hold into
+    ///   <c>&lt;db folder&gt;/corrupt-&lt;UTC time&gt;/from-memory.db3</c>.
+    /// </summary>
+    private void WriteEmergencyCopy(DatabaseReadOnlyState state, CancellationToken cancellationToken)
+    {
+        if (_databasePath is not { } databasePath)
+        {
+            logger.LogWarning("No emergency copy of the database was written: the start-up did not name its file");
+            return;
+        }
+
+        try
+        {
+            var folder = Path.Combine(
+                Path.GetDirectoryName(databasePath)!,
+                SqliteNames.CorruptFolderPrefix + state.Since.ToString(SqliteNames.TimestampFormat, CultureInfo.InvariantCulture)
+            );
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, SqliteNames.MemoryCopyFileName);
+            logger.LogInformation("Writing what the caches hold into {Path}", path);
+
+            var sessionFactory = services.GetRequiredService<DatabaseFactory>().SessionFactory;
+            using var session = sessionFactory.OpenStatelessSession();
+            var (tables, skipped) = CachedRepositoryTables.Build(sessionFactory, session.GetSessionImplementation(), services.GetServices<ICachedRepository>());
+            var copy = SqliteMemoryCopy.Write(path, databasePath, state.ErrorCode, _schema, tables, skipped, cancellationToken);
+            state.EmergencyCopyPath = copy.Path;
+            logger.LogWarning(
+                "Wrote the emergency copy of the database to {Path}: {Rows} rows in {Tables} tables; left out {Skipped}. The next start rebuilds the database from it.",
+                copy.Path,
+                copy.Tables.Values.Sum(table => table.RowCount),
+                copy.Tables.Count,
+                copy.Skipped.Count is 0 ? "nothing" : string.Join(", ", copy.Skipped.Select(entry => $"{entry.Table} ({entry.Reason})"))
+            );
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("The emergency copy of the database was stopped");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "The emergency copy of the database could not be written");
+        }
     }
 }

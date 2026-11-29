@@ -149,6 +149,7 @@ public class InitController(
                     ErrorCode = readOnly.ErrorCode,
                     Since = readOnly.Since,
                     Reason = readOnly.Reason,
+                    EmergencyCopyPath = readOnly.EmergencyCopyPath,
                 }
                 : new() { ReadOnly = false },
         };

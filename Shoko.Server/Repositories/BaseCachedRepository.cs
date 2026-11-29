@@ -25,7 +25,7 @@ namespace Shoko.Server.Repositories;
 ///   before it touches the file or the cache.
 /// </remarks>
 // ReSharper disable once InconsistentNaming
-public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory) : BaseRepository, ICachedRepository, IRepository<T, S>
+public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory) : BaseRepository, ICachedRepository, ICachedRowSource, IRepository<T, S>
     where T : class, new()
     where S : notnull
 {
@@ -129,6 +129,13 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
         using var session = _databaseFactory.SessionFactory.OpenSession();
         Populate(session.Wrap(), displayName, cancellationToken);
     }
+
+    /// <inheritdoc />
+    Type ICachedRowSource.EntityType => typeof(T);
+
+    /// <inheritdoc />
+    IReadOnlyList<object> ICachedRowSource.GetCachedRows()
+        => Cache is null ? [] : Cache.GetAll();
 
     public void ClearCache()
     {
