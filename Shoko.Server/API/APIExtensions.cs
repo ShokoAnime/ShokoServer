@@ -251,6 +251,9 @@ public static partial class APIExtensions
                 // Any route may reach a provider, so a provider out of reach or not configured is answered the same way everywhere.
                 options.Filters.Add(new MetadataProviderUnavailableAttribute());
 
+                // A corrupt database file, or a write refused while the database is read-only because of one.
+                options.Filters.Add(new DatabaseReadOnlyAttribute());
+
                 // Before the simple type binder, which would read any valid value through the type converter.
                 options.ModelBinderProviders.Insert(0, new MetadataSourceModelBinderProvider());
                 options.ModelBinderProviders.Insert(0, new MetadataEntityTypeModelBinderProvider());

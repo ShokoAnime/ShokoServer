@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NHibernate;
 using Shoko.Server.Databases;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.Models.Metadata;
 
 namespace Shoko.Server.Repositories.Cached.Metadata;
@@ -23,6 +24,8 @@ public class MetadataRowWriter(DatabaseFactory databaseFactory)
         var pending = changes.Where(change => !change.IsEmpty).ToList();
         if (pending.Count is 0)
             return;
+
+        DatabaseHealth.Instance.ThrowIfReadOnly();
 
         using (var session = databaseFactory.SessionFactory.OpenSession())
         using (var transaction = session.BeginTransaction())

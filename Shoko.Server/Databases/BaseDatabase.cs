@@ -98,7 +98,8 @@ public abstract class BaseDatabase<T>(SystemService systemService) : IDatabase
         {
             AllVersions = HasVersionsTable() ? RepoFactory.Versions.GetAllByType(Constants.DatabaseTypeKey) : new Dictionary<(string, string), Versions>();
         }
-        catch (Exception e) //First Time
+        // A corrupt file is left to the start-up recovery, rather than taken for a new database.
+        catch (Exception e) when (!SqliteCorruption.IsCorruption(e)) //First Time
         {
             Logger.Error(e, "There was an error setting up the database: {Message}", e);
             AllVersions = new Dictionary<(string, string), Versions>();

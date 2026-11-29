@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Chain;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Providers.AniDB.UDP.Exceptions;
 
@@ -36,8 +37,9 @@ public abstract class BaseJob : IQueueJob
     public virtual Dictionary<string, object> Details { get; } = [];
 
     /// <summary>
-    /// Called by the worker. Catches AniDB's transient exceptions and converts them to
-    /// <see cref="RequeueJobException"/> so the job re-queues without incrementing its retry count.
+    /// Called by the worker. Catches AniDB's transient exceptions, and a corrupt or read-only database,
+    /// and converts them to <see cref="RequeueJobException"/> so the job re-queues without incrementing
+    /// its retry count.
     /// </summary>
     public async Task Process()
     {
@@ -56,6 +58,11 @@ public abstract class BaseJob : IQueueJob
         }
         catch (AniDBBannedException)
         {
+            throw new RequeueJobException();
+        }
+        catch (Exception ex) when (DatabaseHealth.Instance.Report(ex, $"the {TypeName} job", coreOnly: true) && DatabaseHealth.Instance.IsReadOnly)
+        {
+            // The queue is held until the database is writable again, and the job waits with it.
             throw new RequeueJobException();
         }
     }

@@ -88,6 +88,17 @@ public class ServerStatus
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public DatabaseBlockedInfo? DatabaseBlocked { get; set; }
 
+    /// <summary>
+    /// Set while the database file is corrupt and the database is read-only:
+    /// reads keep working, writes are refused with a 503 and the queue is
+    /// held, until the server restarts and recovers the file.
+    /// </summary>
+    /// <remarks>
+    /// Only set for authenticated requests.
+    /// </remarks>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public DatabaseReadOnlyInfo? DatabaseReadOnly { get; set; }
+
     [JsonConverter(typeof(StringEnumConverter))]
     public enum StartupState
     {
@@ -110,6 +121,30 @@ public class ServerStatus
         /// Waiting for setup
         /// </summary>
         Waiting = 4,
+    }
+
+    public class DatabaseReadOnlyInfo
+    {
+        /// <summary>
+        /// Whether the database is read-only.
+        /// </summary>
+        public required bool ReadOnly { get; init; }
+
+        /// <summary>
+        /// The SQLite error code that revealed the corruption: 11 (malformed)
+        /// or 26 (not a database).
+        /// </summary>
+        public int? ErrorCode { get; init; }
+
+        /// <summary>
+        /// When the database turned read-only.
+        /// </summary>
+        public DateTime? Since { get; init; }
+
+        /// <summary>
+        /// Where the corruption was seen.
+        /// </summary>
+        public string? Reason { get; init; }
     }
 
     public class DatabaseBlockedInfo

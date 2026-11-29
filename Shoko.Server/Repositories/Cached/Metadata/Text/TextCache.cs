@@ -13,6 +13,7 @@ using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Server.Databases;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.Models.Metadata;
 using Shoko.Server.Repositories.NHibernate;
 using Shoko.Server.Services;
@@ -823,15 +824,24 @@ public sealed class TextCache : ICachedRepository
         if (connection.State is not ConnectionState.Open)
             connection.Open();
 
-        foreach (var batch in ids.Distinct().Chunk(OverviewBatchSize))
+        // Read past NHibernate's batcher, so a corrupt file is reported here.
+        try
         {
-            using var command = connection.CreateCommand();
-            command.CommandText =
-                $"SELECT Metadata_OverviewID, Value FROM Metadata_Overview WHERE Metadata_OverviewID IN ({string.Join(',', batch.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
-            using var reader = command.ExecuteReader();
-            var readID = IntegerReader(reader.GetFieldType(0));
-            while (reader.Read())
-                found.Add(((int)readID(reader, 0), reader.GetString(1)));
+            foreach (var batch in ids.Distinct().Chunk(OverviewBatchSize))
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText =
+                    $"SELECT Metadata_OverviewID, Value FROM Metadata_Overview WHERE Metadata_OverviewID IN ({string.Join(',', batch.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
+                using var reader = command.ExecuteReader();
+                var readID = IntegerReader(reader.GetFieldType(0));
+                while (reader.Read())
+                    found.Add(((int)readID(reader, 0), reader.GetString(1)));
+            }
+        }
+        catch (Exception ex)
+        {
+            DatabaseHealth.Instance.Report(ex, "the overview texts");
+            throw;
         }
 
         return found;

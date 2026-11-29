@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NHibernate;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Extensions;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.Databases.NHibernate;
 using Shoko.Server.Databases.SqliteFixes;
 using Shoko.Server.Repositories;
@@ -55,6 +56,13 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
             return _databasePath = Path.Combine(ApplicationPaths.StaticDataPath, dirPath);
         }
     }
+
+    /// <summary>
+    ///   The database file the connection string opens.
+    /// </summary>
+    /// <returns>Its full path.</returns>
+    internal string GetDatabaseFile()
+        => Path.GetFullPath(new SqliteConnectionStringBuilder(GetConnectionString()).DataSource);
 
     protected override Tuple<bool, string?> ExecuteCommand(SqliteConnection connection, string command)
     {
@@ -177,8 +185,11 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
             .Mappings(m => m.FluentMappings.AddFromAssemblyOf<SystemService>())
             .ExposeConfiguration(c => c.DataBaseIntegration(prop =>
             {
+                // Either batcher refuses writes while the database is read-only and spots a corrupt file.
                 if (DatabaseTelemetry.IsEnabled)
                     prop.Batcher<TracingBatcherFactory>();
+                else
+                    prop.Batcher<DatabaseHealthBatcherFactory>();
                 prop.LogSqlInConsole = settings.Database.LogSqlInConsole;
             })
             .SetInterceptor(new NHibernateDependencyInjector(ISystemService.StaticServices)))

@@ -13,6 +13,7 @@ using Shoko.Abstractions.Web.Attributes;
 using Shoko.Abstractions.Web.Services;
 using Shoko.Server.API.Annotations;
 using Shoko.Server.API.v3.Models.Common;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.MediaInfo;
 using Shoko.Server.Providers.AniDB.Interfaces;
 using Shoko.Server.Providers.AniDB.UDP;
@@ -141,6 +142,15 @@ public class InitController(
                 Blocked = _systemService.IsDatabaseBlocked,
                 Reason = string.Empty,
             },
+            DatabaseReadOnly = DatabaseHealth.Instance.State is { } readOnly
+                ? new()
+                {
+                    ReadOnly = true,
+                    ErrorCode = readOnly.ErrorCode,
+                    Since = readOnly.Since,
+                    Reason = readOnly.Reason,
+                }
+                : new() { ReadOnly = false },
         };
     }
 

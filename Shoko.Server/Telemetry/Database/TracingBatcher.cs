@@ -5,12 +5,13 @@ using System.Threading.Tasks;
 using NHibernate;
 using NHibernate.AdoNet;
 using NHibernate.Engine;
+using Shoko.Server.Databases.Health;
 
 namespace Shoko.Server.Telemetry.Database;
 
 /// <summary>
 /// NHibernate's non-batching batcher, the one every backend uses today, reporting each statement to
-/// <see cref="DatabaseTelemetry"/>.
+/// <see cref="DatabaseTelemetry"/>, and to <see cref="DatabaseHealth"/> as <see cref="DatabaseHealthBatcher"/> does.
 /// </summary>
 /// <remarks>
 /// <c>ExecuteNonQuery</c> cannot be overridden, so this implements <see cref="IBatcher"/> again to take the calls NHibernate
@@ -20,6 +21,7 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
 {
     public override void AddToBatch(IExpectation expectation)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(CurrentCommand?.CommandText);
         var operation = DatabaseTelemetry.Start(CurrentCommand);
         try
         {
@@ -29,12 +31,14 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }
 
     public override async Task AddToBatchAsync(IExpectation expectation, CancellationToken cancellationToken)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(CurrentCommand?.CommandText);
         var operation = DatabaseTelemetry.Start(CurrentCommand);
         try
         {
@@ -44,12 +48,14 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }
 
     public override DbDataReader ExecuteReader(DbCommand cmd)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(cmd.CommandText);
         var operation = DatabaseTelemetry.Start(cmd);
         try
         {
@@ -60,12 +66,14 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }
 
     public override async Task<DbDataReader> ExecuteReaderAsync(DbCommand cmd, CancellationToken cancellationToken)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(cmd.CommandText);
         var operation = DatabaseTelemetry.Start(cmd);
         try
         {
@@ -76,12 +84,14 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }
 
     int IBatcher.ExecuteNonQuery(DbCommand cmd)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(cmd.CommandText);
         var operation = DatabaseTelemetry.Start(cmd);
         try
         {
@@ -92,12 +102,14 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }
 
     async Task<int> IBatcher.ExecuteNonQueryAsync(DbCommand cmd, CancellationToken cancellationToken)
     {
+        DatabaseHealth.Instance.ThrowIfWriteWhileReadOnly(cmd.CommandText);
         var operation = DatabaseTelemetry.Start(cmd);
         try
         {
@@ -108,6 +120,7 @@ internal sealed class TracingBatcher(ConnectionManager connectionManager, IInter
         catch (Exception failure)
         {
             DatabaseTelemetry.Finish(operation, failure);
+            DatabaseHealth.Instance.Report(failure, "a statement");
             throw;
         }
     }

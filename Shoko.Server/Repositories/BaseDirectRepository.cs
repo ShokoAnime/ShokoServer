@@ -3,6 +3,7 @@ using System.Linq;
 using NHibernate;
 using Shoko.Abstractions.Metadata;
 using Shoko.Server.Databases;
+using Shoko.Server.Databases.Health;
 using Shoko.Server.Models;
 using Shoko.Server.Repositories.NHibernate;
 
@@ -10,6 +11,11 @@ using Shoko.Server.Repositories.NHibernate;
 
 namespace Shoko.Server.Repositories;
 
+/// <remarks>
+///   While <see cref="DatabaseHealth"/> holds the database read-only, every
+///   save and delete is refused with a <see cref="DatabaseReadOnlyException"/>
+///   before it touches the file.
+/// </remarks>
 public class BaseDirectRepository<T, S>(DatabaseFactory databaseFactory) : BaseRepository, IDirectRepository, IRepository<T, S> where T : class where S : notnull
 {
     protected readonly DatabaseFactory _databaseFactory = databaseFactory;
@@ -126,6 +132,7 @@ public class BaseDirectRepository<T, S>(DatabaseFactory databaseFactory) : BaseR
 
     public virtual void Delete(T cr)
     {
+        DatabaseHealth.Instance.ThrowIfReadOnly();
         if (cr == null) return;
 
         OnBeginDelete(cr);
@@ -140,6 +147,7 @@ public class BaseDirectRepository<T, S>(DatabaseFactory databaseFactory) : BaseR
 
     public void Delete(IReadOnlyCollection<T> objs)
     {
+        DatabaseHealth.Instance.ThrowIfReadOnly();
         if (objs.Count == 0) return;
 
         foreach (var obj in objs)
@@ -166,6 +174,7 @@ public class BaseDirectRepository<T, S>(DatabaseFactory databaseFactory) : BaseR
 
     public virtual void Save(T obj)
     {
+        DatabaseHealth.Instance.ThrowIfReadOnly();
         OnBeginSave(obj);
         using var session = _databaseFactory.SessionFactory.OpenSession();
         using var transaction = session.BeginTransaction();
@@ -178,6 +187,7 @@ public class BaseDirectRepository<T, S>(DatabaseFactory databaseFactory) : BaseR
 
     public void Save(IReadOnlyCollection<T> objs)
     {
+        DatabaseHealth.Instance.ThrowIfReadOnly();
         if (objs.Count == 0) return;
 
         using var session = _databaseFactory.SessionFactory.OpenSession();

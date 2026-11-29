@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using MessagePack;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -49,6 +50,8 @@ using Shoko.Server.API.Authentication;
 using Shoko.Server.API.FileProviders;
 using Shoko.Server.API.v3.Helpers;
 using Shoko.Server.Databases;
+using Shoko.Server.Databases.Health;
+using Shoko.Server.Databases.Recovery;
 using Shoko.Server.Extensions;
 using Shoko.Server.Filters;
 using Shoko.Server.Hashing;
@@ -397,7 +400,9 @@ public class SystemService : ISystemService
             queueScheduler.HoldsChanged += (_, _) =>
             {
                 var saved = _settingsProvider.GetSettings(copy: true);
-                saved.Queue.HeldPools = [.. queueScheduler.HeldPools.Order(StringComparer.OrdinalIgnoreCase)];
+                // The pools held while the database is read-only are not the admin's.
+                var heldForDatabase = _webHost.Services.GetRequiredService<DatabaseHealthMonitor>().HeldPools;
+                saved.Queue.HeldPools = [.. queueScheduler.HeldPools.Where(pool => !heldForDatabase.Contains(pool)).Order(StringComparer.OrdinalIgnoreCase)];
                 saved.Queue.HeldJobTypes = [.. queueScheduler.HeldJobTypes.Order(StringComparer.Ordinal)];
                 _settingsProvider.SaveSettings(saved);
             };
@@ -808,6 +813,9 @@ public class SystemService : ISystemService
             services.AddScoped<AnimeGroupCreator>();
 
             services.AddRepositories();
+            services.AddSingleton(DatabaseHealth.Instance);
+            services.AddSingleton<DatabaseHealthMonitor>();
+            services.AddHostedService(provider => provider.GetRequiredService<DatabaseHealthMonitor>());
             services.AddSentryConfig(settingsProvider);
             // Wire the new queue processor
             var queueSettings = ISettingsProvider.Instance.GetSettings().Queue;
@@ -1147,6 +1155,9 @@ public class SystemService : ISystemService
             databaseFactory.CloseSessionFactory();
             _ = databaseFactory.SessionFactory;
 
+            // From now on a corrupt SQLite file turns the database read-only rather than stopping the server.
+            DatabaseHealth.Instance.SetArmed(databaseFactory.Instance is SQLite);
+
             if (cancellationToken.IsCancellationRequested)
                 return;
 
@@ -1343,6 +1354,56 @@ public class SystemService : ISystemService
     /// <returns><c>true</c> if the database and repositories were initialized successfully; otherwise, <c>false</c>.</returns>
     private bool InitializeDatabase(DatabaseFactory databaseFactory, RepoFactory repositoryFactory, CancellationToken cancellationToken)
     {
+        DatabaseHealth.Instance.SetArmed(false);
+        try
+        {
+            return InitializeDatabaseOnce(databaseFactory, repositoryFactory, cancellationToken);
+        }
+        catch (Exception ex) when (databaseFactory.Instance is SQLite sqlite && SqliteCorruption.TryGetErrorCode(ex, out var errorCode))
+        {
+            _logger.LogError(ex, "The database file is corrupt (SQLite error {ErrorCode}: {Description})", errorCode, DatabaseCorruptedException.DescribeErrorCode(errorCode));
+            databaseFactory.CloseSessionFactory();
+            SqliteConnection.ClearAllPools();
+            var backup = SqliteBackups.FindNewest(DatabaseBackupLocation.GetDirectory(ApplicationPaths.Instance), BootstrappedAt);
+            var corrupted = new DatabaseCorruptedException(
+                errorCode,
+                sqlite.GetDatabaseFile(),
+                null,
+                backup?.Path,
+                backup?.WrittenAt,
+                false,
+                "no recovery is available",
+                ex
+            );
+            FailDatabaseStart(corrupted);
+            return false;
+        }
+    }
+
+    /// <summary>
+    ///   Records a start stopped by a corrupt database file: the server comes
+    ///   up in failure mode with the corruption as the start-up failure's inner
+    ///   exception.
+    /// </summary>
+    /// <param name="corrupted">The corruption.</param>
+    private void FailDatabaseStart(DatabaseCorruptedException corrupted)
+    {
+        _logger.LogError("{Message}", corrupted.Message);
+        StartupMessage = $"Failed to start. {corrupted.Message}";
+        StartupFailedException = new(StartupMessage, innerException: corrupted);
+    }
+
+    /// <summary>
+    ///   Opens, checks, upgrades and loads the database once. A failure that
+    ///   comes from a corrupt SQLite file is thrown for
+    ///   <see cref="InitializeDatabase"/> to handle; any other is recorded.
+    /// </summary>
+    /// <param name="databaseFactory">The database factory.</param>
+    /// <param name="repositoryFactory">The repository factory.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if the database and repositories were initialized successfully; otherwise, <c>false</c>.</returns>
+    private bool InitializeDatabaseOnce(DatabaseFactory databaseFactory, RepoFactory repositoryFactory, CancellationToken cancellationToken)
+    {
         try
         {
             databaseFactory.Instance = null;
@@ -1432,7 +1493,7 @@ public class SystemService : ISystemService
                 // blocking the API or draining the queue.
                 StartupCompaction.Run(instance, upgrading, _logger, message => StartupMessage = message);
             }
-            catch (DatabaseCommandException ex)
+            catch (DatabaseCommandException ex) when (!SqliteCorruption.IsCorruption(ex))
             {
                 _logger.LogError(ex, ex.Message);
                 StartupMessage = "Failed to start. Please review database settings. Notify developers about this error, it will be logged in your logs!";
@@ -1448,7 +1509,7 @@ public class SystemService : ISystemService
 
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!SqliteCorruption.IsCorruption(ex))
         {
             _logger.LogError(ex, ex.Message);
             StartupMessage = "Failed to start. Please review database settings.";
