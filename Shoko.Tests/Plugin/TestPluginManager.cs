@@ -18,6 +18,13 @@ namespace Shoko.Tests.Plugin;
 /// </summary>
 internal static class TestPluginManager
 {
+    /// <summary>
+    ///   The version of the <c>Shoko.Abstractions</c> the tests build against, in three parts, as the server reads it.
+    /// </summary>
+    internal static Version CurrentAbstractionVersion { get; } = typeof(IPlugin).Assembly.GetName().Version is { } version
+        ? new(version.Major, version.Minor, version.Build)
+        : new(0, 0, 0);
+
     private static readonly FieldInfo _pluginTypesField = typeof(PluginManager)
         .GetField("_pluginTypes", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
@@ -34,7 +41,8 @@ internal static class TestPluginManager
         {
             Version = new Version(1, 0, 0, 0),
             RuntimeIdentifier = "linux-x64",
-            AbstractionVersion = new Version(6, 0, 0, 0),
+            // The contract the test plugins compile against, as the server reads its own.
+            AbstractionVersion = CurrentAbstractionVersion,
             SourceRevision = null,
             ReleaseTag = null,
             Channel = ReleaseChannel.Stable,
