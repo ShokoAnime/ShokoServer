@@ -71,7 +71,7 @@ public static partial class SentryInit
             // Assign the DSN key and release version.
             opts.Dsn = reporting.Dsn;
             opts.Environment = versionInfo.Channel is ReleaseChannel.Stable ? "stable" : "dev";
-            opts.Release = versionInfo.Version.ToSemanticVersioningString();
+            opts.Release = versionInfo.Version.ToSemanticVersioningString(versionInfo.Channel);
 
             // Conditionally assign the extra info if they're included in the assembly.
             if (versionInfo.SourceRevision is { Length: > 0 } gitCommit) opts.DefaultTags.Add("commit", gitCommit);

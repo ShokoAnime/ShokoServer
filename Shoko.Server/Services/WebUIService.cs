@@ -52,7 +52,7 @@ public class WebUIService(
     /// </summary>
     private static readonly string[] _reservedPaths = ["/api", "/plugin", "/signalr"];
 
-    private readonly SemverVersionComparer _versionComparer = new();
+    private readonly SemverVersionComparer _versionComparer = SemverVersionComparer.Default;
 
     private readonly Lock _lock = new();
 
@@ -788,7 +788,7 @@ public class WebUIService(
     ///   of channel. A debug build only replaces a debug build.
     /// </summary>
     private bool IsNewerOnSameChannel(WebUIReleaseInformation candidate, WebUIReleaseInformation installed)
-        => _versionComparer.Compare(candidate.Version, installed.Version) > 0 &&
+        => _versionComparer.Compare((candidate.Version, candidate.Channel), (installed.Version, installed.Channel)) > 0 &&
             (candidate.Channel is ReleaseChannel.Debug) == (installed.Channel is ReleaseChannel.Debug);
 
     #endregion
@@ -818,11 +818,11 @@ public class WebUIService(
         if (copy.IncompatibleReason is not null)
             return copy;
 
-        var serverVersion = Assembly.GetExecutingAssembly().GetName().Version!;
-        if (copy.MinimumServerVersion is { } minimum && _versionComparer.Compare(minimum, serverVersion) > 0)
-            copy.IncompatibleReason = $"It needs server version {minimum.ToSemanticVersioningString()} or newer.";
-        else if (copy.MaximumServerVersion is { } maximum && _versionComparer.Compare(maximum, serverVersion) < 0)
-            copy.IncompatibleReason = $"It needs server version {maximum.ToSemanticVersioningString()} or older.";
+        var serverVersion = PluginManager.GetVersionInformation().ComparableVersion;
+        if (copy.MinimumServerVersion is { } minimum && _versionComparer.Compare((minimum, copy.MinimumServerChannel), serverVersion) > 0)
+            copy.IncompatibleReason = $"It needs server version {ReleaseManifestReader.FormatVersion(minimum, copy.MinimumServerChannel)} or newer.";
+        else if (copy.MaximumServerVersion is { } maximum && _versionComparer.Compare((maximum, copy.MaximumServerChannel), serverVersion) < 0)
+            copy.IncompatibleReason = $"It needs server version {ReleaseManifestReader.FormatVersion(maximum, copy.MaximumServerChannel)} or older.";
         return copy;
     }
 
@@ -836,7 +836,9 @@ public class WebUIService(
             Channel = release.Channel,
             ReleasedAt = release.ReleasedAt,
             MinimumServerVersion = release.MinimumServerVersion,
+            MinimumServerChannel = release.MinimumServerChannel,
             MaximumServerVersion = release.MaximumServerVersion,
+            MaximumServerChannel = release.MaximumServerChannel,
             IsBundled = release.IsBundled,
             IncompatibleReason = release.IncompatibleReason,
         };

@@ -15,10 +15,22 @@ public class WebUIReleaseInformation : ReleaseVersionInformation
     public Version? MinimumServerVersion { get; set; }
 
     /// <summary>
+    ///   The channel to compare <see cref="MinimumServerVersion"/> by, as the
+    ///   release states it, or <see cref="ReleaseChannel.Auto"/>.
+    /// </summary>
+    public ReleaseChannel MinimumServerChannel { get; set; } = ReleaseChannel.Auto;
+
+    /// <summary>
     ///   Maximum server version compatible with the release, if set in the
     ///   release.
     /// </summary>
     public Version? MaximumServerVersion { get; set; }
+
+    /// <summary>
+    ///   The channel to compare <see cref="MaximumServerVersion"/> by, as the
+    ///   release states it, or <see cref="ReleaseChannel.Auto"/>.
+    /// </summary>
+    public ReleaseChannel MaximumServerChannel { get; set; } = ReleaseChannel.Auto;
 
     /// <summary>
     ///   Indicates the release ships with the server or the plugin, so it can

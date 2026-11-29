@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Plugin.Models;
+using Shoko.Server.Plugin;
 
 using AbstractPackageArchiveInfo = Shoko.Abstractions.Plugin.Models.PackageArchiveInfo;
 using AbstractPackageReleaseInfo = Shoko.Abstractions.Plugin.Models.PackageReleaseInfo;
@@ -48,11 +49,11 @@ public class PackageArchiveInfo(AbstractPackageReleaseInfo releaseInfo, Abstract
             p.Version.RuntimeIdentifier == archiveInfo.RuntimeIdentifier
         )
         : pluginInfoList.FirstOrDefault(p =>
-            p.Version.Version == releaseInfo.Version &&
+            PluginPackageManager.IsSameVersion(p, releaseInfo) &&
             p.Version.AbstractionVersion == archiveInfo.AbstractionVersion &&
             p.Version.RuntimeIdentifier == archiveInfo.RuntimeIdentifier
         ) ?? pluginInfoList.FirstOrDefault(p =>
-            p.Version.Version == releaseInfo.Version &&
+            PluginPackageManager.IsSameVersion(p, releaseInfo) &&
             p.Version.AbstractionVersion == archiveInfo.AbstractionVersion &&
             p.Version.RuntimeIdentifier == IPluginManager.AnyRuntimeIdentifier
         )

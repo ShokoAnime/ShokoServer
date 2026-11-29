@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Extensions;
+using Shoko.Abstractions.Utilities;
 
 using ISettingsProvider = Shoko.Server.Settings.ISettingsProvider;
 
@@ -49,8 +49,8 @@ public class SystemUpdateService(
 
         // The latest version is at index 0 (sorted descending).
         var latestVersion = versions[0];
-        var currentServerVersion = Assembly.GetExecutingAssembly().GetName().Version!;
-        var currentVersionIndex = versions.FindIndex(v => v.Version == currentServerVersion);
+        var currentServerVersion = systemService.Version.ComparableVersion;
+        var currentVersionIndex = versions.FindIndex(v => SemverVersionComparer.Default.Compare((v.Version, v.Channel), currentServerVersion) is 0);
         if (currentVersionIndex is <= 0)
             return latestVersion;
 

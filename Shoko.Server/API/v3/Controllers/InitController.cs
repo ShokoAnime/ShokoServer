@@ -55,7 +55,7 @@ public class InitController(
         {
             Server = new()
             {
-                Version = _systemService.Version.Version.ToSemanticVersioningString(),
+                Version = _systemService.Version.Version.ToSemanticVersioningString(_systemService.Version.Channel),
                 ReleaseChannel = Enum.Parse<ReleaseChannel>(_systemService.Version.Channel.ToString()),
                 Commit = _systemService.Version.SourceRevision,
                 Tag = _systemService.Version.ReleaseTag,
@@ -75,7 +75,7 @@ public class InitController(
         {
             versionSet.WebUI = new()
             {
-                Version = webuiVersion.Version.ToSemanticVersioningString(),
+                Version = webuiVersion.Version.ToSemanticVersioningString(webuiVersion.Channel),
                 MinimumServerVersion = webuiVersion.MinimumServerVersion?.ToSemanticVersioningString(),
                 Tag = webuiVersion.ReleaseTag,
                 ReleaseChannel = webuiVersion.Channel,

@@ -12,6 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Newtonsoft.Json;
 using Shoko.Abstractions.Core;
+using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Plugin.Models;
 using Shoko.QueueProcessor.Abstractions;
@@ -184,7 +185,8 @@ public class StartupPluginUpgradeTests : IDisposable
         string? cannotLoadReason = null,
         bool isLegacy = false,
         bool isBundled = false,
-        bool isKept = false
+        bool isKept = false,
+        ReleaseChannel channel = ReleaseChannel.Stable
     )
         => new()
         {
@@ -198,7 +200,7 @@ public class StartupPluginUpgradeTests : IDisposable
                 AbstractionVersion = _serverAbstraction,
                 SourceRevision = null,
                 ReleaseTag = null,
-                Channel = ReleaseChannel.Stable,
+                Channel = channel,
                 ReleasedAt = DateTime.UnixEpoch,
             },
             Authors = null,
@@ -293,6 +295,23 @@ public class StartupPluginUpgradeTests : IDisposable
         var manifest = Manifest(Release("1.0.1.2", channel: ReleaseChannel.Dev), Release(stable));
 
         Assert.Equal(expected, SelectVersions([Installed("1.0.1.2")], manifest, channel: ReleaseChannel.Stable));
+    }
+
+    [Fact]
+    public void ADebugBuildIsNotUpgraded_ButADevBuildIs()
+    {
+        var manifest = Manifest(Release("2.0.0"));
+
+        Assert.Empty(SelectVersions([Installed("1.0.0") with { Channel = ReleaseChannel.Debug }], manifest));
+        Assert.Equal(["2.0.0"], SelectVersions([Installed("1.0.0.1") with { Channel = ReleaseChannel.Dev }], manifest));
+    }
+
+    [Fact]
+    public void SelectUpgrades_TakesTheReleaseOfAnInstalledDevZeroBuild()
+    {
+        var manifest = Manifest(Release("1.0.1"), Release("1.0.1", channel: ReleaseChannel.Dev));
+
+        Assert.Equal(["1.0.1"], SelectVersions([Installed("1.0.1") with { Channel = ReleaseChannel.Dev }], manifest, channel: ReleaseChannel.Stable));
     }
 
     #endregion
@@ -407,6 +426,26 @@ public class StartupPluginUpgradeTests : IDisposable
 
         Assert.Same(older, toLoad);
         Assert.Equal([newer], passedOver.Keys);
+    }
+
+    [Fact]
+    public void AReleaseLoadsOverADebugBuildOfItsVersion_ButNotOverANewerOne()
+    {
+        var manager = TestPluginManager.Create(Mock.Of<IApplicationPaths>(paths => paths.PluginsPath == PluginsPath));
+        var release = Candidate("1.2.3");
+        var newerDebug = Candidate("1.2.4", channel: ReleaseChannel.Debug);
+
+        Assert.Same(release, manager.PickVersionToLoad(PluginManager.OrderVersionsToLoad([Candidate("1.2.3", channel: ReleaseChannel.Debug), release]), new Dictionary<string, string>()).ToLoad);
+        Assert.Same(newerDebug, manager.PickVersionToLoad(PluginManager.OrderVersionsToLoad([release, newerDebug]), new Dictionary<string, string>()).ToLoad);
+    }
+
+    [Fact]
+    public void AStampedDevZeroBuildKeepsItsFourthPart()
+    {
+        var version = PluginManager.CleanVersion(new(1, 2, 3, 0), ReleaseChannel.Dev);
+
+        Assert.Equal(new Version(1, 2, 3, 0), version);
+        Assert.Equal("1.2.3-dev.0", version.ToSemanticVersioningString(ReleaseChannel.Dev));
     }
 
     [Fact]

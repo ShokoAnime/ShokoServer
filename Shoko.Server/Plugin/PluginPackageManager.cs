@@ -321,7 +321,7 @@ public partial class PluginPackageManager(
                                 )
                             )
                             : (
-                                r.Version == plugin.Version.Version &&
+                                IsSameVersion(plugin, r) &&
                                 (
                                     r.Archives.Any(archive =>
                                         plugin.Version.AbstractionVersion == archive.AbstractionVersion &&
@@ -1070,7 +1070,8 @@ public partial class PluginPackageManager(
                 IsBundled: !pluginInfo.CanUninstall,
                 IsDependency: pluginInfo.IsDependency,
                 Dependencies: pluginInfo.Dependencies,
-                IsEnabledOnDemand: pluginInfo.IsEnabledOnDemand
+                IsEnabledOnDemand: pluginInfo.IsEnabledOnDemand,
+                Channel: pluginInfo.Version.Channel
             ))
             .ToList();
 
@@ -1473,7 +1474,7 @@ public partial class PluginPackageManager(
                 Name = list[0].Name,
                 IsMeta = list.Select(m => m.IsMeta).FirstOrDefault(isMeta => isMeta is not null),
                 Releases = list.SelectMany(m => m.Releases)
-                    .OrderByDescending(m => m.Version, new SemverVersionComparer())
+                    .OrderByDescending(m => (m.Version, m.Channel), SemverVersionComparer.Default)
                     .ThenByDescending(m => m.ReleasedAt)
                     .ToList(),
                 Tags = list.SelectMany(m => m.Tags)
@@ -1536,11 +1537,11 @@ public partial class PluginPackageManager(
                             p.Version.RuntimeIdentifier == archive.RuntimeIdentifier
                         )
                         : manifestPlugins.FirstOrDefault(p =>
-                            p.Version.Version == release.Version &&
+                            IsSameVersion(p, release) &&
                             p.Version.AbstractionVersion == archive.AbstractionVersion &&
                             p.Version.RuntimeIdentifier == archive.RuntimeIdentifier
                         ) ?? manifestPlugins.FirstOrDefault(p =>
-                            p.Version.Version == release.Version &&
+                            IsSameVersion(p, release) &&
                             p.Version.AbstractionVersion == archive.AbstractionVersion &&
                             p.Version.RuntimeIdentifier == IPluginManager.AnyRuntimeIdentifier
                         );
@@ -2321,7 +2322,7 @@ public partial class PluginPackageManager(
         var localPackages = GetLocalPackages();
         var availablePackages = FilterPackageManifests(manifests, onlyCompatible: true, onlyLatest: true, latestFromAnyChannel: false);
 
-        var comparer = new SemverVersionComparer();
+        var comparer = SemverVersionComparer.Default;
         var updates = new List<PackageUpdateInfo>();
         foreach (var availablePackage in availablePackages)
         {
@@ -2334,10 +2335,11 @@ public partial class PluginPackageManager(
             if (!includeInactive && localPackage.Plugin is not { IsActive: true, IsEnabled: true })
                 continue;
 
-            if (!includePinned && localPackage.Plugin!.IsPinned)
+            // A debug build is left alone like a pinned version, so no release replaces it automatically.
+            if (!includePinned && (localPackage.Plugin!.IsPinned || localPackage.Plugin.Version.Channel is ReleaseChannel.Debug))
                 continue;
 
-            if (comparer.Compare(availablePackage.Release.Version, localPackage.Release.Version) <= 0)
+            if (availablePackage.Release.Channel is ReleaseChannel.Debug || comparer.Compare((availablePackage.Release.Version, availablePackage.Release.Channel), GetComparableVersion(localPackage)) <= 0)
                 continue;
 
             updates.Add(new PackageUpdateInfo
@@ -2581,8 +2583,9 @@ public partial class PluginPackageManager(
     ///   one above its newest installed version that every other installed
     ///   plugin depending on it accepts, with an archive
     ///   <paramref name="isCompatible"/> accepts. A plugin with a pinned
-    ///   version is left alone, and so is one the server ships when
-    ///   <paramref name="skipBundled"/> is set.
+    ///   version is left alone, and so is one whose newest version is a
+    ///   <see cref="ReleaseChannel.Debug"/> build, and one the server ships
+    ///   when <paramref name="skipBundled"/> is set.
     /// </summary>
     /// <param name="installed">The enabled plugin versions on disk.</param>
     /// <param name="manifests">The package manifests.</param>
@@ -2605,13 +2608,18 @@ public partial class PluginPackageManager(
         Func<Guid, ReleaseChannel>? getChannel = null
     )
     {
-        var comparer = new SemverVersionComparer();
+        var comparer = SemverVersionComparer.Default;
         var manifestsByID = manifests.ToDictionary(manifest => manifest.PackageID);
         var installedList = installed.ToList();
         var upgrades = new List<PackageInfo>();
         foreach (var versions in installedList.GroupBy(version => version.ID))
         {
             if (versions.Any(version => version.IsPinned || (skipBundled && version.IsBundled)) || !manifestsByID.TryGetValue(versions.Key, out var manifest))
+                continue;
+
+            // A debug build that would load is left alone like a pinned version.
+            var current = versions.Select(version => version.ComparableVersion).Max(PluginManager.LoadOrderComparer);
+            if (current.Channel is ReleaseChannel.Debug)
                 continue;
 
             // An upgrade the plugins depending on it do not accept would refuse them on the next start.
@@ -2622,7 +2630,6 @@ public partial class PluginPackageManager(
                 .Select(dependency => dependency.VersionRange)
                 .Distinct()
                 .ToList();
-            var current = versions.Select(version => version.Version).Max(comparer)!;
             var channel = getChannel?.Invoke(versions.Key) ?? ReleaseChannel.Dev;
             if (SelectUpgrade(manifest, current, channel, ranges, repositories, isCompatible, runtimeIdentifier, comparer) is { } upgrade)
                 upgrades.Add(upgrade);
@@ -2632,13 +2639,14 @@ public partial class PluginPackageManager(
     }
 
     /// <summary>
-    ///   Picks the newest release above the current version on the channel
-    ///   that the ranges accept and that has a compatible archive.
+    ///   Picks the newest release above the current version on the channel,
+    ///   not a debug build, that the ranges accept and that has a compatible
+    ///   archive.
     /// </summary>
     /// <returns>The package to install, or <c>null</c> when there is none.</returns>
     private static PackageInfo? SelectUpgrade(
         PackageManifestInfo manifest,
-        Version current,
+        (Version Version, ReleaseChannel Channel) current,
         ReleaseChannel channel,
         IReadOnlyList<string> ranges,
         IReadOnlyList<PackageRepositoryInfo> repositories,
@@ -2647,15 +2655,16 @@ public partial class PluginPackageManager(
         SemverVersionComparer comparer
     )
     {
-        foreach (var release in manifest.Releases.OrderByDescending(release => release.Version, comparer))
+        foreach (var release in manifest.Releases.OrderByDescending(release => (release.Version, release.Channel), comparer))
         {
-            if (comparer.Compare(NormalizeVersion(release.Version), current) <= 0)
+            if (comparer.Compare((release.Version, release.Channel), current) <= 0)
                 break;
 
-            if (!IsOnChannel(release, channel))
+            // A debug build never replaces a release automatically.
+            if (!IsOnChannel(release, channel) || release.Channel is ReleaseChannel.Debug)
                 continue;
 
-            if (ranges.Any(range => !PluginVersionRange.IsSatisfied(range, NormalizeVersion(release.Version))))
+            if (ranges.Any(range => !PluginVersionRange.IsSatisfied(range, release.Version, release.Channel)))
                 continue;
 
             var archive = release.Archives
@@ -2680,15 +2689,27 @@ public partial class PluginPackageManager(
     }
 
     /// <summary>
-    ///   Drops a revision of zero or less and fills in a missing build, the
-    ///   way the version of a plugin assembly is read.
+    ///   Whether an installed plugin version is the version of a release,
+    ///   each compared by its channel. A debug build is never the build of a
+    ///   release on another channel.
     /// </summary>
-    /// <param name="version">The version.</param>
-    /// <returns>The normalized version.</returns>
-    internal static Version NormalizeVersion(Version version)
-        => version.Revision > 0
-            ? new(version.Major, version.Minor, Math.Max(version.Build, 0), version.Revision)
-            : new(version.Major, version.Minor, Math.Max(version.Build, 0));
+    /// <param name="plugin">The installed plugin version.</param>
+    /// <param name="release">The release.</param>
+    /// <returns><c>true</c> when they are one version.</returns>
+    internal static bool IsSameVersion(LocalPluginInfo plugin, PackageReleaseInfo release)
+        => PluginManager.LoadOrderComparer.Compare(plugin.Version.ComparableVersion, (release.Version, release.Channel)) is 0;
+
+    /// <summary>
+    ///   The version of a local package with the channel to compare it by:
+    ///   the release's when a manifest lists it, otherwise the one the
+    ///   plugin's assembly states.
+    /// </summary>
+    /// <param name="localPackage">The local package.</param>
+    /// <returns>The version and channel.</returns>
+    private static (Version Version, ReleaseChannel Channel) GetComparableVersion(PackageInfo localPackage)
+        => localPackage is { Plugin: { } plugin, Release.RepositoryID: null }
+            ? plugin.Version.ComparableVersion
+            : (localPackage.Release.Version, localPackage.Release.Channel);
 
     /// <summary>
     ///   Installs a package before the plugin scan, reading the result from
@@ -2840,11 +2861,13 @@ public partial class PluginPackageManager(
     /// <returns>The time, or <c>null</c> when the version is not due.</returns>
     private static DateTime? GetInactiveSince(LocalPluginInfo pluginInfo, LocalPluginInfo active, IEnumerable<LocalPluginInfo> versions)
     {
-        var version = pluginInfo.Version.Version;
-        if (version < active.Version.Version)
-            return versions.Where(p => p.Version.Version > version).Min(p => p.InstalledAt);
+        var comparer = SemverVersionComparer.Default;
+        var version = pluginInfo.Version.ComparableVersion;
+        var comparison = comparer.Compare(version, active.Version.ComparableVersion);
+        if (comparison < 0)
+            return versions.Where(p => comparer.Compare(p.Version.ComparableVersion, version) > 0).Min(p => p.InstalledAt);
 
-        if (version > active.Version.Version && active.IsPinned)
+        if (comparison > 0 && active.IsPinned)
             return pluginInfo.InstalledAt;
 
         return null;

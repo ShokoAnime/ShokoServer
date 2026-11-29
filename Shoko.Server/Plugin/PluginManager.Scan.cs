@@ -4,7 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
+using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Utilities;
 using Shoko.Server.Settings;
 
 namespace Shoko.Server.Plugin;
@@ -80,15 +82,7 @@ public partial class PluginManager
         var picks = new List<(List<InternalPluginInfo> OrderedInfo, InternalPluginInfo? ToLoad, string? FailureReason, Dictionary<InternalPluginInfo, string> PassedOver)>();
         foreach (var grouping in internalPlugins.OrderBy(a => a.Priority).GroupBy(a => a.ID))
         {
-            // On a tie, the copy the server ships wins over one installed beside it.
-            var orderedInfo = grouping
-                .OrderByDescending(a => a.IsPinned)
-                .ThenByDescending(a => a.Version)
-                .ThenBy(a => a.CanUninstall)
-                .ThenByDescending(a => a.ContainingDirectory is not null)
-                .ThenBy(a => a.ContainingDirectory)
-                .ThenBy(a => a.DLLs[0])
-                .ToList();
+            var orderedInfo = OrderVersionsToLoad(grouping);
             var (toLoad, failureReason, passedOver) = PickVersionToLoad(orderedInfo, rememberedFailures);
             if (toLoad is not null && legacyReplacements.TryGetValue(toLoad, out var replacement))
             {
@@ -367,7 +361,7 @@ public partial class PluginManager
                 if (!dependency.IsOptional || dependency.PluginID == CorePlugin.StaticID || !byId.TryGetValue(dependency.PluginID, out var target))
                     continue;
 
-                if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.Version))
+                if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.ComparableVersion))
                     logger.LogInformation(
                         "Not giving plugin \"{Name}\" its optional dependency \"{Dependency}\" because version {Version} does not satisfy \"{Range}\".",
                         info.Name,
@@ -397,6 +391,37 @@ public partial class PluginManager
     #endregion
 
     #region Version Choice
+
+    /// <summary>
+    ///   Orders installed versions of a plugin the way the one to load is
+    ///   picked: the higher version by <see cref="SemverVersionComparer"/>,
+    ///   and of two equal ones the one that is not a
+    ///   <see cref="ReleaseChannel.Debug"/> build, since a debug build is
+    ///   there for testing until its release is installed.
+    /// </summary>
+    internal static IComparer<(Version Version, ReleaseChannel Channel)> LoadOrderComparer { get; } =
+        Comparer<(Version Version, ReleaseChannel Channel)>.Create((x, y) =>
+        {
+            var value = SemverVersionComparer.Default.Compare(x, y);
+            return value != 0 ? value : (y.Channel is ReleaseChannel.Debug).CompareTo(x.Channel is ReleaseChannel.Debug);
+        });
+
+    /// <summary>
+    ///   Orders the versions of a plugin in the order they are picked to
+    ///   load: pinned first, then by <see cref="LoadOrderComparer"/>, and on a
+    ///   tie the copy the server ships before one installed beside it.
+    /// </summary>
+    /// <param name="versions">The plugin's versions.</param>
+    /// <returns>The versions, in the order they are picked.</returns>
+    internal static List<InternalPluginInfo> OrderVersionsToLoad(IEnumerable<InternalPluginInfo> versions)
+        => versions
+            .OrderByDescending(a => a.IsPinned)
+            .ThenByDescending(a => a.Version.ComparableVersion, LoadOrderComparer)
+            .ThenBy(a => a.CanUninstall)
+            .ThenByDescending(a => a.ContainingDirectory is not null)
+            .ThenBy(a => a.ContainingDirectory)
+            .ThenBy(a => a.DLLs[0])
+            .ToList();
 
     /// <summary>
     ///   Picks the version of a plugin to load: the first enabled one. When
@@ -458,7 +483,7 @@ public partial class PluginManager
     {
         var builds = plugins
             .Where(info => !info.IsLegacy && info.CanLoad && info.ID != CorePlugin.StaticID)
-            .OrderByDescending(info => info.Version.Version)
+            .OrderByDescending(info => info.Version.ComparableVersion, LoadOrderComparer)
             .GroupBy(info => info.DllName, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
         return plugins
@@ -472,7 +497,8 @@ public partial class PluginManager
 
     /// <summary>
     ///   Finds the installed copies of a plugin version the server also ships,
-    ///   which the shipped copy replaces: those neither pinned nor kept.
+    ///   which the shipped copy replaces: those neither pinned nor kept. A
+    ///   debug build is only another copy of a shipped debug build.
     /// </summary>
     /// <param name="plugins">Every plugin version found on disk.</param>
     /// <returns>The copies to remove.</returns>
@@ -480,10 +506,10 @@ public partial class PluginManager
     {
         var bundled = plugins
             .Where(info => !info.CanUninstall && !info.IsLegacy && info.ID != CorePlugin.StaticID)
-            .Select(info => (info.ID, info.Version.Version))
-            .ToHashSet();
+            .ToLookup(info => info.ID, info => info.Version.ComparableVersion);
         return plugins
-            .Where(info => info.CanUninstall && !info.IsLegacy && !info.IsPinned && !info.IsKept && bundled.Contains((info.ID, info.Version.Version)))
+            .Where(info => info.CanUninstall && !info.IsLegacy && !info.IsPinned && !info.IsKept &&
+                bundled[info.ID].Any(version => LoadOrderComparer.Compare(version, info.Version.ComparableVersion) is 0))
             .ToList();
     }
 

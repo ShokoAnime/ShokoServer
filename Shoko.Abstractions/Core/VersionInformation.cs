@@ -1,5 +1,6 @@
 using System;
 using Shoko.Abstractions.Extensions;
+using Shoko.Abstractions.Utilities;
 
 namespace Shoko.Abstractions.Core;
 
@@ -43,13 +44,19 @@ public record VersionInformation : IComparable<VersionInformation>
     /// </summary>
     public required DateTime ReleasedAt { get; init; }
 
+    /// <summary>
+    ///   The version with the channel to compare it by, as
+    ///   <see cref="SemverVersionComparer"/> takes it.
+    /// </summary>
+    public (Version Version, ReleaseChannel Channel) ComparableVersion => (Version, Channel);
+
     /// <inheritdoc/>
     public int CompareTo(VersionInformation? other)
     {
         if (other is null)
             return 1;
 
-        var result = Version.CompareTo(other.Version);
+        var result = SemverVersionComparer.Default.Compare(ComparableVersion, other.ComparableVersion);
         if (result != 0)
             return result;
 
@@ -79,7 +86,7 @@ public record VersionInformation : IComparable<VersionInformation>
     /// <inheritdoc/>
     public override string ToString()
     {
-        var version = $"v{Version.ToSemanticVersioningString()}, Abstraction: {AbstractionVersion.ToSemanticVersioningString()}, Channel: {Channel}";
+        var version = $"v{Version.ToSemanticVersioningString(Channel)}, Abstraction: {AbstractionVersion.ToSemanticVersioningString()}, Channel: {Channel}";
         if (SourceRevision is { Length: > 0 })
             version += $", Source Revision: {SourceRevision}";
         if (ReleaseTag is { Length: > 0 })

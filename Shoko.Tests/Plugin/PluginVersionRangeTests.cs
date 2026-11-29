@@ -1,4 +1,5 @@
 using System;
+using Shoko.Abstractions.Core;
 using Shoko.Server.Plugin;
 using Xunit;
 
@@ -30,6 +31,18 @@ public class PluginVersionRangeTests
         => Assert.Equal(expected, PluginVersionRange.IsSatisfied(range, Version.Parse(candidate)));
 
     [Theory]
+    // A dev.0 build is below its release and satisfies a dev.0 minimum.
+    [InlineData(">=1.2.3-dev.0", "1.2.3.0", ReleaseChannel.Dev, true)]
+    [InlineData(">=1.2.3-dev.1", "1.2.3.0", ReleaseChannel.Dev, false)]
+    [InlineData(">=1.2.3", "1.2.3.0", ReleaseChannel.Dev, false)]
+    [InlineData(">=1.2.3-dev.0", "1.2.3", ReleaseChannel.Stable, true)]
+    [InlineData("1.2.3", "1.2.3", ReleaseChannel.Auto, true)]
+    [InlineData(">=6.0.0", "6.0.0", ReleaseChannel.Debug, true)]
+    public void ComparesTheCandidateByItsChannel(string range, string candidate, ReleaseChannel channel, bool expected)
+        => Assert.Equal(expected, PluginVersionRange.IsSatisfied(range, Version.Parse(candidate), channel));
+
+    [Theory]
+    [InlineData(">=0.1.0-dev.0", true)]
     [InlineData(">=0.1.0-dev.3", true)]
     [InlineData("^1.2.3.4", true)]
     [InlineData(">=one", false)]

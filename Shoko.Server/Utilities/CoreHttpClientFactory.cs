@@ -41,7 +41,8 @@ internal sealed class CoreHttpClientFactory : IHttpClientFactory
     internal static void ConfigureDefaultClient(HttpClient client)
     {
         client.DefaultRequestHeaders.Add("Accept", "application/json, text/plain");
-        client.DefaultRequestHeaders.Add("User-Agent", $"ShokoServer/{PluginManager.GetVersionInformation().Version.ToSemanticVersioningString()}");
+        var version = PluginManager.GetVersionInformation();
+        client.DefaultRequestHeaders.Add("User-Agent", $"ShokoServer/{version.Version.ToSemanticVersioningString(version.Channel)}");
         client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("gzip");
         client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("deflate");
         client.DefaultRequestHeaders.AcceptEncoding.ParseAdd("br");

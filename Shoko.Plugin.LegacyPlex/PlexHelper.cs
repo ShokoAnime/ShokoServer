@@ -80,7 +80,7 @@ public class PlexHelper
         _httpClientFactory = httpClientFactory;
         _settingsProvider = settingsProvider;
         _jmmUsers = jmmUsers;
-        _version = systemService.Version.Version.ToSemanticVersioningString();
+        _version = systemService.Version.Version.ToSemanticVersioningString(systemService.Version.Channel);
         VideoService = videoService;
         SerializerSettings.Converters.Add(new PlexConverter(this));
     }

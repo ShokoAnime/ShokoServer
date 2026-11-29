@@ -162,7 +162,7 @@ public class MetadataOrderingTransferService(
     /// </summary>
     /// <returns>The version, or <c>null</c> when it cannot be told.</returns>
     private string? ServerVersion()
-        => systemService.Version?.Version?.ToSemanticVersioningString();
+        => systemService.Version is { Version: { } version, Channel: var channel } ? version.ToSemanticVersioningString(channel) : null;
 
     /// <summary>
     ///   The orderings an export writes: the ones named and the ones of the

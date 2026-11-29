@@ -326,7 +326,7 @@ public class SystemService : ISystemService
             UnblockFiles();
 
             // Start the OpenTelemetry runtime, if it is turned on.
-            _telemetry = TelemetryRuntime.Start(settings.Telemetry, Version.Version.ToSemanticVersioningString(), _telemetryLogger, _pluginManager);
+            _telemetry = TelemetryRuntime.Start(settings.Telemetry, Version.Version.ToSemanticVersioningString(Version.Channel), _telemetryLogger, _pluginManager);
             LogService.ConnectOtlpExport(_telemetry?.LoggerFactory);
             startupSpan = ShokoTelemetry.Source.StartActivity("shoko.server.startup");
 

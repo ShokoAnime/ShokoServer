@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using Shoko.Abstractions.Core;
+using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Utilities;
 using Shoko.Abstractions.Web;
@@ -24,7 +25,7 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
 {
     private static readonly TimeSpan _cacheTTL = TimeSpan.FromHours(1);
 
-    private readonly SemverVersionComparer _versionComparer = new();
+    private readonly SemverVersionComparer _versionComparer = SemverVersionComparer.Default;
 
     #region Models
 
@@ -149,7 +150,7 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
         foreach (var entry in manifest.Dev ?? [])
             collected.Add((entry, ReleaseChannel.Dev, ParseVersion(entry.Version)));
         return collected
-            .OrderByDescending(entry => entry.Version, _versionComparer)
+            .OrderByDescending(entry => (entry.Version, entry.Channel), _versionComparer)
             .DistinctBy(entry => entry.Entry.Version)
             .ToList();
     }
@@ -193,7 +194,9 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
             Channel = baseInfo.Channel,
             ReleasedAt = baseInfo.ReleasedAt,
             MinimumServerVersion = TryParseVersion(entry.MinServerVersion),
+            MinimumServerChannel = GetImpliedChannel(entry.MinServerVersion),
             MaximumServerVersion = TryParseVersion(entry.MaxServerVersion),
+            MaximumServerChannel = GetImpliedChannel(entry.MaxServerVersion),
         };
     }
 
@@ -213,6 +216,33 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
     /// <returns>The version, or <c>null</c>.</returns>
     internal static Version? TryParseVersion(string? version)
         => version is { Length: > 0 } && Version.TryParse(version.Replace("-dev", "").TrimStart('v').TrimStart('V'), out var parsed) ? parsed : null;
+
+    /// <summary>
+    ///   The release channel a version string implies, for comparing the
+    ///   version <see cref="ParseVersion"/> reads from it:
+    ///   <see cref="ReleaseChannel.Dev"/> for <c>X.Y.Z-dev.N</c>,
+    ///   <see cref="ReleaseChannel.Stable"/> for fewer than four parts, and
+    ///   <see cref="ReleaseChannel.Auto"/> for four parts or a version that
+    ///   cannot be read. A channel the context gives, such as the list of a
+    ///   manifest an entry sits in, wins over it.
+    /// </summary>
+    /// <param name="version">The version, with or without a leading <c>v</c>.</param>
+    /// <returns>The channel.</returns>
+    internal static ReleaseChannel GetImpliedChannel(string? version)
+        => version is { Length: > 0 } && version.Contains("-dev") ? ReleaseChannel.Dev
+            : TryParseVersion(version) is { } parsed ? parsed.Revision < 0 ? ReleaseChannel.Stable : ReleaseChannel.Auto
+            : ReleaseChannel.Auto;
+
+    /// <summary>
+    ///   Writes a version the way <see cref="ParseVersion"/> and
+    ///   <see cref="GetImpliedChannel"/> read it back: a prerelease as
+    ///   <c>X.Y.Z-dev.N</c>, <c>-dev.0</c> included.
+    /// </summary>
+    /// <param name="version">The version.</param>
+    /// <param name="channel">The channel to compare it by.</param>
+    /// <returns>The version string.</returns>
+    internal static string FormatVersion(Version version, ReleaseChannel channel)
+        => version.ToSemanticVersioningString(channel);
 
     #endregion
 }

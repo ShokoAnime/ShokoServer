@@ -250,7 +250,7 @@ internal static class PluginChangePlanner
     {
         var picked = new Dictionary<Guid, LocalPluginInfo>();
         foreach (var info in enabled)
-            if (!picked.TryGetValue(info.ID, out var current) || (info.IsPinned != current.IsPinned ? info.IsPinned : info.Version.Version > current.Version.Version))
+            if (!picked.TryGetValue(info.ID, out var current) || (info.IsPinned != current.IsPinned ? info.IsPinned : PluginManager.LoadOrderComparer.Compare(info.Version.ComparableVersion, current.Version.ComparableVersion) > 0))
                 picked[info.ID] = info;
 
         var refused = new Dictionary<Guid, IReadOnlyList<Guid>>();
@@ -265,7 +265,7 @@ internal static class PluginChangePlanner
                 var missing = info.Dependencies
                     .Where(dependency => !dependency.IsOptional && !(
                         picked.TryGetValue(dependency.PluginID, out var target) &&
-                        PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.Version) &&
+                        PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.ComparableVersion) &&
                         !refused.ContainsKey(dependency.PluginID)
                     ))
                     .Select(dependency => dependency.PluginID)
@@ -360,7 +360,7 @@ internal static class PluginChangePlanner
                 return false;
 
             var (onDemand, demanded) = _demand ??= PluginManager.FindDemand(
-                Installed.Select(other => new PluginManager.DemandNode(other.ID, PluginManager.GetDllName(other), IsDependencyAfter(other), IsEnabledBeforeDemand(other), other.IsPinned, other.Version.Version, other.Dependencies)).ToList(),
+                Installed.Select(other => new PluginManager.DemandNode(other.ID, PluginManager.GetDllName(other), IsDependencyAfter(other), IsEnabledBeforeDemand(other), other.IsPinned, other.Version.Version, other.Dependencies, other.Version.Channel)).ToList(),
                 _enabledStates
             );
             return onDemand.Contains(info.ID) ? demanded.Contains(info.ID) : IsEnabledBeforeDemand(info);

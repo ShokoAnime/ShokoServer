@@ -31,7 +31,7 @@ public partial class PluginManager
     public LocalPluginInfo? GetPluginInfo(Guid pluginId, Version? pluginVersion = null)
         => pluginVersion is not null
             ? _pluginTypes.FirstOrDefault(p => p.ID == pluginId && p.Version.Version == pluginVersion)
-            : _pluginTypes.FirstOrDefault(p => p.ID == pluginId && p.IsActive) ?? _pluginTypes.Where(p => p.ID == pluginId).OrderByDescending(p => p.Version).FirstOrDefault();
+            : _pluginTypes.FirstOrDefault(p => p.ID == pluginId && p.IsActive) ?? _pluginTypes.Where(p => p.ID == pluginId).OrderByDescending(p => p.Version.ComparableVersion, LoadOrderComparer).FirstOrDefault();
 
     public LocalPluginInfo? GetPluginInfo(IPlugin plugin)
         => _pluginTypes.FirstOrDefault(p => p.Plugin is not null && ReferenceEquals(plugin, p.Plugin));

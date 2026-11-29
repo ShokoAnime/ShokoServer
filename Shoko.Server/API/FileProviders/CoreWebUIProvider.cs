@@ -15,6 +15,7 @@ using SharpCompress.Readers;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Utilities;
 using Shoko.Abstractions.Web;
 using Shoko.Abstractions.Web.Enums;
 using Shoko.Server.Services;
@@ -219,7 +220,7 @@ public class CoreWebUIProvider : IWebUIProvider
             if (releases.FirstOrDefault(release => IsSameRelease(release, bundled)) is { } listed)
                 listed.IsBundled = true;
             else
-                releases.Insert(releases.FindIndex(release => release.Version < bundled.Version) is var index and >= 0 ? index : releases.Count, bundled);
+                releases.Insert(releases.FindIndex(release => SemverVersionComparer.Default.Compare((release.Version, release.Channel), (bundled.Version, bundled.Channel)) < 0) is var index and >= 0 ? index : releases.Count, bundled);
         }
 
         return releases;
@@ -359,8 +360,8 @@ public class CoreWebUIProvider : IWebUIProvider
         var path = Path.Join(_installPath, "version.json");
         var versionInfo = LoadVersionInfo(_installPath) ?? new();
         versionInfo.Version = release.Version.ToSemanticVersioningString();
-        versionInfo.MinimumServerVersion = release.MinimumServerVersion;
-        versionInfo.MaximumServerVersion = release.MaximumServerVersion;
+        versionInfo.MinimumServerVersionAsString = release.MinimumServerVersion is { } minimum ? ReleaseManifestReader.FormatVersion(minimum, release.MinimumServerChannel) : null;
+        versionInfo.MaximumServerVersionAsString = release.MaximumServerVersion is { } maximum ? ReleaseManifestReader.FormatVersion(maximum, release.MaximumServerChannel) : null;
         versionInfo.Tag = release.ReleaseTag;
         versionInfo.Commit = release.SourceRevision;
         versionInfo.Date = release.ReleasedAt;
@@ -471,7 +472,9 @@ public class CoreWebUIProvider : IWebUIProvider
                 Version = ReleaseManifestReader.ParseVersion(Version),
                 Channel = Channel,
                 MinimumServerVersion = MinimumServerVersion,
+                MinimumServerChannel = ReleaseManifestReader.GetImpliedChannel(MinimumServerVersionAsString),
                 MaximumServerVersion = MaximumServerVersion,
+                MaximumServerChannel = ReleaseManifestReader.GetImpliedChannel(MaximumServerVersionAsString),
                 Description = null,
                 ReleasedAt = Date ?? DateTime.MinValue,
                 ReleaseTag = Tag,

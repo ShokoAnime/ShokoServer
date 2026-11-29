@@ -521,7 +521,7 @@ public partial class PluginManager
 
         // Disable other versions of the same plugin, and pin the version that is enabled if necessary.
         var pluginInfos = _pluginTypes.Where(p => p.ID == pluginInfo.ID).ToList();
-        var highestVersion = pluginInfos.MaxBy(p => p.Version);
+        var highestVersion = pluginInfos.MaxBy(p => p.Version.ComparableVersion, LoadOrderComparer);
         foreach (var plugin in pluginInfos.Except([pluginInfo]))
             plugin.IsEnabled = false;
 

@@ -74,7 +74,7 @@ internal static class PackageInstallPlanner
         bool includeOptional
     )
     {
-        private readonly SemverVersionComparer _comparer = new();
+        private readonly SemverVersionComparer _comparer = SemverVersionComparer.Default;
 
         private readonly Dictionary<Guid, List<InstalledPlugin>> _installed = installed.GroupBy(plugin => plugin.ID).ToDictionary(group => group.Key, group => group.ToList());
 
@@ -121,7 +121,7 @@ internal static class PackageInstallPlanner
                 {
                     if (_visiting.Contains(dependency.PluginID))
                         AddProblem(dependency, packageID, "It is part of a dependency cycle.");
-                    else if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, PluginPackageManager.NormalizeVersion(planned.Package.Release.Version)))
+                    else if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, planned.Package.Release.Version, planned.Package.Release.Channel))
                         AddProblem(dependency, packageID, $"The plan installs version {planned.Package.Release.Version}, which does not satisfy \"{dependency.VersionRange}\".");
                     else if (!planned.RequiredBy.Contains(packageID))
                         planned.RequiredBy.Add(packageID);
@@ -129,13 +129,13 @@ internal static class PackageInstallPlanner
                 }
 
                 var versions = _installed.GetValueOrDefault(dependency.PluginID) ?? [];
-                if (versions.FirstOrDefault(version => version.IsPinned) is { } pinned && !PluginVersionRange.IsSatisfied(dependency.VersionRange, pinned.Version))
+                if (versions.FirstOrDefault(version => version.IsPinned) is { } pinned && !PluginVersionRange.IsSatisfied(dependency.VersionRange, pinned.ComparableVersion))
                 {
                     AddProblem(dependency, packageID, $"It is pinned at version {pinned.Version}, which does not satisfy \"{dependency.VersionRange}\".");
                     continue;
                 }
 
-                if (versions.Any(version => PluginVersionRange.IsSatisfied(dependency.VersionRange, version.Version)))
+                if (versions.Any(version => PluginVersionRange.IsSatisfied(dependency.VersionRange, version.ComparableVersion)))
                 {
                     if (versions.All(version => !version.IsEnabled && !version.IsEnabledOnDemand))
                         AddProblem(dependency, packageID, "It is installed but disabled.");
@@ -163,8 +163,8 @@ internal static class PackageInstallPlanner
         /// </summary>
         private bool IsSatisfied(PluginDependency dependency)
             => Planned.TryGetValue(dependency.PluginID, out var planned)
-                ? PluginVersionRange.IsSatisfied(dependency.VersionRange, PluginPackageManager.NormalizeVersion(planned.Package.Release.Version))
-                : (_installed.GetValueOrDefault(dependency.PluginID) ?? []).Any(version => PluginVersionRange.IsSatisfied(dependency.VersionRange, version.Version));
+                ? PluginVersionRange.IsSatisfied(dependency.VersionRange, planned.Package.Release.Version, planned.Package.Release.Channel)
+                : (_installed.GetValueOrDefault(dependency.PluginID) ?? []).Any(version => PluginVersionRange.IsSatisfied(dependency.VersionRange, version.ComparableVersion));
 
         /// <summary>
         ///   Picks the release to install for a dependency: the newest one in
@@ -177,8 +177,8 @@ internal static class PackageInstallPlanner
                 return null;
 
             var candidates = manifest.Releases
-                .Where(release => PluginVersionRange.IsSatisfied(dependency.VersionRange, PluginPackageManager.NormalizeVersion(release.Version)))
-                .OrderByDescending(release => release.Version, _comparer)
+                .Where(release => PluginVersionRange.IsSatisfied(dependency.VersionRange, release.Version, release.Channel))
+                .OrderByDescending(release => (release.Version, release.Channel), _comparer)
                 .ThenByDescending(release => release.RepositoryID == preferredRepositoryID)
                 .ThenBy(release => repositories.ToList().FindIndex(repository => repository.ID == release.RepositoryID) is var index and >= 0 ? index : int.MaxValue);
             foreach (var release in candidates)

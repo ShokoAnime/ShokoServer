@@ -148,7 +148,8 @@ public partial class PluginManager
                 tuple.IsSystem,
                 tuple.Info.IsDependency,
                 tuple.Info.Dependencies,
-                tuple.Info.IsEnabledOnDemand
+                tuple.Info.IsEnabledOnDemand,
+                tuple.Info.Version.Channel
             ))
             .ToList();
     }
@@ -163,7 +164,7 @@ public partial class PluginManager
         var settingsChanged = false;
         var dlls = Directory.GetFiles(directoryPath, "*.dll", new EnumerationOptions() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System });
         return LoadInternalPluginInfo(directoryPath, dlls, false, settings, ref settingsChanged) is { } info
-            ? new(info.ID, info.Name, info.Version.Version, info.IsEnabled, info.IsPinned, IsDependency: info.IsDependency, Dependencies: info.Dependencies)
+            ? new(info.ID, info.Name, info.Version.Version, info.IsEnabled, info.IsPinned, IsDependency: info.IsDependency, Dependencies: info.Dependencies, Channel: info.Version.Channel)
             : null;
     }
 
@@ -922,10 +923,8 @@ public partial class PluginManager
         if (abstractionVersion <= _invalidVersion)
             return null;
 
-        var version = assembly.GetName().Version is { Major: var assMajor, Minor: var assMinor, Build: var assBuild, Revision: var assRevision }
-            ? assRevision is <= 0 ? new(assMajor, assMinor, assBuild) : new(assMajor, assMinor, assBuild, assRevision)
-            : new Version(0, 0, 0, 0);
-        if (version <= _invalidVersion)
+        var rawVersion = assembly.GetName().Version ?? new Version(0, 0, 0, 0);
+        if (rawVersion <= _invalidVersion)
             return null;
 
         metadataAttributeDict = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -970,17 +969,18 @@ public partial class PluginManager
         else
             releasedAt = File.GetCreationTimeUtc(dllPath);
 
+        var statedChannel = (ReleaseChannel?)null;
+        if (metadataAttributeDict.ContainsKey(NewReleaseChannel) && !string.IsNullOrEmpty(metadataAttributeDict[NewReleaseChannel]) && Enum.TryParse<ReleaseChannel>(metadataAttributeDict[NewReleaseChannel]!, true, out var metaReleaseChannel))
+            statedChannel = metaReleaseChannel;
+        else if (extraVersionDict.ContainsKey(NewReleaseChannel) && !string.IsNullOrEmpty(extraVersionDict[NewReleaseChannel]) && Enum.TryParse<ReleaseChannel>(extraVersionDict[NewReleaseChannel]!, true, out var extraReleaseChannel0))
+            statedChannel = extraReleaseChannel0;
+        else if (extraVersionDict.ContainsKey(LegacyReleaseChannel) && !string.IsNullOrEmpty(extraVersionDict[LegacyReleaseChannel]) && Enum.TryParse<ReleaseChannel>(extraVersionDict[LegacyReleaseChannel]!, true, out var extraReleaseChannel1))
+            statedChannel = extraReleaseChannel1;
+
         var isDebug = assembly.GetCustomAttribute<DebuggableAttribute>() is { DebuggingFlags: > DebuggableAttribute.DebuggingModes.IgnoreSymbolStoreSequencePoints };
-        var releaseChannel = isDebug ? ReleaseChannel.Debug : version.Revision > 0 ? ReleaseChannel.Dev : ReleaseChannel.Stable;
-        if (!isDebug)
-        {
-            if (metadataAttributeDict.ContainsKey(NewReleaseChannel) && !string.IsNullOrEmpty(metadataAttributeDict[NewReleaseChannel]) && Enum.TryParse<ReleaseChannel>(metadataAttributeDict[NewReleaseChannel]!, true, out var metaReleaseChannel))
-                releaseChannel = metaReleaseChannel;
-            else if (extraVersionDict.ContainsKey(NewReleaseChannel) && !string.IsNullOrEmpty(extraVersionDict[NewReleaseChannel]) && Enum.TryParse<ReleaseChannel>(extraVersionDict[NewReleaseChannel]!, true, out var extraReleaseChannel0))
-                releaseChannel = extraReleaseChannel0;
-            else if (extraVersionDict.ContainsKey(LegacyReleaseChannel) && !string.IsNullOrEmpty(extraVersionDict[LegacyReleaseChannel]) && Enum.TryParse<ReleaseChannel>(extraVersionDict[LegacyReleaseChannel]!, true, out var extraReleaseChannel1))
-                releaseChannel = extraReleaseChannel1;
-        }
+        var releaseChannel = isDebug ? ReleaseChannel.Debug
+            : statedChannel ?? (rawVersion.Revision > 0 ? ReleaseChannel.Dev : ReleaseChannel.Stable);
+        var version = CleanVersion(rawVersion, releaseChannel);
 
         return new()
         {
@@ -993,6 +993,21 @@ public partial class PluginManager
             ReleasedAt = releasedAt,
         };
     }
+
+    /// <summary>
+    ///   Cleans the version of an assembly by its release channel: on
+    ///   <see cref="ReleaseChannel.Dev"/> and <see cref="ReleaseChannel.Debug"/>
+    ///   the fourth part is kept, <c>0</c> included, so a <c>-dev.0</c> build
+    ///   keeps it; on any other channel a fourth part of <c>0</c> or less is
+    ///   dropped.
+    /// </summary>
+    /// <param name="version">The assembly version.</param>
+    /// <param name="channel">The release channel of the assembly.</param>
+    /// <returns>The cleaned version.</returns>
+    internal static Version CleanVersion(Version version, ReleaseChannel channel)
+        => version.Revision > 0 || (version.Revision is 0 && channel is ReleaseChannel.Dev or ReleaseChannel.Debug)
+            ? new(version.Major, version.Minor, Math.Max(version.Build, 0), version.Revision)
+            : new(version.Major, version.Minor, Math.Max(version.Build, 0));
 
     private static Dictionary<string, string> GetApplicationExtraVersion(Assembly assembly)
     {

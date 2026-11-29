@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Utilities;
 
 namespace Shoko.Abstractions.Extensions;
@@ -453,6 +454,22 @@ public static class StringExtensions
         => version.Revision is <= 0
             ? $"{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}"
             : $"{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}-dev.{version.Revision}";
+
+    /// <summary>
+    ///   Converts the version to a semantic versioning compatible string, read
+    ///   by its release channel the way <see cref="SemverVersionComparer"/>
+    ///   reads it: on <see cref="ReleaseChannel.Dev"/> it is the prerelease
+    ///   <c>X.Y.Z-dev.N</c>, <c>-dev.0</c> included, and on any other channel
+    ///   it is written as <see cref="ToSemanticVersioningString(Version)"/>
+    ///   writes it.
+    /// </summary>
+    /// <param name="version">The version.</param>
+    /// <param name="channel">The release channel of the version.</param>
+    /// <returns>The version stringified in a semantic versioning compatible manner.</returns>
+    public static string ToSemanticVersioningString(this Version version, ReleaseChannel channel)
+        => channel is ReleaseChannel.Dev
+            ? $"{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}-dev.{Math.Max(version.Revision, 0)}"
+            : version.ToSemanticVersioningString();
 
     /// <summary>
     /// Converts a camelCase string to a natural string.

@@ -57,7 +57,7 @@ public class Init : BaseController
 
         ComponentVersion version = new ComponentVersion
         {
-            version = _systemService.Version.Version.ToSemanticVersioningString(),
+            version = _systemService.Version.Version.ToSemanticVersioningString(_systemService.Version.Channel),
             name = "server"
         };
         list.Add(version);
@@ -74,14 +74,14 @@ public class Init : BaseController
 
         version = new ComponentVersion
         {
-            version = _systemService.Version.Version.ToSemanticVersioningString(),
+            version = _systemService.Version.Version.ToSemanticVersioningString(_systemService.Version.Channel),
             name = "commons"
         };
         list.Add(version);
 
         version = new ComponentVersion
         {
-            version = _systemService.Version.Version.ToSemanticVersioningString(),
+            version = _systemService.Version.Version.ToSemanticVersioningString(_systemService.Version.Channel),
             name = "models"
         };
         list.Add(version);
@@ -101,7 +101,7 @@ public class Init : BaseController
             version = new ComponentVersion
             {
                 name = "webui/" + webuiVersion.Channel.ToString().ToLower(),
-                version = webuiVersion.Version.ToSemanticVersioningString(),
+                version = webuiVersion.Version.ToSemanticVersioningString(webuiVersion.Channel),
             };
             list.Add(version);
         }

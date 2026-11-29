@@ -5,6 +5,7 @@ using System.Linq;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Newtonsoft.Json;
+using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin.Models;
 using Shoko.Server.Settings;
 
@@ -140,7 +141,7 @@ public partial class PluginManager
         }
 
         static bool IsPickedBefore(LocalPluginInfo candidate, LocalPluginInfo current)
-            => candidate.IsPinned != current.IsPinned ? candidate.IsPinned : candidate.Version.Version > current.Version.Version;
+            => candidate.IsPinned != current.IsPinned ? candidate.IsPinned : LoadOrderComparer.Compare(candidate.Version.ComparableVersion, current.Version.ComparableVersion) > 0;
 
         var inDegree = enabled.Keys.ToDictionary(id => id, _ => 0);
         var dependents = enabled.Keys.ToDictionary(id => id, _ => new List<Guid>());
@@ -189,7 +190,7 @@ public partial class PluginManager
         {
             if (!enabled.TryGetValue(dependency.PluginID, out var target))
                 return installed.Contains(dependency.PluginID) ? "is installed but disabled" : "is not installed";
-            if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.Version))
+            if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.ComparableVersion))
                 return $"is installed at version {target.Version.Version}, which does not satisfy \"{dependency.VersionRange}\"";
             if (refused.Contains(dependency.PluginID))
                 return "was itself refused";
@@ -261,6 +262,7 @@ public partial class PluginManager
     /// <param name="IsPinned">Whether the version is pinned.</param>
     /// <param name="Version">The version.</param>
     /// <param name="Dependencies">The version's dependencies.</param>
+    /// <param name="Channel">The release channel of the version.</param>
     internal readonly record struct DemandNode(
         Guid ID,
         string DllName,
@@ -268,7 +270,8 @@ public partial class PluginManager
         bool IsEnabled,
         bool IsPinned,
         Version Version,
-        IReadOnlyList<PluginDependency> Dependencies
+        IReadOnlyList<PluginDependency> Dependencies,
+        ReleaseChannel Channel = ReleaseChannel.Auto
     );
 
     /// <summary>
@@ -288,7 +291,7 @@ public partial class PluginManager
     {
         var byID = nodes
             .GroupBy(node => node.ID)
-            .ToDictionary(group => group.Key, group => group.OrderByDescending(node => node.IsPinned).ThenByDescending(node => node.Version).ToList());
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(node => node.IsPinned).ThenByDescending(node => (node.Version, node.Channel), LoadOrderComparer).ToList());
         var onDemand = byID
             .Where(pair => pair.Key != CorePlugin.StaticID && pair.Value.All(node => node.IsDependency && !enabledStates.ContainsKey(node.DllName)))
             .Select(pair => pair.Key)
@@ -331,7 +334,7 @@ public partial class PluginManager
     internal static void ApplyDemand(IReadOnlyList<InternalPluginInfo> plugins, IReadOnlyDictionary<string, bool> enabledStates)
     {
         var (onDemand, demanded) = FindDemand(
-            plugins.Select(info => new DemandNode(info.ID, info.DllName, info.IsDependency, info.IsEnabled, info.IsPinned, info.Version.Version, info.Dependencies)).ToList(),
+            plugins.Select(info => new DemandNode(info.ID, info.DllName, info.IsDependency, info.IsEnabled, info.IsPinned, info.Version.Version, info.Dependencies, info.Version.Channel)).ToList(),
             enabledStates
         );
         foreach (var info in plugins)
@@ -352,7 +355,7 @@ public partial class PluginManager
         var enabledStates = ISettingsProvider.Instance.GetSettings().Plugins.EnabledPlugins;
         var installed = _pluginTypes.Where(info => info.IsInstalled).ToList();
         var (onDemand, demanded) = FindDemand(
-            installed.Select(info => new DemandNode(info.ID, GetDllName(info), info.IsDependency, info.IsEnabled, info.IsPinned, info.Version.Version, info.Dependencies)).ToList(),
+            installed.Select(info => new DemandNode(info.ID, GetDllName(info), info.IsDependency, info.IsEnabled, info.IsPinned, info.Version.Version, info.Dependencies, info.Version.Channel)).ToList(),
             enabledStates
         );
         foreach (var info in installed)

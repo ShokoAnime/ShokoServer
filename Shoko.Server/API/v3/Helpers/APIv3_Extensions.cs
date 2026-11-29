@@ -48,7 +48,7 @@ public static class APIv3_Extensions
             ReleaseChannel = componentVersion.Channel,
             ReleaseDate = componentVersion.ReleasedAt,
             Tag = componentVersion.ReleaseTag,
-            Version = componentVersion.Version.ToSemanticVersioningString(),
+            Version = componentVersion.Version.ToSemanticVersioningString(componentVersion.Channel),
         };
 
     public static ComponentVersion ToDto(this WebUIReleaseInformation componentVersion)
@@ -59,7 +59,7 @@ public static class APIv3_Extensions
             ReleaseChannel = componentVersion.Channel,
             ReleaseDate = componentVersion.ReleasedAt,
             Tag = componentVersion.ReleaseTag,
-            Version = componentVersion.Version.ToSemanticVersioningString(),
+            Version = componentVersion.Version.ToSemanticVersioningString(componentVersion.Channel),
             MinimumServerVersion = componentVersion.MinimumServerVersion?.ToSemanticVersioningString(),
             MaximumServerVersion = componentVersion.MaximumServerVersion?.ToSemanticVersioningString(),
             IsBundled = componentVersion.IsBundled,

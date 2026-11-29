@@ -867,7 +867,7 @@ public class GeneratedPlaylistService(
             : $"{episode.Type.ToString()[0]}{episode.EpisodeNumber}";
         var episodePartNumber = totalParts > 1 ? $".{part}" : string.Empty;
         var queryString = HttpUtility.ParseQueryString(string.Empty);
-        queryString.Add("shokoVersion", systemService.Version.Version.ToSemanticVersioningString());
+        queryString.Add("shokoVersion", systemService.Version.Version.ToSemanticVersioningString(systemService.Version.Channel));
         queryString.Add("apikey", apiKey);
 
         // These fields are for media player plugins to consume.

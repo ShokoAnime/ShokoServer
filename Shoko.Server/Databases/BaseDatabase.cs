@@ -116,7 +116,7 @@ public abstract class BaseDatabase<T>(SystemService systemService) : IDatabase
             VersionValue = version,
             VersionRevision = revision,
             VersionCommand = command,
-            VersionProgram = SystemService.Version.Version.ToSemanticVersioningString(),
+            VersionProgram = SystemService.Version.Version.ToSemanticVersioningString(SystemService.Version.Channel),
         };
         RepoFactory.Versions.Save(v);
 

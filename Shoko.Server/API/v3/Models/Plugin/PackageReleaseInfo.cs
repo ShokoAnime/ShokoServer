@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Plugin.Models;
+using Shoko.Server.Plugin;
 
 using AbstractPackageReleaseInfo = Shoko.Abstractions.Plugin.Models.PackageReleaseInfo;
 
@@ -55,7 +56,7 @@ public class PackageReleaseInfo(AbstractPackageReleaseInfo releaseInfo, IReadOnl
             )
         )
         : pluginInfoList.FirstOrDefault(p =>
-            p.Version.Version == releaseInfo.Version &&
+            PluginPackageManager.IsSameVersion(p, releaseInfo) &&
             (
                 releaseInfo.Archives.Any(archiveInfo =>
                     p.Version.AbstractionVersion == archiveInfo.AbstractionVersion &&
