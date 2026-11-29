@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Data.Sqlite;
 using NHibernate;
@@ -107,11 +108,28 @@ public static class CachedRepositoryTables
         var identifierType = persister.IdentifierType;
         var types = persister.PropertyTypes;
         var spans = properties.Select(index => types[index].GetColumnSpan(session.Factory)).ToArray();
+
+        // A row whose save was refused may hold changes the file never took; the file's version of it wins.
+        var rows = source.GetCachedRows();
+        var leftOut = new List<string>();
+        if (source.RefusedKeys is { Count: > 0 } refusedKeys)
+        {
+            // Compared as text, as the repository's key and the mapped identifier need not be one type.
+            var refused = refusedKeys.Select(key => Convert.ToString(key, CultureInfo.InvariantCulture)).ToHashSet(StringComparer.Ordinal);
+            rows = [.. rows.Where(row =>
+            {
+                if (Convert.ToString(persister.GetIdentifier(row), CultureInfo.InvariantCulture) is not { } identifier || !refused.Contains(identifier))
+                    return true;
+                leftOut.Add(identifier);
+                return false;
+            })];
+        }
+
         return new(
             Unquote(persister.TableName),
             unquoted,
             [.. keyColumns.Select(Unquote)],
-            source.GetCachedRows(),
+            rows,
             (row, command) =>
             {
                 identifierType.NullSafeSet(command, persister.GetIdentifier(row), 0, session);
@@ -126,7 +144,8 @@ public static class CachedRepositoryTables
 
                 foreach (SqliteParameter parameter in command.Parameters)
                     parameter.Value ??= DBNull.Value;
-            }
+            },
+            leftOut
         );
     }
 

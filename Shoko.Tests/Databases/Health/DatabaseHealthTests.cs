@@ -1,15 +1,21 @@
 using System;
+using System.IO;
+using FluentNHibernate.Cfg;
+using FluentNHibernate.Cfg.Db;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
 using NHibernate.Exceptions;
 using Shoko.Server.API.Annotations;
 using Shoko.Server.Databases;
 using Shoko.Server.Databases.Health;
+using Shoko.Server.Databases.Recovery;
 using Shoko.Server.Models.Shoko;
+using Shoko.Server.Repositories;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Tests.Infrastructure;
 using Xunit;
@@ -100,6 +106,59 @@ public sealed class DatabaseHealthTests : IDisposable
         Assert.Single(repository.GetAll());
     }
 
+    [Fact]
+    public void LeavesARefusedChangeOutOfTheEmergencyCopy()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "shoko-refused-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var database = Path.Combine(folder, "Shoko.db3");
+            SqliteRecoveryTests.CreateDatabase(database, 10);
+            var three = new SqliteRecoveryTests.Thing { ThingID = 3, Name = "Thing 3", Flag = true };
+            var nine = new SqliteRecoveryTests.Thing { ThingID = 9, Name = "Thing 9", Flag = true };
+            var repository = new ThingRepository();
+            repository.Cache = new(new[] { three, nine }, thing => thing.ThingID);
+            DatabaseHealth.Instance.Enter(11, "a test");
+
+            // Changed in place before the save, as many callers do.
+            three.Name = "Refused";
+            Assert.Throws<DatabaseReadOnlyException>(() => repository.Save(three));
+            Assert.Equal("Refused", repository.GetByID(3)!.Name);
+
+            using (var sessionFactory = Fluently.Configure()
+                .Database(MsSqliteConfiguration.Standard.ConnectionString($"data source={database}"))
+                .Mappings(mappings => mappings.FluentMappings.Add<SqliteRecoveryTests.ThingMap>())
+                .BuildSessionFactory())
+            using (var session = sessionFactory.OpenStatelessSession())
+            {
+                var (tables, skipped) = CachedRepositoryTables.Build(sessionFactory, session.GetSessionImplementation(), [repository]);
+                var copyFolder = Path.Combine(folder, "corrupt-20261101T000000Z");
+                Directory.CreateDirectory(copyFolder);
+                var copy = SqliteMemoryCopy.Write(Path.Combine(copyFolder, "from-memory.db3"), database, 11, SqliteRecoveryTests.ReadSchema(database), tables, skipped, TestContext.Current.CancellationToken);
+
+                Assert.Equal([("Thing", "3")], copy.LeftOut);
+                Assert.Equal(0L, SqliteRecoveryTests.Scalar(copy.Path, "SELECT count(*) FROM Thing WHERE Name = 'Refused'"));
+                Assert.Equal(0L, SqliteRecoveryTests.Scalar(copy.Path, "SELECT count(*) FROM Thing WHERE ThingID = 3"));
+                Assert.Equal("Thing 9", SqliteRecoveryTests.Scalar(copy.Path, "SELECT Name FROM Thing WHERE ThingID = 9"));
+            }
+
+            // The rebuild takes the file's version of the row left out, and the report names it.
+            SqliteConnection.ClearAllPools();
+            var outcome = new SqliteRecovery(NullLogger.Instance, _ => { }).Recover(database, 11, DateTime.UtcNow, tryQuickCheck: false);
+            Assert.True(outcome.Succeeded, outcome.FailureReason);
+            Assert.Equal("Thing 3", SqliteRecoveryTests.Scalar(database, "SELECT Name FROM Thing WHERE ThingID = 3"));
+            var report = File.ReadAllText(Path.Combine(outcome.OriginalsFolder!, "recovery.txt"));
+            Assert.Contains("Rows the copy from memory left out", report);
+            Assert.Contains("Thing\t3", report);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TemporaryDirectory.Delete(folder);
+        }
+    }
+
     [Theory]
     [InlineData("SELECT * FROM Versions", false)]
     [InlineData("  select 1", false)]
@@ -155,6 +214,12 @@ public sealed class DatabaseHealthTests : IDisposable
         Assert.False(context.ExceptionHandled);
         Assert.Null(context.Result);
     }
+}
+
+internal sealed class ThingRepository() : BaseCachedRepository<SqliteRecoveryTests.Thing, int>(null!)
+{
+    protected override int SelectKey(SqliteRecoveryTests.Thing entity)
+        => entity.ThingID;
 }
 
 [CollectionDefinition(nameof(DatabaseHealthCollection), DisableParallelization = true)]

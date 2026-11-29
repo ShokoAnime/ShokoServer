@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -23,7 +24,11 @@ namespace Shoko.Server.Repositories;
 /// <remarks>
 ///   While <see cref="DatabaseHealth"/> holds the database read-only, every
 ///   save and delete is refused with a <see cref="DatabaseReadOnlyException"/>
-///   before it touches the file or the cache.
+///   before it touches the file or the cache. A caller may have changed the
+///   cached entity before saving it, so the key of every refused save or
+///   delete, and of one whose write failed on a corrupt file, is kept until
+///   a later write of it goes through: the emergency copy leaves those rows
+///   out, so the file's version of them wins at the rebuild.
 /// </remarks>
 // ReSharper disable once InconsistentNaming
 public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory) : BaseRepository, ICachedRepository, ICachedRowSource, IRepository<T, S>
@@ -36,6 +41,13 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     protected SystemService SystemService => field ??= ISystemService.StaticServices.GetRequiredService<SystemService>();
 
     private PocoCache<S, T>? _cache;
+
+    /// <summary>
+    ///   The keys of the cached entities whose last save or delete was
+    ///   refused, or failed on a corrupt file, so memory may differ from the
+    ///   file for them.
+    /// </summary>
+    private readonly ConcurrentDictionary<S, byte> _refusedKeys = new();
 
     /// <summary>
     ///   The rows, loaded by <see cref="Populate(bool, CancellationToken)"/> during start-up.
@@ -164,6 +176,58 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     IReadOnlyList<object> ICachedRowSource.GetCachedRows()
         => _cache is null ? [] : _cache.GetAll();
 
+    /// <inheritdoc />
+    IReadOnlyCollection<object> ICachedRowSource.RefusedKeys
+        => [.. _refusedKeys.Keys.Select(key => (object)key)];
+
+    /// <summary>
+    ///   Refuses a write while the database is read-only, keeping the keys of
+    ///   the entities it would have written.
+    /// </summary>
+    /// <param name="entities">The entities.</param>
+    /// <exception cref="DatabaseReadOnlyException">The database is read-only.</exception>
+    private void ThrowIfReadOnly(params IEnumerable<T?> entities)
+    {
+        try
+        {
+            DatabaseHealth.Instance.ThrowIfReadOnly();
+        }
+        catch (DatabaseReadOnlyException)
+        {
+            MarkRefused(entities);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///   Reports a failed write, keeping the keys of its entities when it was
+    ///   refused or failed on a corrupt file.
+    /// </summary>
+    /// <param name="failure">The failure.</param>
+    /// <param name="entities">The entities.</param>
+    private void ReportFailedWrite(Exception failure, params IEnumerable<T?> entities)
+    {
+        if (DatabaseHealth.Instance.Report(failure, $"the {typeof(T).Name} repository"))
+            MarkRefused(entities);
+    }
+
+    private void MarkRefused(IEnumerable<T?> entities)
+    {
+        foreach (var entity in entities)
+        {
+            if (entity is not null && SelectKey(entity) is { } key && !Equals(key, default(S)))
+                _refusedKeys[key] = 0;
+        }
+    }
+
+    private void MarkWritten(IEnumerable<T> entities)
+    {
+        if (_refusedKeys.IsEmpty)
+            return;
+        foreach (var entity in entities)
+            _refusedKeys.TryRemove(SelectKey(entity), out _);
+    }
+
     public void ClearCache()
     {
         Cache.Clear();
@@ -214,7 +278,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
 
     public virtual void Delete(T cr)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(cr);
         if (cr == null)
         {
             return;
@@ -226,13 +290,14 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
             OnBeginDelete(cr);
             DeleteFromDatabaseUnsafe(cr);
             CacheRemoved(cr);
+            MarkWritten([cr]);
             OnEndDelete(cr);
             DatabaseTelemetry.FinishRepositorySpan(span);
         }
         catch (Exception failure)
         {
             DatabaseTelemetry.FinishRepositorySpan(span, failure);
-            DatabaseHealth.Instance.Report(failure, $"the {typeof(T).Name} repository");
+            ReportFailedWrite(failure, cr);
             throw;
         }
     }
@@ -249,7 +314,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
 
     public virtual void Delete(IReadOnlyCollection<T> objs)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(objs);
         if (objs.Count == 0)
         {
             return;
@@ -270,6 +335,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
                 CacheRemoved(cr);
             }
 
+            MarkWritten(objs);
             foreach (var cr in objs)
             {
                 OnEndDelete(cr);
@@ -280,7 +346,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
         catch (Exception failure)
         {
             DatabaseTelemetry.FinishRepositorySpan(span, failure);
-            DatabaseHealth.Instance.Report(failure, $"the {typeof(T).Name} repository");
+            ReportFailedWrite(failure, objs);
             throw;
         }
     }
@@ -288,7 +354,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     //This function does not run OnBeginDelete and OnEndDelete
     public virtual void DeleteWithOpenTransaction(ISession session, T cr)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(cr);
         if (cr == null)
         {
             return;
@@ -302,7 +368,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     //This function does not run OnBeginDelete and OnEndDelete
     public void DeleteWithOpenTransaction(ISession session, IReadOnlyList<T> objs)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(objs);
         if (objs.Count == 0) return;
 
         foreach (var cr in objs)
@@ -317,7 +383,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
 
     public virtual void Save(T obj)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(obj);
         var span = DatabaseTelemetry.StartRepositorySpan("save", typeof(T).Name, 1);
         try
         {
@@ -331,6 +397,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
                 transaction.Commit();
 
                 CacheSaved(obj);
+                MarkWritten([obj]);
                 OnEndSave(obj);
             }
 
@@ -339,14 +406,14 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
         catch (Exception failure)
         {
             DatabaseTelemetry.FinishRepositorySpan(span, failure);
-            DatabaseHealth.Instance.Report(failure, $"the {typeof(T).Name} repository");
+            ReportFailedWrite(failure, obj);
             throw;
         }
     }
 
     public virtual void Save(IReadOnlyCollection<T> objs)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(objs);
         if (objs.Count == 0)
         {
             return;
@@ -376,6 +443,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
                     CacheSaved(obj);
                 }
 
+                MarkWritten(objs);
                 foreach (var obj in objs)
                 {
                     OnEndSave(obj);
@@ -387,7 +455,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
         catch (Exception failure)
         {
             DatabaseTelemetry.FinishRepositorySpan(span, failure);
-            DatabaseHealth.Instance.Report(failure, $"the {typeof(T).Name} repository");
+            ReportFailedWrite(failure, objs);
             throw;
         }
     }
@@ -395,7 +463,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     //This function does not run OnBeginDelete and OnEndDelete
     public virtual void SaveWithOpenTransaction(ISessionWrapper session, T obj)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(obj);
         if (Equals(SelectKey(obj), default(S)))
         {
             session.Insert(obj);
@@ -412,7 +480,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     //This function does not run OnBeginDelete and OnEndDelete
     public virtual void SaveWithOpenTransaction(ISession session, T obj)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(obj);
         session.SaveOrUpdate(obj);
         OnSaveWithOpenTransaction(session.Wrap(), obj);
         CacheSaved(obj);
@@ -421,7 +489,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     //This function does not run OnBeginDelete and OnEndDelete
     public void SaveWithOpenTransaction(ISession session, List<T> objs)
     {
-        DatabaseHealth.Instance.ThrowIfReadOnly();
+        ThrowIfReadOnly(objs);
         if (objs.Count == 0)
         {
             return;

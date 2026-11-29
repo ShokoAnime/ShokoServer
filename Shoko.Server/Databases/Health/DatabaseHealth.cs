@@ -10,7 +10,12 @@ namespace Shoko.Server.Databases.Health;
 ///   Once a read or write finds the file corrupt, the database turns
 ///   read-only: reads keep working from the cached repositories, while every
 ///   write is refused with a <see cref="DatabaseReadOnlyException"/> before it
-///   touches the file or the caches, so memory and file never drift apart.
+///   touches the file. Many callers change a cached entity in place before
+///   saving it, so a refused save can leave a change in memory the file never
+///   took: the cached repositories keep the keys of those entities, the
+///   emergency copy leaves them out so the file's version wins at the
+///   rebuild, and after an online repair they stay as they are in memory
+///   until a restart reloads them.
 /// </summary>
 /// <remarks>
 ///   Unlike the database blocked state, nothing else stops: the web UI,

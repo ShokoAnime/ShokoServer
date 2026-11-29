@@ -19,4 +19,13 @@ public interface ICachedRowSource
     /// </summary>
     /// <returns>The rows.</returns>
     IReadOnlyList<object> GetCachedRows();
+
+    /// <summary>
+    ///   The keys of the cached rows whose last save or delete was refused
+    ///   while the database was read-only, or failed on a corrupt file: a
+    ///   caller may have changed them in memory before saving, so the cache
+    ///   may hold changes the file never took. The emergency copy leaves them
+    ///   out.
+    /// </summary>
+    IReadOnlyCollection<object> RefusedKeys => [];
 }

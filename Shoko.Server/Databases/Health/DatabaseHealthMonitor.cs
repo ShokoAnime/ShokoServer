@@ -203,6 +203,12 @@ public sealed class DatabaseHealthMonitor : IHostedService
 
             ReleasePools();
 
+            if (CountRefusedChanges() is > 0 and var refused)
+                _logger.LogWarning(
+                    "{Count} cached entities may hold changes whose saves were refused while the database was read-only; memory may differ from the database for them until the server restarts",
+                    refused
+                );
+
             // The file is good again and will be written to, so the copy is behind it from now on.
             if (_databasePath is { } databasePath)
                 SqliteMemoryCopy.MarkSuperseded(databasePath, "the database was repaired while the server ran");
@@ -210,6 +216,23 @@ public sealed class DatabaseHealthMonitor : IHostedService
         finally
         {
             _transition.Release();
+        }
+    }
+
+    /// <summary>
+    ///   How many cached entities had a save or delete refused, and may hold
+    ///   changes the file never took.
+    /// </summary>
+    private int CountRefusedChanges()
+    {
+        try
+        {
+            return _services.GetServices<ICachedRepository>().OfType<ICachedRowSource>().Sum(source => source.RefusedKeys.Count);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not count the cached entities whose saves were refused");
+            return 0;
         }
     }
 
@@ -342,6 +365,12 @@ public sealed class DatabaseHealthMonitor : IHostedService
                 copy.Tables.Count,
                 copy.Skipped.Count is 0 ? "nothing" : string.Join(", ", copy.Skipped.Select(entry => $"{entry.Table} ({entry.Reason})"))
             );
+            if (copy.LeftOut.Count > 0)
+                _logger.LogWarning(
+                    "Left {Count} row(s) whose saves were refused out of the emergency copy, so the file's version of them wins: {Rows}",
+                    copy.LeftOut.Count,
+                    string.Join(", ", copy.LeftOut.Take(50).Select(entry => $"{entry.Table} {entry.Key}")) + (copy.LeftOut.Count > 50 ? ", …" : string.Empty)
+                );
         }
         catch (OperationCanceledException)
         {

@@ -328,6 +328,15 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
                     report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{reason}");
             }
 
+            if (memoryCopy is { LeftOut.Count: > 0 })
+            {
+                report.AppendLine();
+                report.AppendLine("Rows the copy from memory left out, as their saves were refused while the database was read-only; the file's version of each was kept where it could be read:");
+                report.AppendLine("Table\tKey");
+                foreach (var (table, key) in memoryCopy.LeftOut)
+                    report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{key}");
+            }
+
             if (rebuild.FailedStatements.Count > 0)
             {
                 report.AppendLine();

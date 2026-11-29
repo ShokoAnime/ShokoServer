@@ -22,7 +22,18 @@ public sealed class SqliteMemoryCopy
 
     private const string SkippedTable = "shoko_recovery_skipped";
 
-    private SqliteMemoryCopy(string path, string databasePath, DateTime writtenAt, int errorCode, IReadOnlyDictionary<string, MemoryCopyTable> tables, IReadOnlyList<(string Table, string Reason)> skipped, SqliteSchemaSnapshot? schema)
+    private const string LeftOutTable = "shoko_recovery_left_out";
+
+    private SqliteMemoryCopy(
+        string path,
+        string databasePath,
+        DateTime writtenAt,
+        int errorCode,
+        IReadOnlyDictionary<string, MemoryCopyTable> tables,
+        IReadOnlyList<(string Table, string Reason)> skipped,
+        IReadOnlyList<(string Table, string Key)> leftOut,
+        SqliteSchemaSnapshot? schema
+    )
     {
         Path = path;
         DatabasePath = databasePath;
@@ -30,6 +41,7 @@ public sealed class SqliteMemoryCopy
         ErrorCode = errorCode;
         Tables = tables;
         Skipped = skipped;
+        LeftOut = leftOut;
         Schema = schema;
     }
 
@@ -62,6 +74,14 @@ public sealed class SqliteMemoryCopy
     ///   The cached tables it could not hold, and why.
     /// </summary>
     public IReadOnlyList<(string Table, string Reason)> Skipped { get; }
+
+    /// <summary>
+    ///   The cached rows left out of the tables it holds, by table and
+    ///   primary key: their saves were refused while the database was
+    ///   read-only, so memory may hold changes the file never took, and the
+    ///   file's version of them wins at the rebuild.
+    /// </summary>
+    public IReadOnlyList<(string Table, string Key)> LeftOut { get; }
 
     /// <summary>
     ///   The database's schema as read at start-up, if it was.
@@ -104,6 +124,7 @@ public sealed class SqliteMemoryCopy
                 SqliteNames.Execute(connection, $"CREATE TABLE {InfoTable} (key TEXT PRIMARY KEY, value TEXT)");
                 SqliteNames.Execute(connection, $"CREATE TABLE {TablesTable} (name TEXT PRIMARY KEY, source TEXT, row_count INTEGER, key_columns TEXT)");
                 SqliteNames.Execute(connection, $"CREATE TABLE {SkippedTable} (name TEXT, reason TEXT)");
+                SqliteNames.Execute(connection, $"CREATE TABLE {LeftOutTable} (name TEXT, key TEXT)");
                 SqliteNames.Execute(connection, $"CREATE TABLE {SqliteSchemaSnapshot.SchemaTable} (type TEXT, name TEXT, tbl_name TEXT, sql TEXT)");
 
                 using (var transaction = connection.BeginTransaction())
@@ -127,6 +148,8 @@ public sealed class SqliteMemoryCopy
                     {
                         var count = WriteTable(connection, table, cancellationToken);
                         Insert(connection, TablesTable, ["name", "source", "row_count", "key_columns"], [table.Name, "memory", count, string.Join(',', table.KeyColumns)]);
+                        foreach (var key in table.LeftOutKeys ?? [])
+                            Insert(connection, LeftOutTable, ["name", "key"], [table.Name, key]);
                     }
                     catch (OperationCanceledException)
                     {
@@ -221,6 +244,17 @@ public sealed class SqliteMemoryCopy
                     skipped.Add((reader.GetString(0), reader.IsDBNull(1) ? string.Empty : reader.GetString(1)));
             }
 
+            // Copies written before rows were left out have no such table.
+            var leftOut = new List<(string, string)>();
+            if (SqliteNames.Scalar(connection, $"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{LeftOutTable}'") is long and > 0)
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = $"SELECT name, key FROM {LeftOutTable}";
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                    leftOut.Add((reader.GetString(0), reader.IsDBNull(1) ? string.Empty : reader.GetString(1)));
+            }
+
             var entries = SqliteSchemaSnapshot.ReadEntries(connection, SqliteSchemaSnapshot.SchemaTable);
             var errorCode = info.TryGetValue("error_code", out var code) && int.TryParse(code, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
             return new(
@@ -230,6 +264,7 @@ public sealed class SqliteMemoryCopy
                 errorCode,
                 tables,
                 skipped,
+                leftOut,
                 entries.Count > 0 ? new(entries, null, info.GetValueOrDefault("encoding")) : null
             );
         }

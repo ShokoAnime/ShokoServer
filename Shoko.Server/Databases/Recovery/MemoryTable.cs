@@ -15,12 +15,17 @@ namespace Shoko.Server.Databases.Recovery;
 ///   Sets a row's values on the insert's parameters, one per column, in the
 ///   order of <paramref name="Columns"/>.
 /// </param>
+/// <param name="LeftOutKeys">
+///   The keys of the cached rows left out, as their changes in memory may
+///   have been refused by the database, so the file's version of them wins.
+/// </param>
 public sealed record MemoryTable(
     string Name,
     IReadOnlyList<string> Columns,
     IReadOnlyList<string> KeyColumns,
     IReadOnlyList<object> Rows,
-    Action<object, SqliteCommand> Bind
+    Action<object, SqliteCommand> Bind,
+    IReadOnlyList<string>? LeftOutKeys = null
 )
 {
     /// <summary>
