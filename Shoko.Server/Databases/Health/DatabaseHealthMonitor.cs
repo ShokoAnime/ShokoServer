@@ -28,16 +28,27 @@ namespace Shoko.Server.Databases.Health;
 ///   the settings, so a restart, which recovers the file, starts the queue as
 ///   the admin left it.
 /// </remarks>
-/// <param name="logger">The logger.</param>
-/// <param name="scheduler">The queue.</param>
-/// <param name="services">The services, for the database and its caches.</param>
-public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger, IQueueScheduler scheduler, IServiceProvider services) : IHostedService
+public sealed class DatabaseHealthMonitor : IHostedService
 {
+    private readonly ILogger<DatabaseHealthMonitor> _logger;
+
+    private readonly IQueueScheduler _scheduler;
+
+    private readonly IServiceProvider _services;
+
+    private readonly DatabaseHealth _health;
+
+    private readonly Func<string, CancellationToken, SqliteIndexRepairResult> _repair;
+
     private readonly Lock _lock = new();
 
-    private readonly HashSet<string> _heldPools = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    ///   Serializes entering and leaving the read-only state, as both events
+    ///   are raised off the flow and may run in any order.
+    /// </summary>
+    private readonly SemaphoreSlim _transition = new(1, 1);
 
-    private readonly DatabaseHealth _health = DatabaseHealth.Instance;
+    private readonly HashSet<string> _heldPools = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly CancellationTokenSource _stopping = new();
 
@@ -46,6 +57,41 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
     private SqliteSchemaSnapshot? _schema;
 
     private Task _emergencyCopy = Task.CompletedTask;
+
+    /// <summary>
+    ///   Acts on the database turning read-only.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="scheduler">The queue.</param>
+    /// <param name="services">The services, for the database and its caches.</param>
+    public DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger, IQueueScheduler scheduler, IServiceProvider services)
+        : this(logger, scheduler, services, DatabaseHealth.Instance, SqliteIndexRepair.TryRepair)
+    {
+    }
+
+    /// <summary>
+    ///   Acts on the read-only state of the given health, repairing with the
+    ///   given repair, for tests.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="scheduler">The queue.</param>
+    /// <param name="services">The services, for the database and its caches.</param>
+    /// <param name="health">The health to watch.</param>
+    /// <param name="repair">Repairs the indexes of the database file.</param>
+    internal DatabaseHealthMonitor(
+        ILogger<DatabaseHealthMonitor> logger,
+        IQueueScheduler scheduler,
+        IServiceProvider services,
+        DatabaseHealth health,
+        Func<string, CancellationToken, SqliteIndexRepairResult> repair
+    )
+    {
+        _logger = logger;
+        _scheduler = scheduler;
+        _services = services;
+        _health = health;
+        _repair = repair;
+    }
 
     /// <summary>
     ///   The pools held because the database is read-only, which the admin
@@ -99,61 +145,101 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         }
         catch (OperationCanceledException)
         {
-            logger.LogWarning("The server stopped before the emergency copy of the database was written");
+            _logger.LogWarning("The server stopped before the emergency copy of the database was written");
         }
     }
 
     private void OnReadOnlyEntered(object? sender, DatabaseReadOnlyState state)
     {
-        using (DetachedFlow.Suppress())
-        {
-            lock (_lock)
-            {
-                _emergencyCopy = Task.Run(() => WriteEmergencyCopy(state, CancellationToken.None));
-
-                // A malformed file may only have broken indexes; a file that is not a database never is.
-                if (state.ErrorCode is SqliteCorruption.CorruptErrorCode)
-                    _ = _emergencyCopy.ContinueWith(_ => TryRepairIndexes(state, _stopping.Token), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-            }
-        }
-
+        _transition.Wait();
         try
         {
-            HoldPools().GetAwaiter().GetResult();
+            // Left again, or entered anew, before this ran.
+            if (!ReferenceEquals(_health.State, state))
+                return;
+
+            // Held before the repair starts, so the repair leaving the state always finds the pools to release.
+            try
+            {
+                HoldPools().GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not hold the queue while the database is read-only");
+            }
+
+            if (!_health.IsReadOnly)
+            {
+                ReleasePools();
+                return;
+            }
+
+            using (DetachedFlow.Suppress())
+            {
+                lock (_lock)
+                {
+                    _emergencyCopy = Task.Run(() => WriteEmergencyCopy(state, CancellationToken.None));
+
+                    // A malformed file may only have broken indexes; a file that is not a database never is.
+                    if (state.ErrorCode is SqliteCorruption.CorruptErrorCode)
+                        _ = _emergencyCopy.ContinueWith(_ => TryRepairIndexes(state, _stopping.Token), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                }
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            logger.LogWarning(ex, "Could not hold the queue while the database is read-only");
+            _transition.Release();
         }
     }
 
     private void OnReadOnlyLeft(object? sender, DatabaseReadOnlyState state)
     {
+        _transition.Wait();
+        try
+        {
+            // Read-only again: the pools stay held for the new state.
+            if (_health.IsReadOnly)
+                return;
+
+            ReleasePools();
+
+            // The file is good again and will be written to, so the copy is behind it from now on.
+            if (_databasePath is { } databasePath)
+                SqliteMemoryCopy.MarkSuperseded(databasePath, "the database was repaired while the server ran");
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    /// <summary>
+    ///   Releases every pool held because the database is read-only.
+    /// </summary>
+    private void ReleasePools()
+    {
         string[] pools;
         lock (_lock)
-        {
             pools = [.. _heldPools];
-            _heldPools.Clear();
-        }
 
         foreach (var pool in pools)
         {
             try
             {
-                scheduler.SetPoolHeld(pool, false);
+                _scheduler.SetPoolHeld(pool, false);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not release the pool {Pool} of the queue", pool);
+                _logger.LogWarning(ex, "Could not release the pool {Pool} of the queue", pool);
             }
+
+            // Removed once released, so the holds saved in the settings never take it while it is still held.
+            lock (_lock)
+                _heldPools.Remove(pool);
         }
 
         if (pools.Length > 0)
-            logger.LogInformation("Released the {Count} pool(s) of the queue held while the database was read-only", pools.Length);
-
-        // The file is good again and will be written to, so the copy is behind it from now on.
-        if (_databasePath is { } databasePath)
-            SqliteMemoryCopy.MarkSuperseded(databasePath, "the database was repaired while the server ran");
+            _logger.LogInformation("Released the {Count} pool(s) of the queue held while the database was read-only", pools.Length);
     }
 
     /// <summary>
@@ -161,9 +247,10 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
     /// </summary>
     private async Task HoldPools()
     {
-        var queueState = await scheduler.GetState(maxWaiting: 0, includeBlocked: false).ConfigureAwait(false);
-        var held = scheduler.HeldPools;
+        var queueState = await _scheduler.GetState(maxWaiting: 0, includeBlocked: false).ConfigureAwait(false);
+        var held = _scheduler.HeldPools;
         var pools = queueState.PoolStatus.Keys.Where(pool => !held.Contains(pool)).ToList();
+        var count = 0;
         foreach (var pool in pools)
         {
             // Recorded first, so the holds saved in the settings never take it.
@@ -171,20 +258,21 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
                 _heldPools.Add(pool);
             try
             {
-                if (!scheduler.SetPoolHeld(pool, true))
+                if (_scheduler.SetPoolHeld(pool, true))
                 {
-                    lock (_lock)
-                        _heldPools.Remove(pool);
+                    count++;
+                    continue;
                 }
             }
             catch (ArgumentException)
             {
-                lock (_lock)
-                    _heldPools.Remove(pool);
             }
+
+            lock (_lock)
+                _heldPools.Remove(pool);
         }
 
-        logger.LogWarning("Held {Count} pool(s) of the queue while the database is read-only", pools.Count);
+        _logger.LogWarning("Held {Count} pool(s) of the queue while the database is read-only", count);
     }
 
     /// <summary>
@@ -199,24 +287,24 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
 
         try
         {
-            logger.LogInformation("Checking the integrity of the database for broken indexes");
-            var result = SqliteIndexRepair.TryRepair(databasePath, cancellationToken);
+            _logger.LogInformation("Checking the integrity of the database for broken indexes");
+            var result = _repair(databasePath, cancellationToken);
             if (!result.Repaired)
             {
-                logger.LogWarning("The database could not be repaired while running ({Reason}); it stays read-only until the server restarts and recovers it", result.Reason);
+                _logger.LogWarning("The database could not be repaired while running ({Reason}); it stays read-only until the server restarts and recovers it", result.Reason);
                 return;
             }
 
-            logger.LogInformation("Rebuilt the broken indexes {Indexes} of the database, and it passed a quick check", string.Join(", ", result.Indexes));
+            _logger.LogInformation("Rebuilt the broken indexes {Indexes} of the database, and it passed a quick check", string.Join(", ", result.Indexes));
             _health.Leave($"the broken indexes {string.Join(", ", result.Indexes)} were rebuilt");
         }
         catch (OperationCanceledException)
         {
-            logger.LogInformation("The repair of the database was stopped");
+            _logger.LogInformation("The repair of the database was stopped");
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "The repair of the database failed; it stays read-only until the server restarts and recovers it");
+            _logger.LogWarning(ex, "The repair of the database failed; it stays read-only until the server restarts and recovers it");
         }
     }
 
@@ -228,7 +316,7 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
     {
         if (_databasePath is not { } databasePath)
         {
-            logger.LogWarning("No emergency copy of the database was written: the start-up did not name its file");
+            _logger.LogWarning("No emergency copy of the database was written: the start-up did not name its file");
             return;
         }
 
@@ -240,14 +328,14 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
             );
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, SqliteNames.MemoryCopyFileName);
-            logger.LogInformation("Writing what the caches hold into {Path}", path);
+            _logger.LogInformation("Writing what the caches hold into {Path}", path);
 
-            var sessionFactory = services.GetRequiredService<DatabaseFactory>().SessionFactory;
+            var sessionFactory = _services.GetRequiredService<DatabaseFactory>().SessionFactory;
             using var session = sessionFactory.OpenStatelessSession();
-            var (tables, skipped) = CachedRepositoryTables.Build(sessionFactory, session.GetSessionImplementation(), services.GetServices<ICachedRepository>());
+            var (tables, skipped) = CachedRepositoryTables.Build(sessionFactory, session.GetSessionImplementation(), _services.GetServices<ICachedRepository>());
             var copy = SqliteMemoryCopy.Write(path, databasePath, state.ErrorCode, _schema, tables, skipped, cancellationToken);
             state.EmergencyCopyPath = copy.Path;
-            logger.LogWarning(
+            _logger.LogWarning(
                 "Wrote the emergency copy of the database to {Path}: {Rows} rows in {Tables} tables; left out {Skipped}. The next start rebuilds the database from it.",
                 copy.Path,
                 copy.Tables.Values.Sum(table => table.RowCount),
@@ -257,11 +345,11 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         }
         catch (OperationCanceledException)
         {
-            logger.LogWarning("The emergency copy of the database was stopped");
+            _logger.LogWarning("The emergency copy of the database was stopped");
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "The emergency copy of the database could not be written");
+            _logger.LogError(ex, "The emergency copy of the database could not be written");
         }
     }
 }
