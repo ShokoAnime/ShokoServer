@@ -24,6 +24,14 @@ public sealed class SqliteMemoryCopy
 
     private const string LeftOutTable = "shoko_recovery_left_out";
 
+    private const string LeftOutRowsTablePrefix = "shoko_recovery_left_out_rows_";
+
+    /// <summary>
+    ///   The column of a table of left-out rows holding each row's key, as
+    ///   <see cref="LeftOut"/> names it.
+    /// </summary>
+    internal const string LeftOutKeyColumn = "shoko_recovery_key";
+
     private SqliteMemoryCopy(
         string path,
         string databasePath,
@@ -79,7 +87,9 @@ public sealed class SqliteMemoryCopy
     ///   The cached rows left out of the tables it holds, by table and
     ///   primary key: their saves were refused while the database was
     ///   read-only, so memory may hold changes the file never took, and the
-    ///   file's version of them wins at the rebuild.
+    ///   file's version of them wins at the rebuild. Memory's version of them
+    ///   is kept apart, in <see cref="LeftOutRowsTable"/>, as the fallback
+    ///   for a row the file cannot give; copies written before that hold none.
     /// </summary>
     public IReadOnlyList<(string Table, string Key)> LeftOut { get; }
 
@@ -87,6 +97,15 @@ public sealed class SqliteMemoryCopy
     ///   The database's schema as read at start-up, if it was.
     /// </summary>
     public SqliteSchemaSnapshot? Schema { get; }
+
+    /// <summary>
+    ///   The table of a copy holding memory's version of the rows left out
+    ///   of a table, with their keys in <see cref="LeftOutKeyColumn"/>.
+    /// </summary>
+    /// <param name="table">The table the rows were left out of.</param>
+    /// <returns>The table's name.</returns>
+    internal static string LeftOutRowsTable(string table)
+        => LeftOutRowsTablePrefix + table;
 
     /// <summary>
     ///   Writes an emergency copy.
@@ -147,6 +166,8 @@ public sealed class SqliteMemoryCopy
                     try
                     {
                         var count = WriteTable(connection, table, cancellationToken);
+                        if (table is { LeftOutKeys: { Count: > 0 } keys, LeftOutRows: { } rows } && rows.Count == keys.Count)
+                            WriteLeftOutRows(connection, table, keys, rows, cancellationToken);
                         Insert(connection, TablesTable, ["name", "source", "row_count", "key_columns"], [table.Name, "memory", count, string.Join(',', table.KeyColumns)]);
                         foreach (var key in table.LeftOutKeys ?? [])
                             Insert(connection, LeftOutTable, ["name", "key"], [table.Name, key]);
@@ -158,6 +179,7 @@ public sealed class SqliteMemoryCopy
                     catch (Exception ex)
                     {
                         SqliteNames.Execute(connection, $"DROP TABLE IF EXISTS {SqliteNames.Quote(table.Name)}");
+                        SqliteNames.Execute(connection, $"DROP TABLE IF EXISTS {SqliteNames.Quote(LeftOutRowsTable(table.Name))}");
                         written.Remove(table.Name);
                         allSkipped.Add((table.Name, $"its rows could not be written: {ex.Message}"));
                     }
@@ -343,17 +365,49 @@ public sealed class SqliteMemoryCopy
     }
 
     private static long WriteTable(SqliteConnection connection, MemoryTable table, CancellationToken cancellationToken)
+        => WriteRows(connection, table.Name, table.Columns, table.Rows, table.Bind, cancellationToken);
+
+    /// <summary>
+    ///   Writes memory's version of the rows left out of a table into a table
+    ///   of their own, laid out as the table with their keys added.
+    /// </summary>
+    private static void WriteLeftOutRows(SqliteConnection connection, MemoryTable table, IReadOnlyList<string> keys, IReadOnlyList<object> rows, CancellationToken cancellationToken)
     {
-        SqliteNames.Execute(connection, $"CREATE TABLE {SqliteNames.Quote(table.Name)} ({SqliteNames.QuoteAll(table.Columns)})");
+        var keyIndex = table.Columns.Count;
+        WriteRows(
+            connection,
+            LeftOutRowsTable(table.Name),
+            [.. table.Columns, LeftOutKeyColumn],
+            [.. rows.Select((row, index) => (object)(Key: keys[index], Row: row))],
+            (entry, command) =>
+            {
+                var (key, row) = ((string Key, object Row))entry;
+                table.Bind(row, command);
+                command.Parameters[keyIndex].Value = key;
+            },
+            cancellationToken
+        );
+    }
+
+    private static long WriteRows(
+        SqliteConnection connection,
+        string name,
+        IReadOnlyList<string> columns,
+        IReadOnlyList<object> rows,
+        Action<object, SqliteCommand> bind,
+        CancellationToken cancellationToken
+    )
+    {
+        SqliteNames.Execute(connection, $"CREATE TABLE {SqliteNames.Quote(name)} ({SqliteNames.QuoteAll(columns)})");
         using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
-        command.CommandText = $"INSERT INTO {SqliteNames.Quote(table.Name)} ({SqliteNames.QuoteAll(table.Columns)}) VALUES ({string.Join(", ", table.Columns.Select((_, index) => $"$p{index}"))})";
-        for (var index = 0; index < table.Columns.Count; index++)
+        command.CommandText = $"INSERT INTO {SqliteNames.Quote(name)} ({SqliteNames.QuoteAll(columns)}) VALUES ({string.Join(", ", columns.Select((_, index) => $"$p{index}"))})";
+        for (var index = 0; index < columns.Count; index++)
             command.Parameters.Add(new SqliteParameter($"$p{index}", DBNull.Value));
         command.Prepare();
 
         long count = 0;
-        foreach (var row in table.Rows)
+        foreach (var row in rows)
         {
             if ((count & 0x3FF) is 0)
                 cancellationToken.ThrowIfCancellationRequested();
@@ -363,7 +417,7 @@ public sealed class SqliteMemoryCopy
                 parameter.ResetDbType();
             }
 
-            table.Bind(row, command);
+            bind(row, command);
             command.ExecuteNonQuery();
             count++;
         }

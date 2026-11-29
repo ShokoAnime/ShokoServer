@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Microsoft.Data.Sqlite;
@@ -27,6 +28,19 @@ public sealed class RebuiltTable(string Name)
     ///   The rows taken from the copy from memory that the file did not give.
     /// </summary>
     public long FromMemory { get; set; }
+
+    /// <summary>
+    ///   The keys of the rows left out of the copy from memory, as their saves
+    ///   were refused, whose version from the file was kept.
+    /// </summary>
+    public List<string> LeftOutKeptFromFile { get; } = [];
+
+    /// <summary>
+    ///   The keys of the rows left out of the copy from memory, as their saves
+    ///   were refused, that the file could not give, so memory's version of
+    ///   them was restored, with a change that may have been refused.
+    /// </summary>
+    public List<string> LeftOutRestoredFromMemory { get; } = [];
 
     /// <summary>
     ///   Whether reading the file failed before the end of the table.
@@ -181,7 +195,10 @@ public sealed class SqliteRebuild(ILogger logger)
                 }
 
                 if (memory is not null && memoryCopy!.Tables.ContainsKey(entry.Name))
+                {
                     table.FromMemory = MergeFromMemory(memory, target, entry.Name, table);
+                    table.FromMemory += MergeLeftOutRows(memory, target, entry.Name, table);
+                }
             }
 
             memory?.Close();
@@ -265,6 +282,60 @@ public sealed class SqliteRebuild(ILogger logger)
         {
             report.Problem = $"the rows from memory could not be added: {ex.Message}";
             logger.LogWarning("The rows from memory of {Table} could not be added: {Message}", table, ex.Message);
+            return 0;
+        }
+    }
+
+    /// <summary>
+    ///   Adds memory's version of the rows left out of the copy from memory,
+    ///   last, for the keys neither the file nor the other rows from memory
+    ///   gave, noting which were restored and which kept the file's version.
+    /// </summary>
+    /// <returns>The rows added.</returns>
+    private long MergeLeftOutRows(SqliteConnection memory, SqliteConnection target, string table, RebuiltTable report)
+    {
+        // Copies written before the left-out rows were kept have no such table.
+        var name = SqliteMemoryCopy.LeftOutRowsTable(table);
+        if (Convert.ToInt64(SqliteNames.Scalar(memory, $"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '{name.Replace("'", "''", StringComparison.Ordinal)}'")) is 0)
+            return 0;
+
+        var targetColumns = SqliteNames.Columns(target, "main", table).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shared = SqliteNames.Columns(memory, "main", name)
+            .Where(column => !column.Equals(SqliteMemoryCopy.LeftOutKeyColumn, StringComparison.OrdinalIgnoreCase) && targetColumns.Contains(column))
+            .ToList();
+        if (shared.Count is 0)
+            return 0;
+
+        try
+        {
+            using var insert = SqliteTableCopier.PrepareInsert(target, table, shared);
+            using var read = memory.CreateCommand();
+            read.CommandText = $"SELECT {SqliteNames.Quote(SqliteMemoryCopy.LeftOutKeyColumn)}, {SqliteNames.QuoteAll(shared)} FROM {SqliteNames.Quote(name)}";
+            using var reader = read.ExecuteReader();
+            using var transaction = target.BeginTransaction();
+            insert.Transaction = transaction;
+            var restored = new List<string>();
+            var kept = new List<string>();
+            while (reader.Read())
+            {
+                var key = reader.IsDBNull(0) ? string.Empty : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture) ?? string.Empty;
+                for (var index = 0; index < shared.Count; index++)
+                    insert.Parameters[index].Value = reader.IsDBNull(index + 1) ? DBNull.Value : reader.GetValue(index + 1);
+
+                // Ignored when the file or the other rows from memory gave the key: their version wins.
+                (insert.ExecuteNonQuery() > 0 ? restored : kept).Add(key);
+            }
+
+            transaction.Commit();
+            insert.Transaction = null;
+            report.LeftOutRestoredFromMemory.AddRange(restored);
+            report.LeftOutKeptFromFile.AddRange(kept);
+            return restored.Count;
+        }
+        catch (SqliteException ex)
+        {
+            report.Problem = $"the left-out rows from memory could not be added: {ex.Message}";
+            logger.LogWarning("The left-out rows from memory of {Table} could not be added: {Message}", table, ex.Message);
             return 0;
         }
     }

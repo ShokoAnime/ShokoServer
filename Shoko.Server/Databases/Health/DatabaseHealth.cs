@@ -13,8 +13,8 @@ namespace Shoko.Server.Databases.Health;
 ///   touches the file. Many callers change a cached entity in place before
 ///   saving it, so a refused save can leave a change in memory the file never
 ///   took: the cached repositories keep the keys of those entities, the
-///   emergency copy leaves them out so the file's version wins at the
-///   rebuild, and after an online repair they stay as they are in memory
+///   emergency copy keeps them apart so the file's version wins at the
+///   rebuild where it can be read, and memory's where it cannot, and after an online repair they stay as they are in memory
 ///   until a restart reloads them.
 /// </summary>
 /// <remarks>

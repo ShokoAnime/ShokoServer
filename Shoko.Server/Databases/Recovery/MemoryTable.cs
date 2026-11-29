@@ -19,13 +19,19 @@ namespace Shoko.Server.Databases.Recovery;
 ///   The keys of the cached rows left out, as their changes in memory may
 ///   have been refused by the database, so the file's version of them wins.
 /// </param>
+/// <param name="LeftOutRows">
+///   The cached rows left out, in the order of <paramref name="LeftOutKeys"/>,
+///   written apart from the other rows, so the rebuild falls back on them
+///   only when the file's version of a row cannot be read.
+/// </param>
 public sealed record MemoryTable(
     string Name,
     IReadOnlyList<string> Columns,
     IReadOnlyList<string> KeyColumns,
     IReadOnlyList<object> Rows,
     Action<object, SqliteCommand> Bind,
-    IReadOnlyList<string>? LeftOutKeys = null
+    IReadOnlyList<string>? LeftOutKeys = null,
+    IReadOnlyList<object>? LeftOutRows = null
 )
 {
     /// <summary>

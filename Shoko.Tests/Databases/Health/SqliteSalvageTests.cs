@@ -168,7 +168,7 @@ public sealed class SqliteSalvageTests : IDisposable
     /// <summary>
     ///   The rows of <c>Thing</c> that read one by one.
     /// </summary>
-    private static System.Collections.Generic.HashSet<int> ReadableRowIDs(string path, int rows)
+    internal static System.Collections.Generic.HashSet<int> ReadableRowIDs(string path, int rows)
     {
         var readable = new System.Collections.Generic.HashSet<int>();
         using var connection = Open(path);

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using FluentNHibernate.Cfg;
 using FluentNHibernate.Cfg.Db;
 using Microsoft.AspNetCore.Http;
@@ -151,6 +152,77 @@ public sealed class DatabaseHealthTests : IDisposable
             var report = File.ReadAllText(Path.Combine(outcome.OriginalsFolder!, "recovery.txt"));
             Assert.Contains("Rows the copy from memory left out", report);
             Assert.Contains("Thing\t3", report);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TemporaryDirectory.Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void RestoresARefusedChangeFromMemoryWhenTheFileLostTheRow()
+    {
+        const int rows = 3000;
+        var folder = Path.Combine(Path.GetTempPath(), "shoko-refused-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var database = Path.Combine(folder, "Shoko.db3");
+            SqliteRecoveryTests.CreateDatabase(database, rows, padding: 300);
+
+            // Garble a run of pages in the middle of the file, losing some of the table's rows.
+            SqliteConnection.ClearAllPools();
+            const int pageSize = 4096;
+            var pages = new FileInfo(database).Length / pageSize;
+            using (var stream = new FileStream(database, FileMode.Open, FileAccess.Write))
+            {
+                stream.Position = pages / 3 * pageSize;
+                stream.Write(Enumerable.Repeat((byte)0xA5, pageSize * 12).ToArray());
+            }
+
+            var readable = SqliteSalvageTests.ReadableRowIDs(database, rows);
+            var lostID = Enumerable.Range(1, rows).First(id => !readable.Contains(id));
+            var readableID = readable.Min();
+            var lost = new SqliteRecoveryTests.Thing { ThingID = lostID, Name = $"Thing {lostID}", Flag = true };
+            var kept = new SqliteRecoveryTests.Thing { ThingID = readableID, Name = $"Thing {readableID}", Flag = true };
+            var repository = new ThingRepository();
+            repository.Cache = new(new[] { lost, kept }, thing => thing.ThingID);
+            DatabaseHealth.Instance.Enter(11, "a test");
+
+            // The first write to touch the damaged page is the one refused.
+            lost.Name = "Refused lost";
+            kept.Name = "Refused kept";
+            Assert.Throws<DatabaseReadOnlyException>(() => repository.Save(lost));
+            Assert.Throws<DatabaseReadOnlyException>(() => repository.Save(kept));
+
+            using (var sessionFactory = Fluently.Configure()
+                .Database(MsSqliteConfiguration.Standard.ConnectionString($"data source={database}"))
+                .Mappings(mappings => mappings.FluentMappings.Add<SqliteRecoveryTests.ThingMap>())
+                .BuildSessionFactory())
+            using (var session = sessionFactory.OpenStatelessSession())
+            {
+                var (tables, skipped) = CachedRepositoryTables.Build(sessionFactory, session.GetSessionImplementation(), [repository]);
+                var copyFolder = Path.Combine(folder, "corrupt-20261101T000000Z");
+                Directory.CreateDirectory(copyFolder);
+                var copy = SqliteMemoryCopy.Write(Path.Combine(copyFolder, "from-memory.db3"), database, 11, SqliteRecoveryTests.ReadSchema(database), tables, skipped, TestContext.Current.CancellationToken);
+                Assert.Equal(0L, SqliteRecoveryTests.Scalar(copy.Path, "SELECT count(*) FROM Thing"));
+            }
+
+            SqliteConnection.ClearAllPools();
+            var outcome = new SqliteRecovery(NullLogger.Instance, _ => { }).Recover(database, 11, DateTime.UtcNow, tryQuickCheck: false);
+            Assert.True(outcome.Succeeded, outcome.FailureReason);
+
+            // The file's version wins where it could be read, memory's where it could not.
+            Assert.Equal("Refused lost", SqliteRecoveryTests.Scalar(database, $"SELECT Name FROM Thing WHERE ThingID = {lostID}"));
+            Assert.Equal($"Thing {readableID}" + new string('x', 300), SqliteRecoveryTests.Scalar(database, $"SELECT Name FROM Thing WHERE ThingID = {readableID}"));
+
+            var report = File.ReadAllText(Path.Combine(outcome.OriginalsFolder!, "recovery.txt"));
+            var keptSection = report.IndexOf("the file's version of each was kept:", StringComparison.Ordinal);
+            var restoredSection = report.IndexOf("restored from memory as the file's version could not be read", StringComparison.Ordinal);
+            Assert.True(keptSection >= 0 && restoredSection > keptSection, report);
+            Assert.Contains($"Thing\t{readableID}", report[keptSection..restoredSection]);
+            Assert.Contains($"Thing\t{lostID}", report[restoredSection..]);
         }
         finally
         {

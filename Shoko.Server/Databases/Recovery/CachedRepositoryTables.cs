@@ -109,9 +109,10 @@ public static class CachedRepositoryTables
         var types = persister.PropertyTypes;
         var spans = properties.Select(index => types[index].GetColumnSpan(session.Factory)).ToArray();
 
-        // A row whose save was refused may hold changes the file never took; the file's version of it wins.
+        // A row whose save was refused may hold changes the file never took; the file's version of it wins, and memory's is kept apart as a fallback.
         var rows = source.GetCachedRows();
         var leftOut = new List<string>();
+        var leftOutRows = new List<object>();
         if (source.RefusedKeys is { Count: > 0 } refusedKeys)
         {
             // Compared as text, as the repository's key and the mapped identifier need not be one type.
@@ -121,6 +122,7 @@ public static class CachedRepositoryTables
                 if (Convert.ToString(persister.GetIdentifier(row), CultureInfo.InvariantCulture) is not { } identifier || !refused.Contains(identifier))
                     return true;
                 leftOut.Add(identifier);
+                leftOutRows.Add(row);
                 return false;
             })];
         }
@@ -145,7 +147,8 @@ public static class CachedRepositoryTables
                 foreach (SqliteParameter parameter in command.Parameters)
                     parameter.Value ??= DBNull.Value;
             },
-            leftOut
+            leftOut,
+            leftOutRows
         );
     }
 

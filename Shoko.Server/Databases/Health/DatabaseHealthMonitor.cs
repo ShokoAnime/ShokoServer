@@ -367,7 +367,7 @@ public sealed class DatabaseHealthMonitor : IHostedService
             );
             if (copy.LeftOut.Count > 0)
                 _logger.LogWarning(
-                    "Left {Count} row(s) whose saves were refused out of the emergency copy, so the file's version of them wins: {Rows}",
+                    "Kept {Count} row(s) whose saves were refused apart in the emergency copy, so the file's version of them wins where it can be read: {Rows}",
                     copy.LeftOut.Count,
                     string.Join(", ", copy.LeftOut.Take(50).Select(entry => $"{entry.Table} {entry.Key}")) + (copy.LeftOut.Count > 50 ? ", …" : string.Empty)
                 );

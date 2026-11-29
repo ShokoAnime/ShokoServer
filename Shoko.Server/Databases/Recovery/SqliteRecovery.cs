@@ -93,6 +93,13 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
             return new(false, true, folder, $"the recovered database could not be put in place: {ex.Message}", "The original files were kept in place.");
         }
 
+        if (memoryCopy is { LeftOut.Count: > 0 } && SortLeftOut(rebuild, memoryCopy).Restored is { Count: > 0 } restored)
+            logger.LogWarning(
+                "Restored {Count} row(s) from memory whose saves were refused while the database was read-only, as the file's version of them could not be read; each may hold a change that was refused: {Rows}",
+                restored.Count,
+                string.Join(", ", restored.Take(50).Select(entry => $"{entry.Table} {entry.Key}")) + (restored.Count > 50 ? ", …" : string.Empty)
+            );
+
         var lost = rebuild.Tables.Where(table => table.ReadFailed).Select(table => table.Name).ToList();
         var text = $"The database was rebuilt from {Describe(rebuild, memoryCopy)}, with {rebuild.Tables.Sum(table => table.FromFile + table.FromMemory)} rows in {rebuild.Tables.Count} tables" +
             (lost.Count > 0 ? $"; rows of {lost.Count} table(s) could not be read: {string.Join(", ", lost)}." : ".");
@@ -284,6 +291,34 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
         File.WriteAllText(Path.Combine(folder, OriginalsListFileName), listing);
     }
 
+    /// <summary>
+    ///   Sorts the rows the copy from memory left out by what the rebuild
+    ///   kept of them: the file's version, memory's version, or, for a row
+    ///   whose version from memory the copy did not keep, whatever the file
+    ///   gave.
+    /// </summary>
+    private static (List<(string Table, string Key)> Kept, List<(string Table, string Key)> Restored, List<(string Table, string Key)> Unknown) SortLeftOut(
+        SqliteRebuildResult rebuild,
+        SqliteMemoryCopy memoryCopy
+    )
+    {
+        var tables = rebuild.Tables.ToDictionary(table => table.Name, StringComparer.OrdinalIgnoreCase);
+        var kept = new List<(string, string)>();
+        var restored = new List<(string, string)>();
+        var unknown = new List<(string, string)>();
+        foreach (var (table, key) in memoryCopy.LeftOut)
+        {
+            if (tables.TryGetValue(table, out var rebuilt) && rebuilt.LeftOutRestoredFromMemory.Contains(key))
+                restored.Add((table, key));
+            else if (rebuilt is not null && rebuilt.LeftOutKeptFromFile.Contains(key))
+                kept.Add((table, key));
+            else
+                unknown.Add((table, key));
+        }
+
+        return (kept, restored, unknown);
+    }
+
     private static string Describe(SqliteRebuildResult rebuild, SqliteMemoryCopy? memoryCopy)
         => (rebuild.Tables.Any(table => table.FromFile > 0), memoryCopy is not null) switch
         {
@@ -330,11 +365,33 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
 
             if (memoryCopy is { LeftOut.Count: > 0 })
             {
-                report.AppendLine();
-                report.AppendLine("Rows the copy from memory left out, as their saves were refused while the database was read-only; the file's version of each was kept where it could be read:");
-                report.AppendLine("Table\tKey");
-                foreach (var (table, key) in memoryCopy.LeftOut)
-                    report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{key}");
+                var (kept, restored, unknown) = SortLeftOut(rebuild, memoryCopy);
+                if (kept.Count > 0)
+                {
+                    report.AppendLine();
+                    report.AppendLine("Rows the copy from memory left out, as their saves were refused while the database was read-only; the file's version of each was kept:");
+                    report.AppendLine("Table\tKey");
+                    foreach (var (table, key) in kept)
+                        report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{key}");
+                }
+
+                if (restored.Count > 0)
+                {
+                    report.AppendLine();
+                    report.AppendLine("Rows the copy from memory left out, as their saves were refused while the database was read-only, restored from memory as the file's version could not be read; each may hold a change that was refused:");
+                    report.AppendLine("Table\tKey");
+                    foreach (var (table, key) in restored)
+                        report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{key}");
+                }
+
+                if (unknown.Count > 0)
+                {
+                    report.AppendLine();
+                    report.AppendLine("Rows the copy from memory left out without keeping memory's version, as their saves were refused while the database was read-only; the file's version of each was kept where it could be read:");
+                    report.AppendLine("Table\tKey");
+                    foreach (var (table, key) in unknown)
+                        report.AppendLine(CultureInfo.InvariantCulture, $"{table}\t{key}");
+                }
             }
 
             if (rebuild.FailedStatements.Count > 0)
