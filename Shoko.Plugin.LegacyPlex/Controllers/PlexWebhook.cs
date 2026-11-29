@@ -263,7 +263,7 @@ public class PlexWebhook : Controller
         return result;
     }
 
-    [Authorize, HttpPost("libraries")]
+    [Authorize("admin"), HttpPost("libraries")]
     public ActionResult SetLibraries([FromBody] List<int> ids)
     {
         return CallPlexHelper<ActionResult>(h =>
@@ -293,7 +293,7 @@ public class PlexWebhook : Controller
         return CallPlexHelper(h => h.GetPlexServers());
     }
 
-    [HttpPost("server"), Authorize]
+    [HttpPost("server"), Authorize("admin")]
     public ActionResult SetServer([FromBody] string clientId)
     {
         return CallPlexHelper<ActionResult>(h =>
