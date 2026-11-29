@@ -1134,7 +1134,11 @@ public partial class DatabaseFixes
                             if (renamerScript.RenamerType == "GroupAwareRenamer" && webAomRenamer is not null)
                             {
                                 var groupAwareSettings = new JsonObject { ["Script"] = renamerScript.Script, ["GroupAwareSorting"] = true };
-                                configuration = WebAOMRenamerMigration.CarryOverSettings(configurationService, webAomRenamer, groupAwareSettings.ToJsonString()) is { } config
+                                configuration = LegacyRenamerSettings.CarryOverSettings(
+                                    configurationService,
+                                    webAomRenamer,
+                                    groupAwareSettings.ToJsonString()
+                                ) is { } config
                                     ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
                                     : null;
                                 rawPresets.Add(new() { Name = renamerScript.ScriptName, ProviderID = webAomRenamer.ID, Configuration = configuration, IsDefault = renamerScript.ScriptName == defaultRenamerConfigName });
@@ -1214,24 +1218,22 @@ public partial class DatabaseFixes
                             continue;
                         }
 
-                        // The type of the WebAOM renamer's settings went with it to its plugin, so they are carried over by name.
-                        if (renamerConfig.Type == WebAOMRenamerMigration.LegacyProviderTypeName)
-                        {
-                            configuration = WebAOMRenamerMigration.CarryOverPackedSettings(configurationService, providerInfo, renamerConfig.Settings) is { } config
-                                ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
-                                : null;
-                        }
-                        else if (providerInfo.ConfigurationInfo is not null && renamerConfig.Settings is { Length: > 0 })
-                        {
-                            var config = MessagePackSerializer.Typeless.Deserialize(renamerConfig.Settings)!;
-                            if (config.GetType() != providerInfo.ConfigurationInfo.Type)
-                            {
-                                _logger.Warn("A RenamerInstance could not be converted to StoredRelocationPreset. Mismatched config type. Renamer name: " + renamerConfig.Name + " Renamer type: " + renamerConfig.Type + settingsString + scriptString);
-                                SaveFailedRenamerItem("RenamerConfig", renamerConfig.Type, renamerConfig.Name, renamerConfig.Settings, ".messagepack");
-                                continue;
-                            }
-                            configuration = Encoding.UTF8.GetBytes(configurationService.Serialize((IConfiguration)config));
-                        }
+                        // The type the settings are packed with never resolves for a plugin's settings, so they are read by name.
+                        var dropped = new List<KeyValuePair<string, string>>();
+                        configuration = LegacyRenamerSettings.CarryOverPackedSettings(
+                            configurationService,
+                            providerInfo,
+                            renamerConfig.Settings,
+                            dropped
+                        ) is { } config
+                            ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
+                            : null;
+                        if (dropped.Count > 0)
+                            _logger.Warn(
+                                "A RenamerInstance was converted to StoredRelocationPreset without settings the renamer no longer has. Renamer name: "
+                                + renamerConfig.Name + " Renamer type: " + renamerConfig.Type + Environment.NewLine
+                                + "Dropped: " + string.Join(", ", dropped.Select(a => a.Key + "=" + a.Value))
+                            );
 
                         rawPresets.Add(new() { Name = renamerConfig.Name, ProviderID = providerInfo.ID, Configuration = configuration, IsDefault = renamerConfig.Name == defaultRenamerConfigName });
                     }
@@ -1247,7 +1249,7 @@ public partial class DatabaseFixes
             if (rawPresets.Count == 0 && webAomRenamer is not null)
             {
                 defaultName = "Default";
-                var defaultConfig = WebAOMRenamerMigration.CarryOverSettings(configurationService, webAomRenamer, null);
+                var defaultConfig = LegacyRenamerSettings.CarryOverSettings(configurationService, webAomRenamer, null);
                 rawPresets.Add(new() { Name = "Default", ProviderID = webAomRenamer.ID, Configuration = defaultConfig is null ? null : Encoding.UTF8.GetBytes(configurationService.Serialize(defaultConfig)), IsDefault = true });
             }
             var presets = new List<StoredRelocationPreset>();
