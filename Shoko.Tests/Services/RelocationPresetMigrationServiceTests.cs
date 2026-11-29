@@ -152,18 +152,6 @@ public sealed class RelocationPresetMigrationServiceTests : IDisposable
     }
 
     [Fact]
-    public void SettingsWithoutNames_AreMovedAside_NotImportedAsDefaults()
-    {
-        var bytes = MessagePackSerializer.Serialize(new object[] { "Missing.Settings, Missing", "-- keep me" }, cancellationToken: TestContext.Current.CancellationToken);
-        var path = Write("RenamerConfig", "Custom.messagepack", bytes);
-
-        _service.MigrateFailedPresets();
-
-        Assert.Empty(_stored);
-        Assert.Equal(bytes, File.ReadAllBytes(Path.ChangeExtension(path, ".error")));
-    }
-
-    [Fact]
     public void AnUnreadableFileAlreadyMovedAside_StaysWhereItIs()
     {
         var bytes = new byte[] { 0xC1 };

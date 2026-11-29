@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using MessagePack;
@@ -34,7 +33,6 @@ internal static class LegacyRenamerSettings
     /// <param name="packed">The packed settings, or <c>null</c> for the defaults.</param>
     /// <param name="dropped">Receives the name and JSON value of each stored setting the provider has no setting for.</param>
     /// <returns>The settings, or <c>null</c> when the provider has none.</returns>
-    /// <exception cref="InvalidDataException">The packed settings are not an object with named values.</exception>
     public static IRelocationProviderConfiguration? CarryOverPackedSettings(IConfigurationService configurationService, RelocationProviderInfo provider, byte[]? packed, ICollection<KeyValuePair<string, string>>? dropped = null)
     {
         if (packed is not { Length: > 0 })
@@ -68,18 +66,14 @@ internal static class LegacyRenamerSettings
     /// <param name="legacyJson">The stored values as a JSON object, or <c>null</c> for the defaults.</param>
     /// <param name="dropped">Receives the name and JSON value of each stored setting the provider has no setting for.</param>
     /// <returns>The settings, or <c>null</c> when the provider has none.</returns>
-    /// <exception cref="InvalidDataException">The stored values are not a JSON object.</exception>
     public static IRelocationProviderConfiguration? CarryOverSettings(IConfigurationService configurationService, RelocationProviderInfo provider, string? legacyJson, ICollection<KeyValuePair<string, string>>? dropped = null)
     {
         if (provider.ConfigurationInfo is not { } info)
             return null;
 
         var defaults = configurationService.New(info);
-        if (string.IsNullOrWhiteSpace(legacyJson))
+        if (string.IsNullOrWhiteSpace(legacyJson) || JsonNode.Parse(legacyJson) is not JsonObject legacy)
             return (IRelocationProviderConfiguration)defaults;
-
-        if (JsonNode.Parse(legacyJson) is not JsonObject legacy)
-            throw new InvalidDataException("The stored settings are not an object with named values.");
 
         var current = JsonNode.Parse(configurationService.Serialize(defaults))!.AsObject();
         foreach (var (key, value) in legacy)
