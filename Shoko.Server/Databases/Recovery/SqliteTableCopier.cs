@@ -144,14 +144,23 @@ internal static class SqliteTableCopier
     /// <summary>
     ///   Reads the first row after a <c>rowid</c>.
     /// </summary>
+    /// <remarks>
+    ///   Asks for <c>rowid &gt;= after + 1</c>, never <c>rowid &gt; after</c>:
+    ///   SQLite seeks to the key it is given, and when that key divides an
+    ///   unreadable page from the next one, a seek to it lands on the
+    ///   unreadable page and fails, while a seek to the key after it lands on
+    ///   the next page.
+    /// </remarks>
     /// <returns>Whether the read worked, and the <c>rowid</c> it found, if any.</returns>
     private static (bool Read, long? RowID) TryReadFirstAfter(SqliteConnection source, string table, IReadOnlyList<string> columns, long after)
     {
         try
         {
+            if (after == long.MaxValue)
+                return (true, null);
             using var command = source.CreateCommand();
-            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid > $after ORDER BY rowid LIMIT 1";
-            command.Parameters.AddWithValue("$after", after);
+            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid >= $from ORDER BY rowid LIMIT 1";
+            command.Parameters.AddWithValue("$from", after + 1);
             using var reader = command.ExecuteReader();
             if (!reader.Read())
                 return (true, null);
@@ -179,7 +188,7 @@ internal static class SqliteTableCopier
 
     /// <summary>
     ///   Reads the rows after a <c>rowid</c>, the <c>rowid</c> first, as far
-    ///   as they read.
+    ///   as they read, seeking as <see cref="TryReadFirstAfter"/> does.
     /// </summary>
     /// <returns>The rows read, and whether a read failed before the batch was full.</returns>
     internal static (List<object?[]> Rows, bool Failed) ReadBatch(SqliteConnection source, string table, IReadOnlyList<string> columns, long after)
@@ -187,9 +196,11 @@ internal static class SqliteTableCopier
         var rows = new List<object?[]>();
         try
         {
+            if (after == long.MaxValue)
+                return (rows, false);
             using var command = source.CreateCommand();
-            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid > $after ORDER BY rowid LIMIT {BatchSize}";
-            command.Parameters.AddWithValue("$after", after);
+            command.CommandText = $"SELECT rowid, {SqliteNames.QuoteAll(columns)} FROM {SqliteNames.Quote(table)} WHERE rowid >= $from ORDER BY rowid LIMIT {BatchSize}";
+            command.Parameters.AddWithValue("$from", after + 1);
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {

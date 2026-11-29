@@ -66,11 +66,19 @@ public sealed class SqliteSalvageTests : IDisposable
         Assert.True(SqliteCorruption.TryGetErrorCode(failure, out var errorCode));
         Assert.Equal(SqliteCorruption.CorruptErrorCode, errorCode);
 
+        // Every row that reads by itself must be salvaged, the first one after the damage most of all.
+        var readable = ReadableRowIDs(_database, Rows);
+        var firstLost = Enumerable.Range(1, Rows).First(id => !readable.Contains(id));
+        var firstAfterDamage = readable.Where(id => id > firstLost).Min();
+
         var outcome = new SqliteRecovery(NullLogger.Instance, _ => { }).Recover(_database, errorCode, DateTime.UtcNow);
 
         Assert.True(outcome.Succeeded, outcome.FailureReason);
         var salvaged = (long)Scalar(_database, "SELECT count(*) FROM Thing")!;
         Assert.InRange(salvaged, Rows / 2, Rows - 1);
+        Assert.Equal(1L, Scalar(_database, $"SELECT count(*) FROM Thing WHERE ThingID = {firstAfterDamage}"));
+        Assert.Equal(readable.Count, salvaged);
+        Assert.Equal(readable.Order(), ReadableRowIDs(_database, Rows).Order());
         Assert.Equal(Rows, (long)Scalar(_database, "SELECT max(ThingID) FROM Thing")!);
         Assert.Equal(1L, Scalar(_database, "SELECT count(*) FROM Versions"));
         Assert.Equal(2L, Scalar(_database, "SELECT count(*) FROM Pair"));
@@ -155,6 +163,34 @@ public sealed class SqliteSalvageTests : IDisposable
         var connection = new SqliteConnection($"Data Source={path};Pooling=False");
         connection.Open();
         return connection;
+    }
+
+    /// <summary>
+    ///   The rows of <c>Thing</c> that read one by one.
+    /// </summary>
+    private static System.Collections.Generic.HashSet<int> ReadableRowIDs(string path, int rows)
+    {
+        var readable = new System.Collections.Generic.HashSet<int>();
+        using var connection = Open(path);
+        for (var id = 1; id <= rows; id++)
+        {
+            try
+            {
+                using var command = connection.CreateCommand();
+                command.CommandText = $"SELECT Name FROM Thing WHERE rowid = {id}";
+                using var reader = command.ExecuteReader();
+                if (reader.Read())
+                {
+                    _ = reader.GetValue(0);
+                    readable.Add(id);
+                }
+            }
+            catch (SqliteException)
+            {
+            }
+        }
+
+        return readable;
     }
 
     private static object? Scalar(string path, string sql)
