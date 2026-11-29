@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using NLog.Extensions.Logging;
 using Shoko.Abstractions.Core.Services;
 using Shoko.QueueProcessor.Workers;
 using Shoko.Server.Services;
@@ -27,6 +28,8 @@ public partial class App : Application
     private TrayIcon? _trayIcon;
 
     private SystemService? _systemService;
+
+    private bool _startFailed;
 
     public override void Initialize()
     {
@@ -44,6 +47,9 @@ public partial class App : Application
         var systemService = _systemService = new SystemService();
         systemService.Shutdown += (_, _) => _ = DispatchShutdown();
 
+        // The server's logging is set up now; the web host's loggers replace this one once it is built.
+        _logger = LoggerFactory.Create(o => o.AddNLog()).CreateLogger("Main");
+
         // Started on the thread pool, as its awaits would otherwise resume on this
         // thread, which is blocked waiting for them.
         var host = Task.Run(systemService.StartAsync)
@@ -51,6 +57,10 @@ public partial class App : Application
             .GetResult();
         if (host is null)
         {
+            // The server logged the failure; say it where whoever started the tray can see it too.
+            _startFailed = true;
+            ReportStartupFailure(systemService);
+
             // Exit after 1s if we failed to start properly.
             Task.Run(() =>
             {
@@ -62,9 +72,31 @@ public partial class App : Application
         {
             var loggerFactory = host.Services.GetRequiredService<ILoggerFactory>();
             _logger = loggerFactory.CreateLogger("Main");
+
+            // Failure mode: the web UI says why, so stay up for it.
+            if (systemService.StartupFailedException is not null)
+            {
+                ReportStartupFailure(systemService);
+                _trayIcon?.ToolTipText = "Shoko Server (failed to start)";
+            }
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static void ReportStartupFailure(SystemService systemService)
+    {
+        try
+        {
+            // The exception's own text carries its inner exceptions and their stack traces.
+            Console.Error.WriteLine($"Shoko Server failed to start: {systemService.StartupMessage}");
+            if (systemService.StartupFailedException is { } exception)
+                Console.Error.WriteLine(exception.ToString());
+        }
+        catch
+        {
+            // No console to write to.
+        }
     }
 
     private void InitialiseTrayIcon()
@@ -120,6 +152,10 @@ public partial class App : Application
     /// </summary>
     private async Task ShutdownQueue()
     {
+        // Nothing to stop when the start failed before the web host was built.
+        if (!ISystemService.HasStaticServices)
+            return;
+
         var queue = ISystemService.StaticServices.GetServices<IHostedService>().FirstOrDefault(a => a is WorkerPoolManager);
         if (queue == null)
         {
@@ -166,7 +202,7 @@ public partial class App : Application
                 var exitCode = 0;
                 if (_systemService?.RestartPending ?? false)
                     exitCode = 140; // Custom restart exit code
-                else if (_systemService?.StartupFailedException is not null)
+                else if (_startFailed || _systemService?.StartupFailedException is not null)
                     exitCode = 1;
                 desktop.Shutdown(exitCode);
             });
