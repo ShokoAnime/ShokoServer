@@ -480,7 +480,8 @@ public class Episode : BaseModel
         ///   The unique tags assigned to the episode by the user. Left out or
         ///   <c>null</c>, it is empty.
         /// </summary>
-        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Include)]
+        public IReadOnlyList<string> UserTags { get; set; } = [];
 
         /// <summary>
         ///   The user rating, on a scale of 1-10 with a maximum of 1 decimal places, or <c>null</c> if unrated.
@@ -521,7 +522,7 @@ public class Episode : BaseModel
             var userData = userDataService.SaveEpisodeUserData(episode, user, new()
             {
                 IsFavorite = IsFavorite,
-                UserTags = UserTags,
+                UserTags = UserTags ?? [],
                 UserRating = UserRating,
                 LastPlayedAt = LastPlayedAt,
                 LastUpdatedAt = LastUpdatedAt,

@@ -638,7 +638,8 @@ public partial class File
         /// The unique tags assigned to the file by the user. Left out or
         /// <c>null</c>, it is empty.
         /// </summary>
-        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Include)]
+        public IReadOnlyList<string> UserTags { get; set; } = [];
 
         public FileUserData() : this(null) { }
 
@@ -666,7 +667,7 @@ public partial class File
                 LastVideoStreamIndex = LastVideoStreamIndex,
                 LastAudioStreamIndex = LastAudioStreamIndex,
                 LastSubtitleStreamIndex = LastSubtitleStreamIndex,
-                UserTags = UserTags,
+                UserTags = UserTags ?? [],
             };
             var userData = userDataService.SaveVideoUserData(file, user, update).GetAwaiter().GetResult();
             return new(userData);

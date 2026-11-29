@@ -513,7 +513,8 @@ public class Series : BaseModel
         ///   The unique tags assigned to the series by the user. Left out or
         ///   <c>null</c>, it is empty.
         /// </summary>
-        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Include)]
+        public IReadOnlyList<string> UserTags { get; set; } = [];
 
         // The two rating members set each other, so they opt out of DefaultValueHandling.Populate,
         // or an omitted one would clear the one sent.
@@ -587,7 +588,7 @@ public class Series : BaseModel
             var userData = userDataService.SaveSeriesUserData(series, user, new()
             {
                 IsFavorite = IsFavorite,
-                UserTags = UserTags,
+                UserTags = UserTags ?? [],
                 UserRating = UserRating,
                 UserRatingVoteType = UserRatingVoteType,
             }).GetAwaiter().GetResult();

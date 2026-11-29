@@ -192,7 +192,8 @@ public class Group : BaseModel
         ///   The unique tags assigned to the group by the user. Left out or
         ///   <c>null</c>, it is empty.
         /// </summary>
-        public IReadOnlyList<string> UserTags { get; set => field = value ?? []; } = [];
+        [Newtonsoft.Json.JsonProperty(DefaultValueHandling = Newtonsoft.Json.DefaultValueHandling.Include)]
+        public IReadOnlyList<string> UserTags { get; set; } = [];
 
         /// <summary>
         /// When the entry was last updated. Defaults to now when omitted.
@@ -219,7 +220,7 @@ public class Group : BaseModel
             var userDataService = ISystemService.StaticServices.GetRequiredService<IUserDataService>();
             var userData = userDataService.SaveGroupUserData(group, user, new()
             {
-                UserTags = UserTags,
+                UserTags = UserTags ?? [],
             }).GetAwaiter().GetResult();
             return new(userData);
         }

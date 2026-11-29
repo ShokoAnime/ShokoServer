@@ -12,13 +12,20 @@ namespace Shoko.Tests.API;
 /// </summary>
 public class UserDataUserTagsTests
 {
-    private static readonly JsonSerializerSettings _apiSettings = new() { ContractResolver = new ApiContractResolver() };
+    // The settings the API reads bodies with.
+    private static readonly JsonSerializerSettings _apiSettings = new()
+    {
+        ContractResolver = new ApiContractResolver(),
+        NullValueHandling = NullValueHandling.Include,
+        DefaultValueHandling = DefaultValueHandling.Populate,
+    };
 
+    // Left out, the tags keep their empty initializer; sent as null, they pass validation and are saved as empty.
     public static TheoryData<string> Bodies => ["{}", """{"UserTags":null}"""];
 
-    private static void AssertEmptyAndValid(object body, IReadOnlyList<string> userTags)
+    private static void AssertEmptyAndValid(object body, IReadOnlyList<string>? userTags)
     {
-        Assert.Empty(userTags);
+        Assert.Empty(userTags ?? []);
         Assert.True(Validator.TryValidateObject(body, new ValidationContext(body), null, validateAllProperties: true));
     }
 
