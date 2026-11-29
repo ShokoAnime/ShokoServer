@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -138,6 +139,29 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
         var packed = MessagePackSerializer.Typeless.Serialize(new KeyedSettings { Script = "DO ADD '%ann'" }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Throws<InvalidDataException>(() => LegacyRenamerSettings.CarryOverPackedSettings(_configurationService, _provider, packed));
+    }
+
+    [Fact]
+    public void CarryOverSettings_ReportsWhatTheProviderHasNoSettingFor()
+    {
+        var dropped = new List<KeyValuePair<string, string>>();
+
+        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, """{"$type":"Old.Settings, Old","Script":"DO ADD '%ann'","Gone":{"A":1}}""", dropped));
+
+        Assert.Equal("DO ADD '%ann'", settings.Script);
+        var (name, value) = Assert.Single(dropped);
+        Assert.Equal("Gone", name);
+        Assert.Equal("""{"A":1}""", value);
+    }
+
+    [Fact]
+    public void CarryOverSettings_ReportsNothing_WhenEveryStoredValueIsTaken()
+    {
+        var dropped = new List<KeyValuePair<string, string>>();
+
+        LegacyRenamerSettings.CarryOverSettings(_configurationService, _provider, """{"$type":"Old.Settings, Old","Script":"DO ADD '%ann'"}""", dropped);
+
+        Assert.Empty(dropped);
     }
 
     [Fact]

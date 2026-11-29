@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -31,9 +32,10 @@ internal static class LegacyRenamerSettings
     /// <param name="configurationService">The configuration service.</param>
     /// <param name="provider">The provider the settings are for.</param>
     /// <param name="packed">The packed settings, or <c>null</c> for the defaults.</param>
+    /// <param name="dropped">Receives the name and JSON value of each stored setting the provider has no setting for.</param>
     /// <returns>The settings, or <c>null</c> when the provider has none.</returns>
     /// <exception cref="InvalidDataException">The packed settings are not an object with named values.</exception>
-    public static IRelocationProviderConfiguration? CarryOverPackedSettings(IConfigurationService configurationService, RelocationProviderInfo provider, byte[]? packed)
+    public static IRelocationProviderConfiguration? CarryOverPackedSettings(IConfigurationService configurationService, RelocationProviderInfo provider, byte[]? packed, ICollection<KeyValuePair<string, string>>? dropped = null)
     {
         if (packed is not { Length: > 0 })
             return CarryOverSettings(configurationService, provider, null);
@@ -41,7 +43,7 @@ internal static class LegacyRenamerSettings
         if (provider.ConfigurationInfo is { } info && ReadByType(packed) is { } typed && typed.GetType() == info.Type)
             return typed;
 
-        return CarryOverSettings(configurationService, provider, MessagePackSerializer.ConvertToJson(packed, _packedOptions));
+        return CarryOverSettings(configurationService, provider, MessagePackSerializer.ConvertToJson(packed, _packedOptions), dropped);
     }
 
     private static IRelocationProviderConfiguration? ReadByType(byte[] packed)
@@ -64,9 +66,10 @@ internal static class LegacyRenamerSettings
     /// <param name="configurationService">The configuration service.</param>
     /// <param name="provider">The provider the settings are for.</param>
     /// <param name="legacyJson">The stored values as a JSON object, or <c>null</c> for the defaults.</param>
+    /// <param name="dropped">Receives the name and JSON value of each stored setting the provider has no setting for.</param>
     /// <returns>The settings, or <c>null</c> when the provider has none.</returns>
     /// <exception cref="InvalidDataException">The stored values are not a JSON object.</exception>
-    public static IRelocationProviderConfiguration? CarryOverSettings(IConfigurationService configurationService, RelocationProviderInfo provider, string? legacyJson)
+    public static IRelocationProviderConfiguration? CarryOverSettings(IConfigurationService configurationService, RelocationProviderInfo provider, string? legacyJson, ICollection<KeyValuePair<string, string>>? dropped = null)
     {
         if (provider.ConfigurationInfo is not { } info)
             return null;
@@ -84,6 +87,8 @@ internal static class LegacyRenamerSettings
             var name = current.Select(property => property.Key).FirstOrDefault(name => string.Equals(name, key, StringComparison.OrdinalIgnoreCase));
             if (name is not null)
                 current[name] = value?.DeepClone();
+            else if (key is not "$type")
+                dropped?.Add(new(key, value?.ToJsonString() ?? "null"));
         }
 
         return (IRelocationProviderConfiguration)configurationService.Deserialize(info, current.ToJsonString());

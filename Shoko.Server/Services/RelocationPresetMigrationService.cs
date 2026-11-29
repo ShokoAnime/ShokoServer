@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -107,7 +108,10 @@ public class RelocationPresetMigrationService(
                 {
                     var bytes = File.ReadAllBytes(file);
                     // Read by name: the packed settings name the plugin's exact old version, which a newer build never matches.
-                    var config = bytes.Length is 0 ? null : LegacyRenamerSettings.CarryOverPackedSettings(configurationService, provider, bytes);
+                    var dropped = new List<KeyValuePair<string, string>>();
+                    var config = bytes.Length is 0 ? null : LegacyRenamerSettings.CarryOverPackedSettings(configurationService, provider, bytes, dropped);
+                    if (dropped.Count > 0)
+                        logger.LogWarning("Re-imported {File} without settings the renamer no longer has. Dropped: {Dropped}", file, string.Join(", ", dropped.Select(a => a.Key + "=" + a.Value)));
                     presetManager.StorePreset(provider.Provider, name, config);
                     logger.LogInformation("Re-imported failed migration preset: {File}", file);
                     File.Delete(file);

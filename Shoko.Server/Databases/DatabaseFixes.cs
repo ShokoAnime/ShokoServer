@@ -1215,9 +1215,12 @@ public partial class DatabaseFixes
                         }
 
                         // The packed settings name their type with the plugin's exact version, which a newer build of the plugin never has.
-                        configuration = LegacyRenamerSettings.CarryOverPackedSettings(configurationService, providerInfo, renamerConfig.Settings) is { } config
+                        var dropped = new List<KeyValuePair<string, string>>();
+                        configuration = LegacyRenamerSettings.CarryOverPackedSettings(configurationService, providerInfo, renamerConfig.Settings, dropped) is { } config
                             ? Encoding.UTF8.GetBytes(configurationService.Serialize(config))
                             : null;
+                        if (dropped.Count > 0)
+                            _logger.Warn("A RenamerInstance was converted to StoredRelocationPreset without settings the renamer no longer has. Renamer name: " + renamerConfig.Name + " Renamer type: " + renamerConfig.Type + Environment.NewLine + "Dropped: " + string.Join(", ", dropped.Select(a => a.Key + "=" + a.Value)));
 
                         rawPresets.Add(new() { Name = renamerConfig.Name, ProviderID = providerInfo.ID, Configuration = configuration, IsDefault = renamerConfig.Name == defaultRenamerConfigName });
                     }
