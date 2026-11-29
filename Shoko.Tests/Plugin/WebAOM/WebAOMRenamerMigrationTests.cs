@@ -70,6 +70,16 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
         public string Script { get; set; } = string.Empty;
     }
 
+    /// <summary>
+    ///   Settings packed as an array of values by position, which carry no names.
+    /// </summary>
+    [MessagePackObject]
+    public sealed class KeyedSettings
+    {
+        [Key(0)]
+        public string Script { get; set; } = string.Empty;
+    }
+
     #endregion
 
     #region Presets
@@ -108,6 +118,26 @@ public sealed class WebAOMRenamerMigrationTests : IDisposable
         Assert.Equal(50, settings.MaxEpisodeLength);
         Assert.True(settings.GroupAwareSorting);
         Assert.Equal("DO ADD '%ann'", settings.Script);
+    }
+
+    [Fact]
+    public void CarryOverPackedSettings_ReadsThroughTheProvidersOwnType_WhileItIsTheOneStored()
+    {
+        var packed = MessagePackSerializer.Typeless.Serialize(new WebAOMSettings { MaxEpisodeLength = 50, GroupAwareSorting = true, Script = "DO ADD '%ann'" }, cancellationToken: TestContext.Current.CancellationToken);
+
+        var settings = Assert.IsType<WebAOMSettings>(LegacyRenamerSettings.CarryOverPackedSettings(_configurationService, _provider, packed));
+
+        Assert.Equal(50, settings.MaxEpisodeLength);
+        Assert.True(settings.GroupAwareSorting);
+        Assert.Equal("DO ADD '%ann'", settings.Script);
+    }
+
+    [Fact]
+    public void CarryOverPackedSettings_RefusesSettingsWithoutNames_InsteadOfTurningThemIntoDefaults()
+    {
+        var packed = MessagePackSerializer.Typeless.Serialize(new KeyedSettings { Script = "DO ADD '%ann'" }, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Throws<InvalidDataException>(() => LegacyRenamerSettings.CarryOverPackedSettings(_configurationService, _provider, packed));
     }
 
     [Fact]
