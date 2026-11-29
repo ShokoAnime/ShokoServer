@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.4",
+      "tag": "v6.0.1-dev.4",
+      "commit": "f8b58522f85a4903c870b4dc0ec0d91fd24d68e2",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.4/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-11-29T22:42:40Z",
+      "releaseNotes": "\n`fix` (`linking`): **Keep seasons the unmatched episodes are dated in when matching episodes**:\n\n- `FilterToCurrentSeasons` also kept every season with a candidate in the strict air-date window of a still-unmatched regular episode\n- Seasons whose titles only came close were no longer dropped after the first pass settled another season on exact titles\n\n`misc` (`tests`): **Root the managed folder path tests on every platform**:\n\n- `/mnt/tv` is not a rooted path on Windows, so four tests failed there\n"
+    },
+    {
       "version": "6.0.1.3",
       "tag": "v6.0.1-dev.3",
       "commit": "4e762a6d144d0f53e8555d1c1160977476908a5e",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.600/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-15T00:34:27Z",
       "releaseNotes": "\n`fix` (`core`): **Keep failing `WaitForStartupAsync` after a failed start**:\n\n- Kept the startup task once it completes instead of dropping it, so a later caller gets the `StartupFailedException` rather than a completed task\n"
-    },
-    {
-      "version": "6.0.0.599",
-      "tag": "v6.0.0-dev.599",
-      "commit": "2483e7faeccf2012d41e5078d5909bc1be5edf2f",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.599/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-14T23:43:32Z",
-      "releaseNotes": "\n`fix` (`core`): **Stop reporting third-party plugin failures to Sentry**:\n\n- Decided by where the innermost exception was thrown: the first frame of the server or of a plugin, skipping the runtime's own frames\n- Reported the server, its dependencies and the first-party plugins (Legacy Plex, TMDB, AniList, Offline Importer and WebAOM), told apart by their `PluginLoadContext`\n\n`refactor` (`core`): **Move the Sentry settings into a `Sentry` section**:\n\n- Replaced `SentryOptOut` with `Sentry.Dsn`: empty or `null` reports to the built-in DSN, an `http://` or `https://` DSN reports there from any build, and any other value turns reporting off; settings migration 34 turns an opt-out into `off`, and `SENTRY_OPT_OUT` still turns reporting off\n- Added `Sentry.SampleRate` and `Sentry.ReportedPlugins`, which only apply with a DSN of the admin's own and are read-only in the UI until one is set\n- Each has an environment variable: `SHOKO_SENTRY_DSN`, `SHOKO_SENTRY_SAMPLE_RATE` and `SHOKO_SENTRY_PLUGINS`\n- Moved `DumpSettingsOnStart` to the end of the settings\n"
     }
   ]
 }
