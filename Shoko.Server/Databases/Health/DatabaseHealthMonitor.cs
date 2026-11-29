@@ -38,7 +38,7 @@ public sealed class DatabaseHealthMonitor : IHostedService
 
     private readonly DatabaseHealth _health;
 
-    private readonly Func<string, CancellationToken, SqliteIndexRepairResult> _repair;
+    private readonly Func<string, SqliteSchemaSnapshot?, CancellationToken, SqliteIndexRepairResult> _repair;
 
     private readonly Lock _lock = new();
 
@@ -83,7 +83,7 @@ public sealed class DatabaseHealthMonitor : IHostedService
         IQueueScheduler scheduler,
         IServiceProvider services,
         DatabaseHealth health,
-        Func<string, CancellationToken, SqliteIndexRepairResult> repair
+        Func<string, SqliteSchemaSnapshot?, CancellationToken, SqliteIndexRepairResult> repair
     )
     {
         _logger = logger;
@@ -311,7 +311,13 @@ public sealed class DatabaseHealthMonitor : IHostedService
         try
         {
             _logger.LogInformation("Checking the integrity of the database for broken indexes");
-            var result = _repair(databasePath, cancellationToken);
+            var result = _repair(databasePath, _schema, cancellationToken);
+            if (result.Recreated is { Count: > 0 } recreated)
+                _logger.LogWarning(
+                    "The definition of the broken indexes {Indexes} differed from the one read at start-up, so they were dropped and made again from it",
+                    string.Join(", ", recreated)
+                );
+
             if (!result.Repaired)
             {
                 _logger.LogWarning("The database could not be repaired while running ({Reason}); it stays read-only until the server restarts and recovers it", result.Reason);

@@ -13,12 +13,17 @@ namespace Shoko.Server.Databases.Recovery;
 /// <param name="Repaired">Whether the database passed its quick check after the repair.</param>
 /// <param name="Indexes">The indexes rebuilt.</param>
 /// <param name="Reason">Why it was not repaired, if it was not.</param>
-public sealed record SqliteIndexRepairResult(bool Repaired, IReadOnlyList<string> Indexes, string? Reason);
+/// <param name="Recreated">
+///   The indexes dropped and made again from the definition read at
+///   start-up, as the database held another one for them.
+/// </param>
+public sealed record SqliteIndexRepairResult(bool Repaired, IReadOnlyList<string> Indexes, string? Reason, IReadOnlyList<string>? Recreated = null);
 
 /// <summary>
 ///   Repairs a database whose only damage is in its indexes, while the
-///   server runs: an integrity check, a <c>REINDEX</c> of each broken index
-///   and a quick check.
+///   server runs: an integrity check, a <c>REINDEX</c> of each broken index,
+///   or for one whose definition is not the one read at start-up a drop and
+///   a create from that one, and a quick check.
 /// </summary>
 public static partial class SqliteIndexRepair
 {
@@ -68,6 +73,19 @@ public static partial class SqliteIndexRepair
     /// <param name="cancellationToken">Stops the check or the repair.</param>
     /// <returns>What it gave.</returns>
     public static SqliteIndexRepairResult TryRepair(string databasePath, CancellationToken cancellationToken)
+        => TryRepair(databasePath, null, cancellationToken);
+
+    /// <summary>
+    ///   Checks a database and rebuilds its broken indexes, when only
+    ///   indexes are broken. An index whose definition differs from the one
+    ///   read at start-up is made again from that one, as its definition may
+    ///   be what was damaged.
+    /// </summary>
+    /// <param name="databasePath">The database.</param>
+    /// <param name="schema">The database's schema as read at start-up, if it was.</param>
+    /// <param name="cancellationToken">Stops the check or the repair.</param>
+    /// <returns>What it gave.</returns>
+    public static SqliteIndexRepairResult TryRepair(string databasePath, SqliteSchemaSnapshot? schema, CancellationToken cancellationToken)
     {
         try
         {
@@ -80,16 +98,27 @@ public static partial class SqliteIndexRepair
             if (indexes.Count is 0)
                 return new(false, [], "the integrity check found nothing wrong, so the corruption is not in an index");
 
+            var recreated = new List<string>();
             foreach (var index in indexes)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (FindChangedDefinition(connection, schema, index) is { } sql)
+                {
+                    using var transaction = connection.BeginTransaction();
+                    SqliteNames.Execute(connection, $"DROP INDEX {SqliteNames.Quote(index)}");
+                    SqliteNames.Execute(connection, sql);
+                    transaction.Commit();
+                    recreated.Add(index);
+                    continue;
+                }
+
                 SqliteNames.Execute(connection, $"REINDEX {SqliteNames.Quote(index)}");
             }
 
             var after = Check(connection, "quick_check", cancellationToken);
             return SqliteNames.IsOk(after)
-                ? new(true, indexes, null)
-                : new(false, indexes, $"the quick check still failed after rebuilding the indexes: {string.Join("; ", after.Take(5))}");
+                ? new(true, indexes, null, recreated)
+                : new(false, indexes, $"the quick check still failed after rebuilding the indexes: {string.Join("; ", after.Take(5))}", recreated);
         }
         catch (SqliteException ex) when (cancellationToken.IsCancellationRequested)
         {
@@ -99,6 +128,24 @@ public static partial class SqliteIndexRepair
         {
             return new(false, [], $"the repair failed: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    ///   The definition of an index as read at start-up, when the database
+    ///   now holds another one for it.
+    /// </summary>
+    /// <returns>The start-up definition, or <c>null</c> when it is the same or unknown.</returns>
+    private static string? FindChangedDefinition(SqliteConnection connection, SqliteSchemaSnapshot? schema, string index)
+    {
+        var known = schema?.Entries.FirstOrDefault(entry => entry.Type is "index" && entry.Name.Equals(index, StringComparison.OrdinalIgnoreCase));
+        if (known?.Sql is not { } sql)
+            return null;
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = $name COLLATE NOCASE";
+        command.Parameters.AddWithValue("$name", index);
+        var current = command.ExecuteScalar() as string;
+        return string.Equals(current, sql, StringComparison.Ordinal) ? null : sql;
     }
 
     private static List<string> Check(SqliteConnection connection, string pragma, CancellationToken cancellationToken)

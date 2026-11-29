@@ -57,7 +57,7 @@ public sealed class DatabaseHealthMonitorTests : IDisposable
             scheduler.Object,
             Mock.Of<IServiceProvider>(),
             health,
-            (_, _) => new SqliteIndexRepairResult(true, ["IX_Test"], null)
+            (_, _, _) => new SqliteIndexRepairResult(true, ["IX_Test"], null)
         );
         monitor.SetDatabase(Path.Combine(_folder, "test.db3"), null);
         await monitor.StartAsync(CancellationToken.None);

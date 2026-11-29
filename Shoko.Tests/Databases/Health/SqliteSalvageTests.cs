@@ -148,6 +148,37 @@ public sealed class SqliteSalvageTests : IDisposable
     }
 
     [Fact]
+    public void RecreatesAnIndexWhoseDefinitionChangedFromTheStartUpSchema()
+    {
+        const string original = "CREATE INDEX IX_Thing ON Thing(B)";
+        using (var connection = Open(_database))
+        {
+            Execute(connection, "CREATE TABLE Thing (ThingID INTEGER PRIMARY KEY, A INTEGER NOT NULL, B INTEGER NOT NULL)");
+            Execute(connection, original);
+            for (var id = 1; id <= 20; id++)
+                Execute(connection, $"INSERT INTO Thing VALUES ({id}, {id}, {100 + id})");
+        }
+
+        var schema = SqliteRecoveryTests.ReadSchema(_database);
+        using (var connection = Open(_database))
+        {
+            // Damage the definition itself, so a REINDEX would keep the wrong one.
+            Execute(connection, "PRAGMA writable_schema=ON");
+            Execute(connection, "UPDATE sqlite_master SET sql = 'CREATE INDEX IX_Thing ON Thing(A)' WHERE name = 'IX_Thing'");
+            Execute(connection, "PRAGMA writable_schema=OFF");
+        }
+
+        SqliteConnection.ClearAllPools();
+        var result = SqliteIndexRepair.TryRepair(_database, schema, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Repaired, result.Reason);
+        Assert.Equal(["IX_Thing"], result.Indexes);
+        Assert.Equal(["IX_Thing"], result.Recreated);
+        Assert.Equal(original, Scalar(_database, "SELECT sql FROM sqlite_master WHERE name = 'IX_Thing'"));
+        Assert.Equal(["ok"], Check(_database));
+    }
+
+    [Fact]
     public void LeavesDamageOutsideTheIndexes()
     {
         SqliteRecoveryTests.CreateDatabase(_database, 10);
