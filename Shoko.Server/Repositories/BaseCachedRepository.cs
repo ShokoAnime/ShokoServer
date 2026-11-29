@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using NHibernate;
+using Shoko.Abstractions.Core.Exceptions;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Metadata;
 using Shoko.Server.Databases;
@@ -34,8 +35,34 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
     // A hack to not have to pass the system service to every cached repository.
     protected SystemService SystemService => field ??= ISystemService.StaticServices.GetRequiredService<SystemService>();
 
-    // Assigned by Populate() during startup, before any consumer can read it.
-    public PocoCache<S, T> Cache = null!;
+    private PocoCache<S, T>? _cache;
+
+    /// <summary>
+    ///   The rows, loaded by <see cref="Populate(bool, CancellationToken)"/> during start-up.
+    /// </summary>
+    /// <exception cref="DatabaseNotReadyException">Read before the rows are loaded.</exception>
+    public PocoCache<S, T> Cache
+    {
+        get => _cache ?? throw NotReady();
+        set => _cache = value;
+    }
+
+    /// <summary>
+    ///   Whether the rows are loaded.
+    /// </summary>
+    public bool IsPopulated => _cache is not null;
+
+    /// <summary>
+    ///   An index built by <see cref="PopulateIndexes"/>, for reading it.
+    /// </summary>
+    /// <param name="index">The index field.</param>
+    /// <returns>The index.</returns>
+    /// <exception cref="DatabaseNotReadyException">Read before the rows are loaded.</exception>
+    protected TIndex Ready<TIndex>(TIndex? index) where TIndex : class
+        => index ?? throw NotReady();
+
+    private static DatabaseNotReadyException NotReady()
+        => new($"The {typeof(T).Name} rows are not loaded yet; wait for the server to start.");
 
     /// <summary>
     ///   Runs before an entity is deleted.
@@ -135,7 +162,7 @@ public abstract class BaseCachedRepository<T, S>(DatabaseFactory databaseFactory
 
     /// <inheritdoc />
     IReadOnlyList<object> ICachedRowSource.GetCachedRows()
-        => Cache is null ? [] : Cache.GetAll();
+        => _cache is null ? [] : _cache.GetAll();
 
     public void ClearCache()
     {

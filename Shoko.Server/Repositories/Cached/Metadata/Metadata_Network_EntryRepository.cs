@@ -26,5 +26,5 @@ public class Metadata_Network_EntryRepository(DatabaseFactory databaseFactory) :
     /// <param name="networkID">The store's ID for it.</param>
     /// <returns>The rows, in no particular order.</returns>
     public IReadOnlyList<Metadata_Network_Entry> GetByNetworkID(int networkID)
-        => networkID is 0 ? [] : _networkIDs!.GetMultiple(networkID);
+        => networkID is 0 ? [] : Ready(_networkIDs).GetMultiple(networkID);
 }

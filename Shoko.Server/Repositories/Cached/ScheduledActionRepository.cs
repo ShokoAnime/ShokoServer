@@ -36,7 +36,7 @@ public class ScheduledActionRepository(DatabaseFactory databaseFactory) : BaseCa
     /// <param name="actionID">The ID of the action.</param>
     /// <returns>The schedule, or <c>null</c> when the scheduler never saw the action.</returns>
     public ScheduledAction? GetByActionID(Guid actionID)
-        => _actionIDs!.GetOne(actionID);
+        => Ready(_actionIDs).GetOne(actionID);
 
     /// <summary>
     /// Deletes the schedules of every action of a plugin.

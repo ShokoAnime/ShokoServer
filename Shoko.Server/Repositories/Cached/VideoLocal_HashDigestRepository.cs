@@ -22,11 +22,11 @@ public class VideoLocal_HashDigestRepository(DatabaseFactory databaseFactory) : 
 
     public IReadOnlyList<VideoLocal_HashDigest> GetByVideoLocalID(int videoLocalID)
         => videoLocalID > 0
-            ? _videoIDs!.GetMultiple(videoLocalID)
+            ? Ready(_videoIDs).GetMultiple(videoLocalID)
             : [];
 
     public IReadOnlyList<VideoLocal_HashDigest> GetByHashTypeAndValue(string hashType, string value)
         => !string.IsNullOrEmpty(hashType) && !string.IsNullOrEmpty(value)
-            ? _hashTypeAndValues!.GetMultiple((hashType, value))
+            ? Ready(_hashTypeAndValues).GetMultiple((hashType, value))
             : [];
 }

@@ -44,5 +44,5 @@ public class Metadata_SeasonRepository(DatabaseFactory databaseFactory) : Metada
     /// <param name="seriesID">The source's ID for the series.</param>
     /// <returns>The seasons, in no particular order.</returns>
     public IReadOnlyList<Metadata_Season> GetBySeriesID(MetadataSource source, string seriesID)
-        => string.IsNullOrEmpty(seriesID) ? [] : _seriesIDs!.GetMultiple((source, seriesID));
+        => string.IsNullOrEmpty(seriesID) ? [] : Ready(_seriesIDs).GetMultiple((source, seriesID));
 }

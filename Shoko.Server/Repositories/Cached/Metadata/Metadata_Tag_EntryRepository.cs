@@ -26,5 +26,5 @@ public class Metadata_Tag_EntryRepository(DatabaseFactory databaseFactory) : Met
     /// <param name="tagID">The store's ID for it.</param>
     /// <returns>The rows, in no particular order.</returns>
     public IReadOnlyList<Metadata_Tag_Entry> GetByTagID(int tagID)
-        => tagID is 0 ? [] : _tagIDs!.GetMultiple(tagID);
+        => tagID is 0 ? [] : Ready(_tagIDs).GetMultiple(tagID);
 }

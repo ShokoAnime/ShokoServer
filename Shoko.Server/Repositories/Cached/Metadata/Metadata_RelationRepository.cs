@@ -30,7 +30,7 @@ public class Metadata_RelationRepository(DatabaseFactory databaseFactory) : Meta
     /// <param name="entry">The entry.</param>
     /// <returns>The relations, in the order they were given.</returns>
     public IReadOnlyList<Metadata_Relation> GetByBase(MetadataGuid entry)
-        => [.. _bases!.GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_RelationID)];
+        => [.. Ready(_bases).GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_RelationID)];
 
     /// <summary>
     ///   Every relation stated towards an entry from another.
@@ -38,5 +38,5 @@ public class Metadata_RelationRepository(DatabaseFactory databaseFactory) : Meta
     /// <param name="entry">The entry related to.</param>
     /// <returns>The relations, oldest first.</returns>
     public IReadOnlyList<Metadata_Relation> GetByRelated(MetadataGuid entry)
-        => [.. _related!.GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Metadata_RelationID)];
+        => [.. Ready(_related).GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Metadata_RelationID)];
 }

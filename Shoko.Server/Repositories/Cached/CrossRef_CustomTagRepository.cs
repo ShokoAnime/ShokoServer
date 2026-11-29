@@ -20,8 +20,8 @@ public class CrossRef_CustomTagRepository(DatabaseFactory databaseFactory) : Bas
     }
 
     public IReadOnlyList<CrossRef_CustomTag> GetByCustomTagID(int customTagID)
-        => _customTagIDs!.GetMultiple((customTagID, 1));
+        => Ready(_customTagIDs).GetMultiple((customTagID, 1));
 
     public IReadOnlyList<CrossRef_CustomTag> GetByAnimeID(int animeID)
-        => _entityIDandType!.GetMultiple((animeID, 1));
+        => Ready(_entityIDandType).GetMultiple((animeID, 1));
 }

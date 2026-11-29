@@ -32,7 +32,7 @@ public class Metadata_Ordering_EntryRepository(DatabaseFactory databaseFactory) 
     /// <param name="orderingID">The source's ID for the ordering.</param>
     /// <returns>The places, by group and then by position.</returns>
     public IReadOnlyList<Metadata_Ordering_Entry> GetByOrderingID(MetadataSource source, string orderingID)
-        => [.. _orderingIDs!.GetMultiple((source, orderingID)).OrderBy(row => row.GroupID, StringComparer.Ordinal).ThenBy(row => row.Position)];
+        => [.. Ready(_orderingIDs).GetMultiple((source, orderingID)).OrderBy(row => row.GroupID, StringComparer.Ordinal).ThenBy(row => row.Position)];
 
     /// <summary>
     ///   Every place one episode has in the stored orderings.
@@ -40,5 +40,5 @@ public class Metadata_Ordering_EntryRepository(DatabaseFactory databaseFactory) 
     /// <param name="episode">The episode.</param>
     /// <returns>The places, in no particular order.</returns>
     public IReadOnlyList<Metadata_Ordering_Entry> GetByEpisode(MetadataGuid episode)
-        => _episodeIDs!.GetMultiple((episode.Source, episode.ID));
+        => Ready(_episodeIDs).GetMultiple((episode.Source, episode.ID));
 }

@@ -129,11 +129,11 @@ public class VideoLocal_PlaceRepository(DatabaseFactory databaseFactory) : BaseC
     /// <exception cref="InvalidStateException">When the given file path is null or empty.</exception>
     public VideoLocal_Place? GetByRelativePath(string relativePath)
         => !string.IsNullOrEmpty(relativePath)
-            ? _paths!.GetMultiple(PlatformUtility.NormalizePath(relativePath, stripLeadingSlash: true)) is { Count: 1 } list ? list[0] : null
+            ? Ready(_paths).GetMultiple(PlatformUtility.NormalizePath(relativePath, stripLeadingSlash: true)) is { Count: 1 } list ? list[0] : null
             : null;
 
     public IReadOnlyList<VideoLocal_Place> GetByManagedFolderID(int managedFolderID)
-        => _managedFolderIDs!.GetMultiple(managedFolderID);
+        => Ready(_managedFolderIDs).GetMultiple(managedFolderID);
 
     /// <summary>
     /// Gets the <see cref="VideoLocal_Place"/> associated with the given file path and managed folder ID.
@@ -144,11 +144,11 @@ public class VideoLocal_PlaceRepository(DatabaseFactory databaseFactory) : BaseC
     /// <exception cref="InvalidStateException">When the given file path is null or empty, or the given managed folder ID is 0.</exception>
     public VideoLocal_Place? GetByRelativePathAndManagedFolderID(string relativePath, int managedFolderID)
         => !string.IsNullOrEmpty(relativePath) && managedFolderID > 0
-            ? _paths!.GetMultiple(PlatformUtility.NormalizePath(relativePath, stripLeadingSlash: true)).FirstOrDefault(a => a.ManagedFolderID == managedFolderID)
+            ? Ready(_paths).GetMultiple(PlatformUtility.NormalizePath(relativePath, stripLeadingSlash: true)).FirstOrDefault(a => a.ManagedFolderID == managedFolderID)
             : null;
 
     public virtual IReadOnlyList<VideoLocal_Place> GetByVideoLocal(int videoLocalID)
-        => _videoLocalIDs!.GetMultiple(videoLocalID);
+        => Ready(_videoLocalIDs).GetMultiple(videoLocalID);
 
     /// <summary>
     ///   Gets the locations of one file group, its primary included.
@@ -156,5 +156,5 @@ public class VideoLocal_PlaceRepository(DatabaseFactory databaseFactory) : BaseC
     /// <param name="primaryLocationID">The group's primary location ID.</param>
     /// <returns>The locations.</returns>
     public IReadOnlyList<VideoLocal_Place> GetByPrimaryLocationID(int primaryLocationID)
-        => _primaryLocationIDs!.GetMultiple(primaryLocationID);
+        => Ready(_primaryLocationIDs).GetMultiple(primaryLocationID);
 }

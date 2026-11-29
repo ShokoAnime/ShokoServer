@@ -35,5 +35,5 @@ public class Metadata_OrderingRepository(DatabaseFactory databaseFactory) : Meta
     /// <param name="series">The series.</param>
     /// <returns>The orderings, in no particular order.</returns>
     public IReadOnlyList<Metadata_Ordering> GetBySeries(MetadataGuid series)
-        => _seriesIDs!.GetMultiple((series.Source, series.ID));
+        => Ready(_seriesIDs).GetMultiple((series.Source, series.ID));
 }

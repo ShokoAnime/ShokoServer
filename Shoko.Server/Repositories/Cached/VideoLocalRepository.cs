@@ -177,7 +177,7 @@ public class VideoLocalRepository(DatabaseFactory databaseFactory) : BaseCachedR
         if (string.IsNullOrEmpty(hash))
             throw new InvalidStateException("Trying to lookup a VideoLocal by an empty Hash");
 
-        return _ed2k!.GetOne(hash);
+        return Ready(_ed2k).GetOne(hash);
     }
 
     public VideoLocal? GetByEd2kAndSize(string hash, long fileSize)
@@ -188,7 +188,7 @@ public class VideoLocalRepository(DatabaseFactory databaseFactory) : BaseCachedR
         if (fileSize <= 0)
             throw new InvalidStateException("Trying to lookup a VideoLocal by a filesize of 0");
 
-        return _ed2k!.GetMultiple(hash).FirstOrDefault(a => a.FileSize == fileSize);
+        return Ready(_ed2k).GetMultiple(hash).FirstOrDefault(a => a.FileSize == fileSize);
     }
 
     /// <summary>
@@ -197,7 +197,7 @@ public class VideoLocalRepository(DatabaseFactory databaseFactory) : BaseCachedR
     /// <param name="fileSize">The size in bytes.</param>
     /// <returns>The videos.</returns>
     public IReadOnlyList<VideoLocal> GetByFileSize(long fileSize)
-        => fileSize <= 0 ? [] : _fileSizes!.GetMultiple(fileSize);
+        => fileSize <= 0 ? [] : Ready(_fileSizes).GetMultiple(fileSize);
 
     public VideoLocal? GetByMd5AndSize(string hash, long fileSize)
     {
@@ -279,7 +279,7 @@ public class VideoLocalRepository(DatabaseFactory databaseFactory) : BaseCachedR
             .ToList();
 
     public IReadOnlyList<VideoLocal> GetVideosWithoutHash()
-        => _ed2k!.GetMultiple("");
+        => Ready(_ed2k).GetMultiple("");
 
     public IReadOnlyList<VideoLocal> GetVideosWithoutEpisode(bool includeBrokenXRefs = false)
         => Cache.GetAll()
@@ -363,5 +363,5 @@ public class VideoLocalRepository(DatabaseFactory databaseFactory) : BaseCachedR
             .ToList();
 
     public IReadOnlyList<VideoLocal> GetIgnoredVideos()
-        => _ignored!.GetMultiple(true);
+        => Ready(_ignored).GetMultiple(true);
 }

@@ -26,7 +26,7 @@ public class AniDB_CreatorRepository(DatabaseFactory databaseFactory) : BaseCach
 
     public AniDB_Creator? GetByCreatorID(int creatorID)
     {
-        return _creatorIDs!.GetOne(creatorID);
+        return Ready(_creatorIDs).GetOne(creatorID);
     }
 
     public AniDB_Creator? GetByName(string creatorName)

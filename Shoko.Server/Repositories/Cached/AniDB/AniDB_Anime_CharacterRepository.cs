@@ -22,10 +22,10 @@ public class AniDB_Anime_CharacterRepository(DatabaseFactory databaseFactory) : 
     }
 
     public IReadOnlyList<AniDB_Anime_Character> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID);
+        => Ready(_animeIDs).GetMultiple(animeID);
 
     public IReadOnlyList<AniDB_Anime_Character> GetByCharacterID(int characterID)
-        => _characterIDs!.GetMultiple(characterID);
+        => Ready(_characterIDs).GetMultiple(characterID);
 
     public AniDB_Anime_Character? GetByAnimeIDAndCharacterID(int animeID, int characterID)
         => GetByCharacterID(characterID).FirstOrDefault(a => a.AnimeID == animeID);

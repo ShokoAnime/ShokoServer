@@ -44,5 +44,5 @@ public class Metadata_Ordering_GroupRepository(DatabaseFactory databaseFactory) 
     /// <param name="orderingID">The source's ID for the ordering.</param>
     /// <returns>The groups, in viewing order.</returns>
     public IReadOnlyList<Metadata_Ordering_Group> GetByOrderingID(MetadataSource source, string orderingID)
-        => [.. _orderingIDs!.GetMultiple((source, orderingID)).OrderBy(row => row.Position).ThenBy(row => row.Metadata_Ordering_GroupID)];
+        => [.. Ready(_orderingIDs).GetMultiple((source, orderingID)).OrderBy(row => row.Position).ThenBy(row => row.Metadata_Ordering_GroupID)];
 }

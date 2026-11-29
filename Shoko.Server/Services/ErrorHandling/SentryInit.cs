@@ -17,6 +17,7 @@ using NHibernate.Exceptions;
 using Sentry;
 using Sentry.AspNetCore;
 using Shoko.Abstractions.Core;
+using Shoko.Abstractions.Core.Exceptions;
 using Shoko.Abstractions.Extensions;
 using Shoko.Server.Plugin;
 using Shoko.Server.Providers.AniDB.UDP.Exceptions;
@@ -121,7 +122,8 @@ public static partial class SentryInit
         typeof(FileNotFoundException),
         typeof(DirectoryNotFoundException),
         typeof(UnauthorizedAccessException),
-        typeof(HttpRequestException)
+        typeof(HttpRequestException),
+        typeof(DatabaseNotReadyException),
     };
 
     private static readonly HashSet<Type> _includedEvents = new()
@@ -220,7 +222,7 @@ public static partial class SentryInit
             assemblyName.StartsWith("System.", StringComparison.Ordinal) || assemblyName == "System" ||
             assemblyName.StartsWith("Microsoft.", StringComparison.Ordinal);
 
-    private static bool ExceptionAllowed(Exception? ex)
+    internal static bool ExceptionAllowed(Exception? ex)
     {
         while (true)
         {

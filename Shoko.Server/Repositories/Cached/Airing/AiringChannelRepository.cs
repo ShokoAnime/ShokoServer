@@ -50,7 +50,7 @@ public class AiringChannelRepository(DatabaseFactory databaseFactory) : BaseCach
     /// <param name="channelID">The ID of the channel.</param>
     /// <returns>The channel, or <c>null</c> when there is none.</returns>
     public AiringChannel? GetByChannelID(Guid channelID)
-        => _channelIDs!.GetOne(channelID);
+        => Ready(_channelIDs).GetOne(channelID);
 
     /// <summary>
     /// Gets the channel a name resolves to, in any spelling, among the channels
@@ -70,7 +70,7 @@ public class AiringChannelRepository(DatabaseFactory databaseFactory) : BaseCach
             return null;
 
         var key = (type, countryCode ?? string.Empty, AiringScheduleUtility.NormalizeChannelName(name));
-        return _names!.GetOne(key) ?? (useAliases ? _anyNames!.GetOne(key) : null);
+        return Ready(_names).GetOne(key) ?? (useAliases ? Ready(_anyNames).GetOne(key) : null);
     }
 
     /// <summary>
@@ -90,7 +90,7 @@ public class AiringChannelRepository(DatabaseFactory databaseFactory) : BaseCach
         if (string.IsNullOrWhiteSpace(name))
             return [];
 
-        return _anyNames!.GetMultiple((type, countryCode ?? string.Empty, AiringScheduleUtility.NormalizeChannelName(name)))
+        return Ready(_anyNames).GetMultiple((type, countryCode ?? string.Empty, AiringScheduleUtility.NormalizeChannelName(name)))
             .OrderBy(c => c.Name, StringComparer.Ordinal)
             .ToList();
     }
@@ -110,7 +110,7 @@ public class AiringChannelRepository(DatabaseFactory databaseFactory) : BaseCach
         if (string.IsNullOrWhiteSpace(name))
             return [];
 
-        return _namesInAnyCountry!.GetMultiple((type, AiringScheduleUtility.NormalizeChannelName(name)))
+        return Ready(_namesInAnyCountry).GetMultiple((type, AiringScheduleUtility.NormalizeChannelName(name)))
             .OrderBy(c => c.CountryCode, StringComparer.Ordinal)
             .ToList();
     }
@@ -130,7 +130,7 @@ public class AiringChannelRepository(DatabaseFactory databaseFactory) : BaseCach
         if (string.IsNullOrWhiteSpace(name))
             return [];
 
-        return _anyNamesInAnyCountry!.GetMultiple((type, AiringScheduleUtility.NormalizeChannelName(name)))
+        return Ready(_anyNamesInAnyCountry).GetMultiple((type, AiringScheduleUtility.NormalizeChannelName(name)))
             .OrderBy(c => c.CountryCode, StringComparer.Ordinal)
             .ToList();
     }

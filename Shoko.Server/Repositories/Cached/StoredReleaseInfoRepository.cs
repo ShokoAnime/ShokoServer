@@ -48,7 +48,7 @@ public class StoredReleaseInfoRepository(DatabaseFactory databaseFactory, IServi
 
     public IReadOnlyList<StoredReleaseInfo> GetByEd2k(string ed2k)
         => !string.IsNullOrWhiteSpace(ed2k)
-            ? _ed2k!.GetMultiple(ed2k)
+            ? Ready(_ed2k).GetMultiple(ed2k)
             : [];
 
     public virtual StoredReleaseInfo? GetByEd2kAndFileSize(string ed2k, long fileSize)
@@ -56,17 +56,17 @@ public class StoredReleaseInfoRepository(DatabaseFactory databaseFactory, IServi
 
     public IReadOnlyList<StoredReleaseInfo> GetByGroupAndProviderIDs(string groupId, string source)
         => !string.IsNullOrEmpty(groupId) && !string.IsNullOrEmpty(source)
-            ? _groupIDs!.GetMultiple((groupId, source))
+            ? Ready(_groupIDs).GetMultiple((groupId, source))
             : [];
 
     public StoredReleaseInfo? GetByReleaseURI(string? releaseUri)
         => !string.IsNullOrEmpty(releaseUri)
-            ? _releaseURIs!.GetOne(releaseUri)
+            ? Ready(_releaseURIs).GetOne(releaseUri)
             : null;
 
     public IReadOnlyList<StoredReleaseInfo> GetAllByReleaseURI(string? releaseUri)
         => !string.IsNullOrEmpty(releaseUri)
-            ? _releaseURIs!.GetMultiple(releaseUri)
+            ? Ready(_releaseURIs).GetMultiple(releaseUri)
             : [];
 
     /// <summary>
@@ -76,7 +76,7 @@ public class StoredReleaseInfoRepository(DatabaseFactory databaseFactory, IServi
     /// <param name="id">The entry.</param>
     /// <returns>The releases.</returns>
     public IReadOnlyList<StoredReleaseInfo> GetByMetadataID(MetadataGuid id)
-        => _metadataIDs!.GetMultiple(id);
+        => Ready(_metadataIDs).GetMultiple(id);
 
     public IReadOnlyList<StoredReleaseInfo> GetByAnidbEpisodeID(int episodeId)
         => episodeId > 0

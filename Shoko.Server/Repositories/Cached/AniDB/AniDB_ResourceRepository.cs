@@ -27,7 +27,7 @@ public class AniDB_ResourceRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="animeID">The AniDB anime ID.</param>
     /// <returns>The anime's own resources.</returns>
     public List<AniDB_Resource> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID)
+        => Ready(_animeIDs).GetMultiple(animeID)
             .Where(a => a.EpisodeID is null)
             .OrderBy(a => a.Ordering)
             .ToList();
@@ -38,7 +38,7 @@ public class AniDB_ResourceRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="animeID">The AniDB anime ID.</param>
     /// <returns>Every resource row kept for the anime.</returns>
     public List<AniDB_Resource> GetAllByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID);
+        => Ready(_animeIDs).GetMultiple(animeID);
 
     /// <summary>
     ///   The resources of an episode, in AniDB's order.
@@ -46,7 +46,7 @@ public class AniDB_ResourceRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="episodeID">The AniDB episode ID.</param>
     /// <returns>The episode's resources.</returns>
     public List<AniDB_Resource> GetByEpisodeID(int episodeID)
-        => _episodeIDs!.GetMultiple(episodeID)
+        => Ready(_episodeIDs).GetMultiple(episodeID)
             .OrderBy(a => a.Ordering)
             .ToList();
 }

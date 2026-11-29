@@ -26,5 +26,5 @@ public class Metadata_Studio_EntryRepository(DatabaseFactory databaseFactory) : 
     /// <param name="studioID">The store's ID for it.</param>
     /// <returns>The rows, in no particular order.</returns>
     public IReadOnlyList<Metadata_Studio_Entry> GetByStudioID(int studioID)
-        => studioID is 0 ? [] : _studioIDs!.GetMultiple(studioID);
+        => studioID is 0 ? [] : Ready(_studioIDs).GetMultiple(studioID);
 }

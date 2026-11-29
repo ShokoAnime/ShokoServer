@@ -34,11 +34,11 @@ public class ShokoImageRepository(DatabaseFactory databaseFactory) : BaseCachedR
     }
 
     public ShokoImage? GetByLocalID(int localID)
-        => _localImageID!.GetOne(localID);
+        => Ready(_localImageID).GetOne(localID);
 
     public IReadOnlyList<ShokoImage> GetByPrimaryImageID(Guid imageId)
     {
-        var images = _linkedPrimaryImageID!.GetMultiple(imageId);
+        var images = Ready(_linkedPrimaryImageID).GetMultiple(imageId);
         if (GetByIDUnsafe(imageId) is not { } primaryImage || primaryImage.PrimaryID != imageId)
             return images;
 

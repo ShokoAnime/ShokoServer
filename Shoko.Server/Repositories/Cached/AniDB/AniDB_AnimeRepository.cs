@@ -17,5 +17,5 @@ public class AniDB_AnimeRepository(DatabaseFactory databaseFactory) : BaseCached
     }
 
     public AniDB_Anime? GetByAnimeID(int animeID)
-        => _animeIDs!.GetOne(animeID);
+        => Ready(_animeIDs).GetOne(animeID);
 }

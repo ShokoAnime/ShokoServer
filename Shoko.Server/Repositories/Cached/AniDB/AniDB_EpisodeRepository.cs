@@ -33,10 +33,10 @@ public class AniDB_EpisodeRepository(DatabaseFactory databaseFactory) : BaseCach
     }
 
     public virtual AniDB_Episode? GetByEpisodeID(int episodeID)
-        => episodeID is not > 0 ? null : _episodesIDs!.GetOne(episodeID);
+        => episodeID is not > 0 ? null : Ready(_episodesIDs).GetOne(episodeID);
 
     public IReadOnlyList<AniDB_Episode> GetByAnimeID(int animeID)
-        => animeID is not > 0 ? [] : _animeIDs!.GetMultiple(animeID);
+        => animeID is not > 0 ? [] : Ready(_animeIDs).GetMultiple(animeID);
 
     public IReadOnlyList<AniDB_Episode> GetForDate(DateTime startDate, DateTime endDate)
         => Cache.GetAll().Where(a => a.GetAirDateAsDate() is { } date && date >= startDate && date <= endDate).ToList();

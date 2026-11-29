@@ -22,8 +22,8 @@ public class CrossRef_AniDB_MALRepository(DatabaseFactory databaseFactory) : Bas
     }
 
     public IReadOnlyList<CrossRef_AniDB_MAL> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID).ToList();
+        => Ready(_animeIDs).GetMultiple(animeID).ToList();
 
     public IReadOnlyList<CrossRef_AniDB_MAL> GetByMALID(int malID)
-        => _malIDs!.GetMultiple(malID);
+        => Ready(_malIDs).GetMultiple(malID);
 }

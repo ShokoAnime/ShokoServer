@@ -62,11 +62,11 @@ public class AnimeGroup_UserRepository(DatabaseFactory databaseFactory) : BaseCa
         => _writeLocks[(int)((uint)HashCode.Combine(userID, groupID) % (uint)_writeLocks.Length)];
 
     public AnimeGroup_User? GetByUserAndGroupID(int userID, int groupID)
-        => _userGroupIDs!.GetOne((userID, groupID));
+        => Ready(_userGroupIDs).GetOne((userID, groupID));
 
     public List<AnimeGroup_User> GetByUserID(int userID)
-        => _userIDs!.GetMultiple(userID);
+        => Ready(_userIDs).GetMultiple(userID);
 
     public List<AnimeGroup_User> GetByGroupID(int groupID)
-        => _groupIDs!.GetMultiple(groupID);
+        => Ready(_groupIDs).GetMultiple(groupID);
 }

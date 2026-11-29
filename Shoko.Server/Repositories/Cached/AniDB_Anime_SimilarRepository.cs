@@ -26,7 +26,7 @@ public class AniDB_Anime_SimilarRepository(DatabaseFactory databaseFactory) : Ba
     /// AniDB's own order.
     /// </summary>
     public List<AniDB_Anime_Similar> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID)
+        => Ready(_animeIDs).GetMultiple(animeID)
             .OrderBy(a => a.Ordering)
             .ToList();
 
@@ -36,7 +36,7 @@ public class AniDB_Anime_SimilarRepository(DatabaseFactory databaseFactory) : Ba
     /// collection.
     /// </summary>
     public List<AniDB_Anime_Similar> GetBySimilarAnimeID(int similarAnimeID)
-        => _similarAnimeIDs!.GetMultiple(similarAnimeID)
+        => Ready(_similarAnimeIDs).GetMultiple(similarAnimeID)
             .OrderByDescending(a => a.Total is 0 ? 0 : a.Approval / (double)a.Total)
             .ToList();
 }

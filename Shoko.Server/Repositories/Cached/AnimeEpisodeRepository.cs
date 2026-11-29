@@ -44,10 +44,10 @@ public class AnimeEpisodeRepository(DatabaseFactory databaseFactory) : BaseCache
     }
 
     public List<AnimeEpisode> GetBySeriesID(int seriesID)
-        => _seriesIDs!.GetMultiple(seriesID);
+        => Ready(_seriesIDs).GetMultiple(seriesID);
 
     public AnimeEpisode? GetByAniDBEpisodeID(int episodeID)
-        => _anidbEpisodeIDs!.GetOne(episodeID);
+        => Ready(_anidbEpisodeIDs).GetOne(episodeID);
 
     /// <summary>
     /// Get the AnimeEpisode

@@ -293,5 +293,5 @@ public class AnimeGroupRepository(
     }
 
     public List<AnimeGroup> GetByParentID(int parentID)
-        => parentID <= 0 ? [] : _parentIDs!.GetMultiple(parentID);
+        => parentID <= 0 ? [] : Ready(_parentIDs).GetMultiple(parentID);
 }

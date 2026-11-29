@@ -34,7 +34,7 @@ public abstract class BaseCrossRef_AniDB_MetadataRepository<TRow>(DatabaseFactor
     /// <param name="source">One source, or every source when left out.</param>
     /// <returns>The links, in the order they were stored.</returns>
     public IReadOnlyList<TRow> GetByAnidbAnimeID(int anidbAnimeID, MetadataSource? source = null)
-        => Filter(_anidbAnimeIDs!.GetMultiple(anidbAnimeID), source);
+        => Filter(Ready(_anidbAnimeIDs).GetMultiple(anidbAnimeID), source);
 
     /// <summary>
     /// Every link at this level pointing at one of a provider's entries.
@@ -43,7 +43,7 @@ public abstract class BaseCrossRef_AniDB_MetadataRepository<TRow>(DatabaseFactor
     /// <param name="providerID">The provider's own ID for it.</param>
     /// <returns>The links, in the order they were stored.</returns>
     public IReadOnlyList<TRow> GetByProviderID(MetadataSource source, string providerID)
-        => string.IsNullOrEmpty(providerID) ? [] : _providerIDs!.GetMultiple((source, providerID));
+        => string.IsNullOrEmpty(providerID) ? [] : Ready(_providerIDs).GetMultiple((source, providerID));
 
     /// <summary>
     /// Every link sitting in one entry's slot, in the order they sit in.
@@ -114,7 +114,7 @@ public class CrossRef_AniDB_Metadata_MovieRepository(DatabaseFactory databaseFac
     /// <param name="source">One source, or every source when left out.</param>
     /// <returns>The links, in the order they were stored.</returns>
     public IReadOnlyList<CrossRef_AniDB_Metadata_Movie> GetByAnidbEpisodeID(int anidbEpisodeID, MetadataSource? source = null)
-        => anidbEpisodeID is 0 ? [] : Filter(_anidbEpisodeIDs!.GetMultiple(anidbEpisodeID), source);
+        => anidbEpisodeID is 0 ? [] : Filter(Ready(_anidbEpisodeIDs).GetMultiple(anidbEpisodeID), source);
 
     /// <inheritdoc />
     internal override IReadOnlyList<CrossRef_AniDB_Metadata_Movie> GetBySlot((MetadataSource Source, int AnidbAnimeID, int AnidbEpisodeID) slot)
@@ -149,7 +149,7 @@ public class CrossRef_AniDB_Metadata_EpisodeRepository(DatabaseFactory databaseF
     /// <param name="providerParentID">The provider's own ID for it.</param>
     /// <returns>The links, in the order they were stored.</returns>
     public IReadOnlyList<CrossRef_AniDB_Metadata_Episode> GetByProviderParentID(MetadataSource source, string providerParentID)
-        => string.IsNullOrEmpty(providerParentID) ? [] : _providerParentIDs!.GetMultiple((source, providerParentID));
+        => string.IsNullOrEmpty(providerParentID) ? [] : Ready(_providerParentIDs).GetMultiple((source, providerParentID));
 
     /// <summary>
     /// Every link an episode has.
@@ -158,7 +158,7 @@ public class CrossRef_AniDB_Metadata_EpisodeRepository(DatabaseFactory databaseF
     /// <param name="source">One source, or every source when left out.</param>
     /// <returns>The links, in the order they were stored.</returns>
     public IReadOnlyList<CrossRef_AniDB_Metadata_Episode> GetByAnidbEpisodeID(int anidbEpisodeID, MetadataSource? source = null)
-        => anidbEpisodeID is 0 ? [] : Filter(_anidbEpisodeIDs!.GetMultiple(anidbEpisodeID), source);
+        => anidbEpisodeID is 0 ? [] : Filter(Ready(_anidbEpisodeIDs).GetMultiple(anidbEpisodeID), source);
 
     /// <inheritdoc />
     internal override IReadOnlyList<CrossRef_AniDB_Metadata_Episode> GetBySlot((MetadataSource Source, int AnidbAnimeID, int AnidbEpisodeID) slot)

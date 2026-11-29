@@ -24,7 +24,7 @@ public class AniDB_GroupStatusRepository(
         => _animeIDs = Cache.CreateIndex(a => a.AnimeID);
 
     public virtual List<AniDB_GroupStatus> GetByAnimeID(int id)
-        => _animeIDs!.GetMultiple(id);
+        => Ready(_animeIDs).GetMultiple(id);
 
     /// <summary>
     /// Gets the cached group release statuses for multiple anime in a single batched lookup.
@@ -36,7 +36,7 @@ public class AniDB_GroupStatusRepository(
         var result = new Dictionary<int, List<AniDB_GroupStatus>>();
         foreach (var id in animeIDs.Distinct())
         {
-            var statuses = _animeIDs!.GetMultiple(id);
+            var statuses = Ready(_animeIDs).GetMultiple(id);
             if (statuses.Count > 0)
                 result[id] = statuses;
         }
@@ -46,7 +46,7 @@ public class AniDB_GroupStatusRepository(
 
     public void DeleteForAnime(int animeid)
     {
-        Delete(_animeIDs!.GetMultiple(animeid));
+        Delete(Ready(_animeIDs).GetMultiple(animeid));
 
         _scheduler.RunAfterCurrent<RefreshAnimeStatsJob>(j => j.AnimeID = animeid).GetAwaiter().GetResult();
     }

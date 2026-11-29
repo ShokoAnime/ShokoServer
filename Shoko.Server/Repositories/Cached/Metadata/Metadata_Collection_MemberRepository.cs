@@ -42,7 +42,7 @@ public class Metadata_Collection_MemberRepository(DatabaseFactory databaseFactor
     public IReadOnlyList<Metadata_Collection_Member> GetByCollectionID(MetadataSource source, string collectionID)
         => string.IsNullOrEmpty(collectionID)
             ? []
-            : [.. _collectionIDs!.GetMultiple((source, collectionID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_Collection_MemberID)];
+            : [.. Ready(_collectionIDs).GetMultiple((source, collectionID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_Collection_MemberID)];
 
     /// <summary>
     ///   Every row naming one series or movie as a member.
@@ -50,5 +50,5 @@ public class Metadata_Collection_MemberRepository(DatabaseFactory databaseFactor
     /// <param name="member">The series or movie.</param>
     /// <returns>The rows, in no particular order.</returns>
     public IReadOnlyList<Metadata_Collection_Member> GetByMember(MetadataGuid member)
-        => _memberIDs!.GetMultiple((member.Source, member.EntityType, member.ID));
+        => Ready(_memberIDs).GetMultiple((member.Source, member.EntityType, member.ID));
 }

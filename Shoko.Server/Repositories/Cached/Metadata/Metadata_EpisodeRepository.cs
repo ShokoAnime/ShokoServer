@@ -39,7 +39,7 @@ public class Metadata_EpisodeRepository(DatabaseFactory databaseFactory) : Metad
     /// <param name="seriesID">The source's ID for the series.</param>
     /// <returns>The episodes, in no particular order.</returns>
     public IReadOnlyList<Metadata_Episode> GetBySeriesID(MetadataSource source, string seriesID)
-        => string.IsNullOrEmpty(seriesID) ? [] : _seriesIDs!.GetMultiple((source, seriesID));
+        => string.IsNullOrEmpty(seriesID) ? [] : Ready(_seriesIDs).GetMultiple((source, seriesID));
 
     /// <summary>
     ///   Every episode in one season.
@@ -48,5 +48,5 @@ public class Metadata_EpisodeRepository(DatabaseFactory databaseFactory) : Metad
     /// <param name="seasonID">The source's ID for the season.</param>
     /// <returns>The episodes, in no particular order.</returns>
     public IReadOnlyList<Metadata_Episode> GetBySeasonID(MetadataSource source, string seasonID)
-        => string.IsNullOrEmpty(seasonID) ? [] : _seasonIDs!.GetMultiple((source, seasonID));
+        => string.IsNullOrEmpty(seasonID) ? [] : Ready(_seasonIDs).GetMultiple((source, seasonID));
 }

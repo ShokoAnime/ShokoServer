@@ -33,6 +33,6 @@ public class CustomTagRepository(DatabaseFactory databaseFactory) : BaseCachedRe
 
     public CustomTag? GetByTagName(string? tagName)
         => !string.IsNullOrWhiteSpace(tagName)
-            ? _names!.GetOne(tagName)
+            ? Ready(_names).GetOne(tagName)
             : null;
 }

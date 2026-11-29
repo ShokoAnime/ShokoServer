@@ -29,15 +29,15 @@ public class StoredRelocationPresetRepository(DatabaseFactory databaseFactory) :
 
     public StoredRelocationPreset? GetByName(string? scriptName)
         => !string.IsNullOrEmpty(scriptName)
-            ? _names!.GetOne(scriptName)
+            ? Ready(_names).GetOne(scriptName)
             : null;
 
     public StoredRelocationPreset? GetByPresetID(Guid presetID)
-        => _presetIDs!.GetOne(presetID);
+        => Ready(_presetIDs).GetOne(presetID);
 
     public IReadOnlyList<StoredRelocationPreset> GetByProviderID(Guid providerID)
-        => _providerIDs!.GetMultiple(providerID);
+        => Ready(_providerIDs).GetMultiple(providerID);
 
     public StoredRelocationPreset? GetDefault()
-        => _isDefault!.GetOne(true);
+        => Ready(_isDefault).GetOne(true);
 }

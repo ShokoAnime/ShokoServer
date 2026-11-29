@@ -23,13 +23,13 @@ public class AniDB_Anime_TagRepository(DatabaseFactory databaseFactory) : BaseCa
     }
 
     public AniDB_Anime_Tag? GetByAnimeIDAndTagID(int animeID, int tagID)
-        => _animeIDs!.GetMultiple(animeID).FirstOrDefault(a => a.TagID == tagID);
+        => Ready(_animeIDs).GetMultiple(animeID).FirstOrDefault(a => a.TagID == tagID);
 
     public List<AniDB_Anime_Tag> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID);
+        => Ready(_animeIDs).GetMultiple(animeID);
 
     public List<AniDB_Anime_Tag> GetByTagID(int tagID)
-        => _tagIDs!.GetMultiple(tagID);
+        => Ready(_tagIDs).GetMultiple(tagID);
 
     /// <summary>
     /// Gets all the anime tags, but only if we have the anime locally

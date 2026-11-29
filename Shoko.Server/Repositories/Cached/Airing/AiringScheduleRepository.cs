@@ -47,7 +47,7 @@ public class AiringScheduleRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="scheduleID">The public ID of the schedule.</param>
     /// <returns>The schedule, or <c>null</c> when there is none.</returns>
     public AiringSchedule? GetByScheduleID(Guid scheduleID)
-        => _scheduleIDs!.GetOne(scheduleID);
+        => Ready(_scheduleIDs).GetOne(scheduleID);
 
     /// <summary>
     /// Gets every schedule for a series, whatever season they are narrowed to.
@@ -58,7 +58,7 @@ public class AiringScheduleRepository(DatabaseFactory databaseFactory) : BaseCac
     public IReadOnlyList<AiringSchedule> GetBySeriesID(MetadataSource seriesSource, string seriesID)
         => string.IsNullOrEmpty(seriesID)
             ? []
-            : _seriesKeys!.GetMultiple((seriesSource, seriesID))
+            : Ready(_seriesKeys).GetMultiple((seriesSource, seriesID))
                 .OrderBy(a => a.ProviderName, StringComparer.Ordinal)
                 .ThenBy(a => a.Key, StringComparer.Ordinal)
                 .ToList();
@@ -75,7 +75,7 @@ public class AiringScheduleRepository(DatabaseFactory databaseFactory) : BaseCac
     public IReadOnlyList<AiringSchedule> GetBySeriesIDAndSeasonID(MetadataSource seriesSource, string seriesID, string? seasonID)
         => string.IsNullOrEmpty(seriesID)
             ? []
-            : _seriesSeasonKeys!.GetMultiple((seriesSource, seriesID, seasonID ?? string.Empty))
+            : Ready(_seriesSeasonKeys).GetMultiple((seriesSource, seriesID, seasonID ?? string.Empty))
                 .OrderBy(a => a.ProviderName, StringComparer.Ordinal)
                 .ThenBy(a => a.Key, StringComparer.Ordinal)
                 .ToList();
@@ -87,7 +87,7 @@ public class AiringScheduleRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="providerID">The ID of the provider.</param>
     /// <returns>The schedules, ordered by series and key.</returns>
     public IReadOnlyList<AiringSchedule> GetByProviderID(Guid providerID)
-        => _providerIDs!.GetMultiple(providerID)
+        => Ready(_providerIDs).GetMultiple(providerID)
             .OrderBy(a => a.SeriesSource)
             .ThenBy(a => a.SeriesID, StringComparer.Ordinal)
             .ThenBy(a => a.Key, StringComparer.Ordinal)
@@ -99,7 +99,7 @@ public class AiringScheduleRepository(DatabaseFactory databaseFactory) : BaseCac
     /// <param name="channelID">The ID of the channel.</param>
     /// <returns>The schedules, ordered by series and key.</returns>
     public IReadOnlyList<AiringSchedule> GetByChannelID(Guid channelID)
-        => _channelIDs!.GetMultiple(channelID)
+        => Ready(_channelIDs).GetMultiple(channelID)
             .OrderBy(a => a.SeriesSource)
             .ThenBy(a => a.SeriesID, StringComparer.Ordinal)
             .ThenBy(a => a.Key, StringComparer.Ordinal)

@@ -34,5 +34,5 @@ public class AniDB_Anime_StartSeasonOverrideRepository(DatabaseFactory databaseF
     /// <param name="animeID">The AniDB anime ID.</param>
     /// <returns>The override, or <c>null</c> when none is set.</returns>
     public virtual AniDB_Anime_StartSeasonOverride? GetByAnimeID(int animeID)
-        => _animeIDs!.GetOne(animeID);
+        => Ready(_animeIDs).GetOne(animeID);
 }

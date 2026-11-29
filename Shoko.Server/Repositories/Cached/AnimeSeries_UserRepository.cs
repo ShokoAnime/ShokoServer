@@ -24,11 +24,11 @@ public class AnimeSeries_UserRepository(DatabaseFactory databaseFactory) : BaseC
     }
 
     public AnimeSeries_User? GetByUserAndSeriesID(int userID, int seriesID)
-        => _userSeriesIDs!.GetOne((userID, seriesID));
+        => Ready(_userSeriesIDs).GetOne((userID, seriesID));
 
     public List<AnimeSeries_User> GetByUserID(int userID)
-        => _userIDs!.GetMultiple(userID);
+        => Ready(_userIDs).GetMultiple(userID);
 
     public List<AnimeSeries_User> GetBySeriesID(int seriesID)
-        => _seriesIDs!.GetMultiple(seriesID);
+        => Ready(_seriesIDs).GetMultiple(seriesID);
 }

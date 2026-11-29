@@ -25,14 +25,14 @@ public class AniDB_Anime_Character_CreatorRepository(DatabaseFactory databaseFac
     }
 
     public IReadOnlyList<AniDB_Anime_Character_Creator> GetByAnimeID(int animeID)
-        => _animeIDs!.GetMultiple(animeID);
+        => Ready(_animeIDs).GetMultiple(animeID);
 
     public IReadOnlyList<AniDB_Anime_Character_Creator> GetByCharacterID(int characterID)
-        => _characterIDs!.GetMultiple(characterID);
+        => Ready(_characterIDs).GetMultiple(characterID);
 
     public IReadOnlyList<AniDB_Anime_Character_Creator> GetByCharacterIDAndAnimeID(int characterID, int animeID)
         => GetByCharacterID(characterID).Where(a => a.AnimeID == animeID).ToList();
 
     public IReadOnlyList<AniDB_Anime_Character_Creator> GetByCreatorID(int creatorID)
-        => _creatorIDs!.GetMultiple(creatorID);
+        => Ready(_creatorIDs).GetMultiple(creatorID);
 }

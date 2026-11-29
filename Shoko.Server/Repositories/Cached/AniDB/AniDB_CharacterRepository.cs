@@ -25,7 +25,7 @@ public class AniDB_CharacterRepository(DatabaseFactory databaseFactory) : BaseCa
     }
 
     public AniDB_Character? GetByCharacterID(int characterID)
-        => _characterIDs!.GetOne(characterID);
+        => Ready(_characterIDs).GetOne(characterID);
 
     public AniDB_Character? GetByName(string creatorName)
     {

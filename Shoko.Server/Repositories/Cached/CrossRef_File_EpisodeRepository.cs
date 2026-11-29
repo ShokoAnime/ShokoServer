@@ -64,11 +64,11 @@ public class CrossRef_File_EpisodeRepository(
     }
 
     public virtual IReadOnlyList<CrossRef_File_Episode> GetByEd2k(string ed2k)
-        => _ed2k!.GetMultiple(ed2k).OrderBy(a => a.EpisodeOrder).ToList();
+        => Ready(_ed2k).GetMultiple(ed2k).OrderBy(a => a.EpisodeOrder).ToList();
 
     public IReadOnlyList<CrossRef_File_Episode> GetByAnimeID(int animeID)
-        => _anidbAnimeIDs!.GetMultiple(animeID);
+        => Ready(_anidbAnimeIDs).GetMultiple(animeID);
 
     public IReadOnlyList<CrossRef_File_Episode> GetByEpisodeID(int episodeID)
-        => _anidbEpisodeIDs!.GetMultiple(episodeID);
+        => Ready(_anidbEpisodeIDs).GetMultiple(episodeID);
 }

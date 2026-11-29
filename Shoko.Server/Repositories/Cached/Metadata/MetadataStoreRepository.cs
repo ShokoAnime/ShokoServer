@@ -57,7 +57,7 @@ public abstract class MetadataEntryRowRepository<T>(DatabaseFactory databaseFact
     /// <param name="entry">The entry.</param>
     /// <returns>The rows, in the order they were given.</returns>
     public IReadOnlyList<T> GetByEntry(MetadataGuid entry)
-        => [.. _entries!.GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.RowID)];
+        => [.. Ready(_entries).GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.RowID)];
 }
 
 /// <summary>
@@ -101,7 +101,7 @@ public abstract class MetadataSourceRowRepository<T>(DatabaseFactory databaseFac
     /// <param name="providerID">The source's ID.</param>
     /// <returns>The row, or <c>null</c> when there is none.</returns>
     public T? GetByProviderID(MetadataSource source, string providerID)
-        => string.IsNullOrEmpty(providerID) ? null : _providerIDs!.GetOne((source, providerID));
+        => string.IsNullOrEmpty(providerID) ? null : Ready(_providerIDs).GetOne((source, providerID));
 
     /// <summary>
     ///   Every row a source has.
@@ -109,5 +109,5 @@ public abstract class MetadataSourceRowRepository<T>(DatabaseFactory databaseFac
     /// <param name="source">The source.</param>
     /// <returns>The rows, in no particular order.</returns>
     public IReadOnlyList<T> GetBySource(MetadataSource source)
-        => _sources!.GetMultiple(source);
+        => Ready(_sources).GetMultiple(source);
 }

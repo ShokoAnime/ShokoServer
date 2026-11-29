@@ -47,11 +47,11 @@ public class AnimeEpisode_UserRepository(DatabaseFactory databaseFactory) : Base
     }
 
     public AnimeEpisode_User? GetByUserAndEpisodeID(int userID, int episodeID)
-        => _userEpisodeIDs!.GetOne((userID, episodeID));
+        => Ready(_userEpisodeIDs).GetOne((userID, episodeID));
 
     public IReadOnlyList<AnimeEpisode_User> GetByUserID(int userid)
-        => _userIDs!.GetMultiple(userid);
+        => Ready(_userIDs).GetMultiple(userid);
 
     public IReadOnlyList<AnimeEpisode_User> GetByEpisodeID(int episodeID)
-        => _episodeIDs!.GetMultiple(episodeID);
+        => Ready(_episodeIDs).GetMultiple(episodeID);
 }

@@ -28,7 +28,7 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
         if (string.IsNullOrEmpty(token) || !Guid.TryParse(token, out var guid))
             return null;
 
-        var tokens = _tokens!.GetMultiple(guid.ToString("D").ToLowerInvariant().Trim()).ToList();
+        var tokens = Ready(_tokens).GetMultiple(guid.ToString("D").ToLowerInvariant().Trim()).ToList();
         var auth = tokens.FirstOrDefault();
         if (tokens.Count > 1)
         {
@@ -73,7 +73,7 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
 
     public bool DeleteAllWithUserID(int id)
     {
-        var ids = _userIDs!.GetMultiple(id);
+        var ids = Ready(_userIDs).GetMultiple(id);
         ids.ForEach(Delete);
         return ids.Count > 0;
     }
@@ -83,16 +83,16 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
         if (string.IsNullOrEmpty(token))
             return false;
 
-        var tokens = _tokens!.GetMultiple(token);
+        var tokens = Ready(_tokens).GetMultiple(token);
         Delete(tokens);
         return tokens.Count > 0;
     }
 
     public IReadOnlyList<AuthTokens> GetAllByToken(string token)
-        => _tokens!.GetMultiple(token);
+        => Ready(_tokens).GetMultiple(token);
 
     public IReadOnlyList<AuthTokens> GetByUserID(int userID)
-        => _userIDs!.GetMultiple(userID);
+        => Ready(_userIDs).GetMultiple(userID);
 
     public AuthTokens CreateNewApiKey(ShokoUser user, string device)
         => CreateNewApiKey(user, device, out _, out _);
@@ -110,7 +110,7 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
     public AuthTokens CreateNewApiKey(ShokoUser user, string device, out bool created, out IReadOnlyList<AuthTokens> removedDuplicates)
     {
         created = false;
-        var allTokensForUser = _userIDs!.GetMultiple(user.ID);
+        var allTokensForUser = Ready(_userIDs).GetMultiple(user.ID);
         var existingTokens = allTokensForUser
             .Where(a => !a.ExpiresAt.HasValue && !string.IsNullOrEmpty(a.Token) && a.DeviceName.Trim().Equals(device.Trim(), StringComparison.InvariantCultureIgnoreCase))
             .ToList();

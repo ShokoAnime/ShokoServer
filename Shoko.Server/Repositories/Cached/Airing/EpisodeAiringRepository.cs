@@ -49,7 +49,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
     /// <param name="scheduleID">The local database ID of the schedule.</param>
     /// <returns>The airings, ordered by their current slot.</returns>
     public IReadOnlyList<EpisodeAiring> GetByScheduleID(int scheduleID)
-        => _scheduleIDs!.GetMultiple(scheduleID)
+        => Ready(_scheduleIDs).GetMultiple(scheduleID)
             .OrderBy(a => a.AiredAt ?? a.OriginalAiredAt ?? DateTime.MaxValue)
             .ThenBy(a => a.Key, StringComparer.Ordinal)
             .ToList();
@@ -61,7 +61,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
     /// <param name="sequenceNumber">The place on the line, counted from <c>1</c>.</param>
     /// <returns>The airings, ordered by their current slot.</returns>
     public IReadOnlyList<EpisodeAiring> GetByScheduleIDAndSequenceNumber(int scheduleID, int sequenceNumber)
-        => _sequenceNumbers!.GetMultiple((scheduleID, sequenceNumber))
+        => Ready(_sequenceNumbers).GetMultiple((scheduleID, sequenceNumber))
             .OrderBy(a => a.AiredAt ?? a.OriginalAiredAt ?? DateTime.MaxValue)
             .ThenBy(a => a.Key, StringComparer.Ordinal)
             .ToList();
@@ -76,7 +76,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
     public IReadOnlyList<EpisodeAiring> GetByEpisodeID(MetadataSource episodeSource, string episodeID)
         => string.IsNullOrEmpty(episodeID)
             ? []
-            : _episodeKeys!.GetMultiple((episodeSource, episodeID))
+            : Ready(_episodeKeys).GetMultiple((episodeSource, episodeID))
                 .OrderBy(a => a.AiredAt ?? a.OriginalAiredAt ?? DateTime.MaxValue)
                 .ThenBy(a => a.EpisodeAiringID)
                 .ToList();
@@ -87,7 +87,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
     /// <param name="linkedToID">The local database ID of the link head.</param>
     /// <returns>The members, ordered by their local database ID, so the head comes first.</returns>
     public IReadOnlyList<EpisodeAiring> GetByLinkedToID(int linkedToID)
-        => _linkHeads!.GetMultiple(linkedToID)
+        => Ready(_linkHeads).GetMultiple(linkedToID)
             .OrderBy(a => a.EpisodeAiringID)
             .ToList();
 
@@ -104,7 +104,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
         ArgumentOutOfRangeException.ThrowIfLessThan(to, from);
 
         return EnumerateDays(from, to)
-            .SelectMany(day => _dayBuckets!.GetMultiple(day))
+            .SelectMany(day => Ready(_dayBuckets).GetMultiple(day))
             .DistinctBy(a => a.EpisodeAiringID)
             .OrderBy(a => a.AiredAt ?? a.OriginalAiredAt ?? DateTime.MaxValue)
             .ThenBy(a => a.EpisodeAiringID)
@@ -124,7 +124,7 @@ public class EpisodeAiringRepository(DatabaseFactory databaseFactory) : BaseCach
         ArgumentOutOfRangeException.ThrowIfLessThan(to, from);
 
         return EnumerateDays(from, to)
-            .SelectMany(day => _delayedDayBuckets!.GetMultiple(day))
+            .SelectMany(day => Ready(_delayedDayBuckets).GetMultiple(day))
             .DistinctBy(a => a.EpisodeAiringID)
             .OrderBy(a => a.OriginalAiredAt ?? DateTime.MaxValue)
             .ThenBy(a => a.EpisodeAiringID)

@@ -35,5 +35,5 @@ public class AiringScheduleSweepStateRepository(DatabaseFactory databaseFactory)
     /// <param name="providerID">The ID of the provider.</param>
     /// <returns>The state, or <c>null</c> when the provider has never swept.</returns>
     public AiringScheduleSweepState? GetByProviderID(Guid providerID)
-        => _providerIDs!.GetOne(providerID);
+        => Ready(_providerIDs).GetOne(providerID);
 }

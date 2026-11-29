@@ -30,7 +30,7 @@ public class Metadata_SuggestionRepository(DatabaseFactory databaseFactory) : Me
     /// <param name="entry">The entry.</param>
     /// <returns>The suggestions, in the order they were given.</returns>
     public IReadOnlyList<Metadata_Suggestion> GetByBase(MetadataGuid entry)
-        => [.. _bases!.GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_SuggestionID)];
+        => [.. Ready(_bases).GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Ordering).ThenBy(row => row.Metadata_SuggestionID)];
 
     /// <summary>
     ///   Every suggestion pointing at an entry.
@@ -38,5 +38,5 @@ public class Metadata_SuggestionRepository(DatabaseFactory databaseFactory) : Me
     /// <param name="entry">The entry suggested.</param>
     /// <returns>The suggestions, oldest first.</returns>
     public IReadOnlyList<Metadata_Suggestion> GetBySuggested(MetadataGuid entry)
-        => [.. _suggested!.GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Metadata_SuggestionID)];
+        => [.. Ready(_suggested).GetMultiple((entry.Source, entry.EntityType, entry.ID)).OrderBy(row => row.Metadata_SuggestionID)];
 }

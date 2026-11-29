@@ -249,7 +249,7 @@ public class FilterPresetRepository(DatabaseFactory databaseFactory) : BaseCache
     }
 
     public IReadOnlyList<FilterPreset> GetByParentID(int parentID)
-        => _parentIDs!.GetMultiple(parentID);
+        => Ready(_parentIDs).GetMultiple(parentID);
 
     public FilterPreset? GetTopLevelFilter(int filterID)
     {

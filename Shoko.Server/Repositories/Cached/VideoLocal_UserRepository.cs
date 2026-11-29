@@ -24,11 +24,11 @@ public class VideoLocal_UserRepository(DatabaseFactory databaseFactory) : BaseCa
     }
 
     public IReadOnlyList<VideoLocal_User> GetByVideoLocalID(int videoLocalID)
-        => _videoLocalIDs!.GetMultiple(videoLocalID);
+        => Ready(_videoLocalIDs).GetMultiple(videoLocalID);
 
     public IReadOnlyList<VideoLocal_User> GetByUserID(int userID)
-        => _userIDs!.GetMultiple(userID);
+        => Ready(_userIDs).GetMultiple(userID);
 
     public VideoLocal_User? GetByUserAndVideoLocalID(int userID, int videoLocalID)
-        => _userVideoLocalIDs!.GetOne((userID, videoLocalID));
+        => Ready(_userVideoLocalIDs).GetOne((userID, videoLocalID));
 }

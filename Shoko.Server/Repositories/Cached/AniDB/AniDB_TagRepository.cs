@@ -42,16 +42,16 @@ public class AniDB_TagRepository(DatabaseFactory databaseFactory) : BaseCachedRe
     }
 
     public AniDB_Tag? GetByTagID(int tagID)
-        => _tagIDs!.GetOne(tagID);
+        => Ready(_tagIDs).GetOne(tagID);
 
     public IReadOnlyList<AniDB_Tag> GetByParentTagID(int parentTagID)
-        => (_parentTagIDs!.GetMultiple(parentTagID) ?? []).OrderBy(a => a.TagID).ToList();
+        => (Ready(_parentTagIDs).GetMultiple(parentTagID) ?? []).OrderBy(a => a.TagID).ToList();
 
     public IReadOnlyList<AniDB_Tag> GetByName(string name)
-        => _names!.GetMultiple(name);
+        => Ready(_names).GetMultiple(name);
 
     public IReadOnlyList<AniDB_Tag> GetBySourceName(string sourceName)
-        => _sourceNames!.GetMultiple(sourceName);
+        => Ready(_sourceNames).GetMultiple(sourceName);
 
     /// <summary>
     /// Gets all the tags, but only if we have the anime locally

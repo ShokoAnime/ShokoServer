@@ -29,7 +29,7 @@ public class ShokoImage_EntityRepository(DatabaseFactory databaseFactory) : Base
     }
 
     public IReadOnlyList<ShokoImage_Entity> GetByImageID(Guid imageId)
-        => _imageID!.GetMultiple(imageId);
+        => Ready(_imageID).GetMultiple(imageId);
 
     /// <summary>
     ///   Checks whether any link of an image matches a check, without copying
@@ -39,12 +39,12 @@ public class ShokoImage_EntityRepository(DatabaseFactory databaseFactory) : Base
     /// <param name="predicate">The check, run under the cache's read lock.</param>
     /// <returns><c>true</c> when a link matches.</returns>
     public bool AnyByImageID(Guid imageId, Func<ShokoImage_Entity, bool> predicate)
-        => _imageID!.Any(imageId, predicate);
+        => Ready(_imageID).Any(imageId, predicate);
 
     public IReadOnlyList<ShokoImage_Entity> GetByPrimaryImageID(Guid imageId)
     {
-        var xrefs = _imageID!.GetMultiple(imageId).Where(xref => xref.PrimaryImageID == imageId).ToList();
-        xrefs.AddRange(_linkedPrimaryImageID!.GetMultiple(imageId));
+        var xrefs = Ready(_imageID).GetMultiple(imageId).Where(xref => xref.PrimaryImageID == imageId).ToList();
+        xrefs.AddRange(Ready(_linkedPrimaryImageID).GetMultiple(imageId));
         return xrefs;
     }
 
@@ -52,11 +52,11 @@ public class ShokoImage_EntityRepository(DatabaseFactory databaseFactory) : Base
         => GetAll().Where(xref => xref.EntitySource == entitySource && xref.EntityType == entityType).ToList();
 
     public IReadOnlyList<ShokoImage_Entity> GetByEntity(MetadataSource entitySource, MetadataEntityType entityType, string entityID)
-        => _entitiesByID!.GetMultiple((entitySource, entityType, entityID));
+        => Ready(_entitiesByID).GetMultiple((entitySource, entityType, entityID));
 
     public IReadOnlyList<ShokoImage_Entity> GetByEntity(MetadataGuid entityID)
-        => _entitiesByID!.GetMultiple((entityID.Source, entityID.EntityType, entityID.ID));
+        => Ready(_entitiesByID).GetMultiple((entityID.Source, entityID.EntityType, entityID.ID));
 
     public IReadOnlyList<ShokoImage_Entity> GetByEntityForType(MetadataSource entitySource, MetadataEntityType entityType, string entityId, ImageEntityType imageType)
-        => _entitiesByID!.GetMultiple((entitySource, entityType, entityId)).Where(xref => xref.ImageType == imageType).ToList();
+        => Ready(_entitiesByID).GetMultiple((entitySource, entityType, entityId)).Where(xref => xref.ImageType == imageType).ToList();
 }
