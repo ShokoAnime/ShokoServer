@@ -754,6 +754,12 @@ public partial class FileSystemService(ILogger<FileSystemService> logger, IServi
                     // Faults the walk, which then says why.
                     throw;
                 }
+                catch (Exception ex) when (ex is DirectoryNotFoundException or FileNotFoundException)
+                {
+                    // Removed after it was listed, such as a folder another program
+                    // keeps rebuilding inside the managed folder: nothing to read.
+                    logger.LogDebug("Skipping {Path}, which was removed while being listed", inputValue);
+                }
                 catch (Exception ex)
                 {
                     // Treat a failing entry as a dead end rather than faulting the whole block -
