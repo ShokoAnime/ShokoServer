@@ -153,7 +153,9 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
             var existingCompressed = new FileInfo(destination);
             if (!existingCompressed.Exists || existingCompressed.LastWriteTimeUtc < file.LastWriteTimeUtc)
             {
-                using var zipArchive = new ZipArchive(File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read), ZipArchiveMode.Read);
+                // Its own using, so an archive the reader refuses is closed at once rather than left locked.
+                using var stream = File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var zipArchive = new ZipArchive(stream, ZipArchiveMode.Read);
                 if (zipArchive.Entries.FirstOrDefault(e => !string.IsNullOrEmpty(e.Name)) is { } entry)
                     WriteCompressed(entry.Open, destination);
             }
