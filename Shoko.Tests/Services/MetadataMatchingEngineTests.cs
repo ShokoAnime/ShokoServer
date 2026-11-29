@@ -189,6 +189,47 @@ public class MetadataMatchingEngineTests
         Assert.Equal("101", ordinary.Candidate?.ID.ID);
     }
 
+    // Only the last season's titles match exactly, so pass 1 settles it alone;
+    // the earlier seasons' long titles only come close, but their dates agree.
+    [Fact]
+    public void DateAndTitleWithinSeasons_KeepsTheSeasonsTheUnmatchedDatesPointTo()
+    {
+        string[] titles = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota"];
+        var anidb = titles.Select((title, index) => AnidbEpisode(index + 1, index + 1, _firstAired.AddDays(7 * index), title: title)).ToList();
+        var provider = titles
+            .Select((title, index) => ProviderEpisode(101 + index, index % 3 + 1, index / 3 + 1, _firstAired.AddDays(7 * index),
+                index < 6 ? $"{title}: The Long Way Round" : title))
+            .ToList();
+
+        var matches = Matcher().MatchEpisodes(anidb, provider, options: new EpisodeMatchOptions { Strategy = EpisodeMatchStrategy.DateAndTitleWithinSeasons });
+
+        Assert.Equal(provider.Select(episode => episode.ID.ID), matches.Select(match => match.Candidate?.ID.ID));
+    }
+
+    // The show's first season is another anime's, dated a year earlier, so an
+    // exact title there does not pull this anime's episode out of its season.
+    [Fact]
+    public void DateAndTitleWithinSeasons_KeepsATitleFromPullingAnEpisodeIntoAnotherSeason()
+    {
+        var anidb = new List<IAnidbEpisode>
+        {
+            AnidbEpisode(1, 1, _firstAired, title: "Alpha"),
+            AnidbEpisode(2, 2, _firstAired.AddDays(7), title: "Beta"),
+            AnidbEpisode(3, 3, _firstAired.AddDays(14), title: "Gamma"),
+        };
+        var provider = new List<IEpisode>
+        {
+            ProviderEpisode(101, 1, 1, _firstAired.AddYears(-1), "Gamma"),
+            ProviderEpisode(201, 1, 2, _firstAired, "Alpha"),
+            ProviderEpisode(202, 2, 2, _firstAired.AddDays(7), "Beta"),
+            ProviderEpisode(203, 3, 2, null),
+        };
+
+        var matches = Matcher().MatchEpisodes(anidb, provider, options: new EpisodeMatchOptions { Strategy = EpisodeMatchStrategy.DateAndTitleWithinSeasons });
+
+        Assert.Equal(["201", "202", "203"], matches.Select(match => match.Candidate?.ID.ID));
+    }
+
     #endregion
 
     #region Date, then number

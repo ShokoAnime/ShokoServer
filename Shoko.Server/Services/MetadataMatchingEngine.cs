@@ -1537,6 +1537,21 @@ public class MetadataMatchingEngine(
         if (!context.IsOva)
             currentSeasons.Add(0);
 
+        // A season dated within the strict window of an episode still unmatched
+        // stays too, so the seasons an earlier pass settled do not cut off the
+        // date evidence for the rest.
+        foreach (var pairing in context.Pairings)
+        {
+            if (pairing.Provider is not null || pairing.IsFixed || (!context.IsOva && pairing.Anidb.Type is not EpisodeType.Episode))
+                continue;
+
+            foreach (var candidate in context.GetPool(pairing.Anidb))
+            {
+                if (EpisodeMatchingUtility.CalculateAirDateProbability(pairing.Anidb.AirDate, candidate.AirDate) > 0)
+                    currentSeasons.Add(candidate.SeasonNumber ?? 0);
+            }
+        }
+
         _logger.LogTrace(
             "Filtering available episodes by the seasons currently in use. (Seasons: {Seasons}, Pass: {PassNumber}/4)",
             string.Join(", ", currentSeasons), passNumber);
