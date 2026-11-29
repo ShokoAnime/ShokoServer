@@ -90,7 +90,17 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
     {
         _health.ReadOnlyEntered -= OnReadOnlyEntered;
         _health.ReadOnlyLeft -= OnReadOnlyLeft;
+
+        // The repair can wait for the next start; the copy is what the next start recovers from.
         await _stopping.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _emergencyCopy.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("The server stopped before the emergency copy of the database was written");
+        }
     }
 
     private void OnReadOnlyEntered(object? sender, DatabaseReadOnlyState state)
@@ -98,14 +108,13 @@ public sealed class DatabaseHealthMonitor(ILogger<DatabaseHealthMonitor> logger,
         using (DetachedFlow.Suppress())
         {
             lock (_lock)
-                _emergencyCopy = Task.Run(() =>
-                {
-                    WriteEmergencyCopy(state, _stopping.Token);
+            {
+                _emergencyCopy = Task.Run(() => WriteEmergencyCopy(state, CancellationToken.None));
 
-                    // A malformed file may only have broken indexes; a file that is not a database never is.
-                    if (state.ErrorCode is SqliteCorruption.CorruptErrorCode)
-                        TryRepairIndexes(state, _stopping.Token);
-                });
+                // A malformed file may only have broken indexes; a file that is not a database never is.
+                if (state.ErrorCode is SqliteCorruption.CorruptErrorCode)
+                    _ = _emergencyCopy.ContinueWith(_ => TryRepairIndexes(state, _stopping.Token), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            }
         }
 
         try

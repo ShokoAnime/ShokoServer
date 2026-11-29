@@ -42,6 +42,9 @@ public sealed class SqliteRecoveryTests : IDisposable
         CreateDatabase(_database, 50);
         var before = File.ReadAllBytes(_database);
 
+        Assert.True(SqliteRecovery.QuickCheck(_database, out var readOnlyLines, out var readOnlyCode));
+        Assert.Equal(["ok"], readOnlyLines);
+        Assert.Null(readOnlyCode);
         Assert.True(SqliteRecovery.TryCheckpointAndQuickCheck(_database, out var lines));
         Assert.Equal(["ok"], lines);
         Assert.Equal(before, File.ReadAllBytes(_database));
@@ -67,6 +70,8 @@ public sealed class SqliteRecoveryTests : IDisposable
         var failure = Assert.Throws<SqliteException>(() => Count(_database, "Thing"));
         Assert.True(SqliteCorruption.TryGetErrorCode(failure, out var errorCode));
         Assert.Equal(SqliteCorruption.NotADatabaseErrorCode, errorCode);
+        Assert.False(SqliteRecovery.QuickCheck(_database, out _, out var quickCheckCode));
+        Assert.Equal(SqliteCorruption.NotADatabaseErrorCode, quickCheckCode);
 
         var outcome = Recover(errorCode);
 

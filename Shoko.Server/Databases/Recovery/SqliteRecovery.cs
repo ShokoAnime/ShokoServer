@@ -142,6 +142,32 @@ public sealed class SqliteRecovery(ILogger logger, Action<string> progress)
     }
 
     /// <summary>
+    ///   Runs a quick check on a database opened read-only, changing nothing.
+    /// </summary>
+    /// <param name="databasePath">The database.</param>
+    /// <param name="lines">What the quick check reported, or why it could not run.</param>
+    /// <param name="errorCode">The corruption error code it failed with, if it failed with one.</param>
+    /// <returns><c>true</c> if the quick check found nothing wrong.</returns>
+    public static bool QuickCheck(string databasePath, out List<string> lines, out int? errorCode)
+    {
+        errorCode = null;
+        try
+        {
+            using var connection = new SqliteConnection(SqliteNames.ConnectionString(databasePath, SqliteOpenMode.ReadOnly));
+            connection.Open();
+            lines = SqliteNames.Check(connection, "quick_check");
+            return SqliteNames.IsOk(lines);
+        }
+        catch (SqliteException ex)
+        {
+            lines = [ex.Message];
+            if (SqliteCorruption.TryGetErrorCode(ex, out var code))
+                errorCode = code;
+            return false;
+        }
+    }
+
+    /// <summary>
     ///   Opens the database, tries a WAL checkpoint, then a quick check.
     /// </summary>
     /// <remarks>

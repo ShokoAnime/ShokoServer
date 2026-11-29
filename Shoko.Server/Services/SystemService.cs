@@ -1360,6 +1360,10 @@ public class SystemService : ISystemService
         {
             try
             {
+                // A file found corrupt while the server last ran may still open, so it is checked first.
+                if (recoveries.Count is 0 && databaseFactory.Instance is SQLite pending && FindPreviousCorruption(pending.GetDatabaseFile()) is { } previous)
+                    throw new SqliteException($"SQLite Error {previous}: the database was found corrupt while the server last ran, and fails its quick check.", previous);
+
                 if (!InitializeDatabaseOnce(databaseFactory, repositoryFactory, cancellationToken))
                     return false;
 
@@ -1400,6 +1404,26 @@ public class SystemService : ISystemService
                 return false;
             }
         }
+    }
+
+    /// <summary>
+    ///   Looks for a corruption seen while the server last ran: a copy from
+    ///   memory written then, no later start or repair has left behind, and
+    ///   a file that still fails its quick check.
+    /// </summary>
+    /// <param name="databasePath">The database.</param>
+    /// <returns>The SQLite error code to recover from, or <c>null</c>.</returns>
+    private int? FindPreviousCorruption(string databasePath)
+    {
+        if (!File.Exists(databasePath) || SqliteMemoryCopy.FindUsable(databasePath) is not { } copy)
+            return null;
+
+        StartupMessage = "Database - Checking the database found corrupt while the server last ran...";
+        if (SqliteRecovery.QuickCheck(databasePath, out var lines, out var errorCode))
+            return null;
+
+        _logger.LogWarning("The database found corrupt while the server last ran fails its quick check: {Lines}", string.Join("; ", lines.Take(5)));
+        return errorCode ?? (copy.ErrorCode is SqliteCorruption.NotADatabaseErrorCode ? SqliteCorruption.NotADatabaseErrorCode : SqliteCorruption.CorruptErrorCode);
     }
 
     /// <summary>
