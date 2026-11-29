@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
-using MessagePack;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Config;
 using Shoko.Abstractions.Config.Services;
@@ -26,9 +25,11 @@ public class RelocationPresetMigrationService(
         if (!Directory.Exists(basePath))
             return;
 
-        LogExistingErrorFiles(basePath);
         ProcessScripts(Path.Combine(basePath, "RenamerScript"));
         ProcessConfigs(Path.Combine(basePath, "RenamerConfig"));
+        // Importing the last file removes the emptied folders, the base one included.
+        if (Directory.Exists(basePath))
+            LogExistingErrorFiles(basePath);
         CleanupEmptyDirs(basePath);
     }
 
@@ -62,7 +63,7 @@ public class RelocationPresetMigrationService(
             if (provider is null)
                 continue;
 
-            foreach (var file in Directory.GetFiles(typeDir, "*.txt"))
+            foreach (var file in GetPendingFiles(typeDir, ".txt"))
             {
                 var name = Path.GetFileNameWithoutExtension(file);
                 try
@@ -79,10 +80,7 @@ public class RelocationPresetMigrationService(
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Failed to re-import failed migration preset: {File}", file);
-                    var errorFile = Path.ChangeExtension(file, ".error");
-                    if (File.Exists(errorFile))
-                        File.Delete(errorFile);
-                    File.Move(file, errorFile);
+                    MoveAsideAsError(file);
                 }
             }
 
@@ -102,26 +100,14 @@ public class RelocationPresetMigrationService(
             if (provider is null)
                 continue;
 
-            foreach (var file in Directory.GetFiles(typeDir, "*.messagepack"))
+            foreach (var file in GetPendingFiles(typeDir, ".messagepack"))
             {
                 var name = Path.GetFileNameWithoutExtension(file);
                 try
                 {
                     var bytes = File.ReadAllBytes(file);
-                    // The type of the WebAOM renamer's settings went with it to its plugin, so they are carried over by name.
-                    var config = typeName == WebAOMRenamerMigration.LegacyProviderTypeName
-                        ? WebAOMRenamerMigration.CarryOverPackedSettings(configurationService, provider, bytes)
-                        : bytes.Length is 0 ? null : MessagePackSerializer.Typeless.Deserialize(bytes) as IRelocationProviderConfiguration;
-                    if (config is null && bytes.Length is > 0)
-                    {
-                        logger.LogWarning("Failed to re-import failed migration preset: deserialized config is null or wrong type: {File}", file);
-                        var errorFile = Path.ChangeExtension(file, ".error");
-                        if (File.Exists(errorFile))
-                            File.Delete(errorFile);
-                        File.Move(file, errorFile);
-                        continue;
-                    }
-
+                    // Read by name: the packed settings name the plugin's exact old version, which a newer build never matches.
+                    var config = bytes.Length is 0 ? null : LegacyRenamerSettings.CarryOverPackedSettings(configurationService, provider, bytes);
                     presetManager.StorePreset(provider.Provider, name, config);
                     logger.LogInformation("Re-imported failed migration preset: {File}", file);
                     File.Delete(file);
@@ -129,15 +115,26 @@ public class RelocationPresetMigrationService(
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Failed to re-import failed migration preset: {File}", file);
-                    var errorFile = Path.ChangeExtension(file, ".error");
-                    if (File.Exists(errorFile))
-                        File.Delete(errorFile);
-                    File.Move(file, errorFile);
+                    MoveAsideAsError(file);
                 }
             }
 
             CleanupEmptyDirs(typeDir);
         }
+    }
+
+    private static string[] GetPendingFiles(string typeDir, string extension)
+        => Directory.GetFiles(typeDir, "*" + extension).Concat(Directory.GetFiles(typeDir, "*.error")).ToArray();
+
+    private static void MoveAsideAsError(string file)
+    {
+        var errorFile = Path.ChangeExtension(file, ".error");
+        if (string.Equals(file, errorFile, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (File.Exists(errorFile))
+            File.Delete(errorFile);
+        File.Move(file, errorFile);
     }
 
     private RelocationProviderInfo? FindProvider(string typeName)
