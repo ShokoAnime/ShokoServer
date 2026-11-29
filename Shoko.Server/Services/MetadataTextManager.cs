@@ -2228,16 +2228,38 @@ public class MetadataTextManager : IMetadataTextManager
 
     /// <summary>
     ///   The name behind <see cref="AnimeGroup.GroupName"/>: the one a user
-    ///   gave the group, else its main series' title.
+    ///   gave the group, else its main series' title, else, for a new group
+    ///   whose first series is not stored yet, its main anime's title.
     /// </summary>
     /// <param name="group">The group.</param>
     /// <exception cref="InvalidOperationException">
-    ///   Thrown when no user named the group and it has no series to take a
-    ///   name from.
+    ///   Thrown when no user named the group, it has no series to take a name
+    ///   from and names no main anime that exists.
     /// </exception>
     /// <returns>The name.</returns>
     internal string GroupNameOf(AnimeGroup group)
-        => _memos.TryGet<string>(ref group.TextMemo, TextMemoSlot.Name, Generation, out var remembered) ? remembered : WorkGroupNameOf(group);
+        => _memos.TryGet<string>(ref group.TextMemo, TextMemoSlot.Name, Generation, out var remembered)
+            ? remembered
+            : PendingGroupNameOf(group) ?? WorkGroupNameOf(group);
+
+    /// <summary>
+    ///   The name of a new group whose first series is not stored yet: its
+    ///   main anime's title. A new group is saved just before its series, so
+    ///   a read in between still finds a name. It is not remembered, so the
+    ///   series' own title takes over once the series is stored.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <returns>The name, or <c>null</c> when the group has a series or a name of its own.</returns>
+    private string? PendingGroupNameOf(AnimeGroup group)
+    {
+        if (group.MainAniDBAnimeID is not { } mainAnimeID || group.AllSeries.Count > 0)
+            return null;
+
+        if (CustomTitleOf(((IMetadata)group).ID) is { Value: var custom } && !string.IsNullOrWhiteSpace(custom))
+            return null;
+
+        return RepoFactory.AniDB_Anime.GetByAnimeID(mainAnimeID)?.Title;
+    }
 
     /// <summary>
     ///   Works out, and remembers, what <see cref="GroupNameOf(AnimeGroup)"/> hands back.

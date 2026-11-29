@@ -57,7 +57,8 @@ public class GroupNameTests
                 .With<AnimeSeriesRepository, int, AnimeSeries>(entry => entry.AnimeSeriesID, series)
                 .With<AniDB_AnimeRepository, int, AniDB_Anime>(entry => entry.AniDB_AnimeID, anime)
                 .With<AniDB_EpisodeRepository, int, AniDB_Episode>(episode => episode.AniDB_EpisodeID)
-                .With<AnimeEpisodeRepository, int, AnimeEpisode>(episode => episode.AnimeEpisodeID);
+                .With<AnimeEpisodeRepository, int, AnimeEpisode>(episode => episode.AnimeEpisodeID)
+                .With<AniDB_AnimeRepository, int, AniDB_Anime>(entry => entry.AniDB_AnimeID, anime);
 
             foreach (var entry in anime)
                 SetAnimeTitle(entry.AnimeID, entry.MainTitle);
@@ -122,6 +123,19 @@ public class GroupNameTests
         Assert.Throws<InvalidOperationException>(() => ((IWithTitles)group).DefaultTitle);
         Assert.Throws<InvalidOperationException>(() => ((IWithTitles)group).PreferredTitle);
         Assert.Equal("Named Child", child.GroupName);
+    }
+
+    [Fact]
+    public void ANewGroupWhoseSeriesIsNotStoredYetIsNamedAfterItsMainAnime()
+    {
+        var group = new AnimeGroup { AnimeGroupID = 9, MainAniDBAnimeID = 3 };
+        using var world = new World([group], [], [Anime(3, "Alpha")]);
+
+        Assert.Equal("Alpha", group.GroupName);
+
+        // Not remembered: a later title wins at once.
+        world.SetAnimeTitle(3, "Beta");
+        Assert.Equal("Beta", group.GroupName);
     }
 
     [Fact]
