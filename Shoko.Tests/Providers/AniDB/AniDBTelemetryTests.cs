@@ -116,6 +116,25 @@ public class AniDBTelemetryTests
     }
 
     [Fact]
+    public async Task TheWaitForItsTurn_IsASpanBeforeTheRequestNotPartOfIt()
+    {
+        using var recorder = new Recorder();
+        var (handler, socket) = await CreateUdpHandler();
+        socket.Respond(Encoding.ASCII.GetBytes("300 PONG"));
+        var command = NewCommand();
+        using var parent = new Activity(nameof(TheWaitForItsTurn_IsASpanBeforeTheRequestNotPartOfIt)).Start();
+
+        await handler.SendDirectlyAsync(command, cancellationToken: TestContext.Current.CancellationToken);
+
+        var wait = Assert.Single(recorder.Spans, span => span.OperationName == "anidb.rate_limit.wait" && span.ParentSpanId == parent.SpanId);
+        var request = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.udp {command}");
+        Assert.Equal(parent.SpanId, request.ParentSpanId);
+        Assert.Equal("udp", wait.GetTagItem("shoko.anidb.transport"));
+        Assert.IsType<bool>(wait.GetTagItem("shoko.anidb.rate_limit.throttled"));
+        Assert.True(wait.StartTimeUtc + wait.Duration <= request.StartTimeUtc);
+    }
+
+    [Fact]
     public async Task AnEmptyUdpReply_ReportsTheBanAsAFailure()
     {
         using var recorder = new Recorder();

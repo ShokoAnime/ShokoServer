@@ -138,7 +138,7 @@ public class AniDbRateLimiter
 
     public async Task<T> EnsureRate<T>(Func<Task<T>> action, bool forceShortDelay = false)
     {
-        var waitingSince = Stopwatch.GetTimestamp();
+        var wait = AniDBTelemetry.StartRateLimitWait(_transport);
         await _lock.WaitAsync();
         try
         {
@@ -150,7 +150,7 @@ public class AniDbRateLimiter
             {
                 _logger.LogTrace("Time since last request is {Delay} ms, not throttling", delay);
                 _logger.LogTrace("Sending AniDB command");
-                AniDBTelemetry.RecordRateLimitWait(_transport, waitingSince);
+                AniDBTelemetry.FinishRateLimitWait(wait, false);
                 return await action();
             }
 
@@ -161,7 +161,7 @@ public class AniDbRateLimiter
             await Task.Delay(waitTime);
 
             _logger.LogTrace("Sending AniDB command");
-            AniDBTelemetry.RecordRateLimitWait(_transport, waitingSince);
+            AniDBTelemetry.FinishRateLimitWait(wait, true);
             return await action();
         }
         finally

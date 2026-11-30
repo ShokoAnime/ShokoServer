@@ -31,6 +31,8 @@ internal static class AniDBTelemetry
 
     private const string CommandTag = "shoko.anidb.command";
 
+    private const string ThrottledTag = "shoko.anidb.rate_limit.throttled";
+
     private const string ErrorTypeTag = "error.type";
 
     private const string UnknownCommand = "UNKNOWN";
@@ -121,15 +123,45 @@ internal static class AniDBTelemetry
     }
 
     /// <summary>
-    /// Records how long a request waited for its turn.
+    /// Starts a request's wait for its turn under the rate limit, whose span is the current one until it is finished, so
+    /// finish it before sending the request.
     /// </summary>
     /// <param name="transport">Its transport.</param>
-    /// <param name="startedAt">When it started waiting, as a <see cref="Stopwatch"/> timestamp.</param>
-    public static void RecordRateLimitWait(string transport, long startedAt)
+    /// <returns>The running wait.</returns>
+    public static AniDBRateLimitWait StartRateLimitWait(string transport)
     {
         try
         {
-            _rateLimitWait.Record(Stopwatch.GetElapsedTime(startedAt).TotalSeconds, new KeyValuePair<string, object?>(TransportTag, transport));
+            var span = _source.StartActivity("anidb.rate_limit.wait");
+            span?.SetTag(TransportTag, transport);
+
+            return new(span, Stopwatch.GetTimestamp(), transport);
+        }
+        catch (Exception)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>
+    /// Ends a wait's span and records how long it took.
+    /// </summary>
+    /// <param name="wait">The running wait.</param>
+    /// <param name="throttled">Whether the rate limit held the request back, past waiting for the requests ahead of it.</param>
+    public static void FinishRateLimitWait(in AniDBRateLimitWait wait, bool throttled)
+    {
+        try
+        {
+            if (wait.Transport is null)
+                return;
+
+            if (wait.Span is { } span)
+            {
+                span.SetTag(ThrottledTag, throttled);
+                span.Dispose();
+            }
+
+            _rateLimitWait.Record(Stopwatch.GetElapsedTime(wait.StartedAt).TotalSeconds, new KeyValuePair<string, object?>(TransportTag, wait.Transport));
         }
         catch (Exception)
         {
@@ -176,3 +208,11 @@ internal static class AniDBTelemetry
 /// <param name="Transport">Its transport.</param>
 /// <param name="Command">The name of the UDP command, if any.</param>
 internal readonly record struct AniDBRequestOperation(Activity? Span, long StartedAt, string? Transport, string? Command);
+
+/// <summary>
+/// A request's wait for its turn, being timed by <see cref="AniDBTelemetry"/>.
+/// </summary>
+/// <param name="Span">Its span, if anyone is listening.</param>
+/// <param name="StartedAt">When it started, as a <see cref="Stopwatch"/> timestamp.</param>
+/// <param name="Transport">The transport of the request waiting.</param>
+internal readonly record struct AniDBRateLimitWait(Activity? Span, long StartedAt, string? Transport);

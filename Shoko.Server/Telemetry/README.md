@@ -42,6 +42,7 @@ A bad value logs a warning and turns the export off; it never stops the server f
 | `shoko.job {JobType}` | One attempt of a queue job, linked to the span that queued it. |
 | `shoko.job.queue {JobType}` | A job being queued, with its type, priority and whether it is scheduled, under the span queuing it. Only when there is one, and never its arguments. A job already queued can still report this, as it is reported before the queue drops the duplicate. |
 | `anidb.udp {COMMAND}`, `anidb.http` | A request to AniDB, without the wait for its turn. |
+| `anidb.rate_limit.wait` | A request's wait for its turn, just before its request span: behind the requests ahead of it, then under the rate limit. Carries `shoko.anidb.transport` and `shoko.anidb.rate_limit.throttled`, whether the rate limit held it back. |
 | `video.hash`, `video.hash {Provider}` | Hashing a file, and under it each hash provider's work with the hash types it was asked for. |
 | `release.search`, `image.download` | Searching for a file's release, fetching an image. |
 | `connectivity.check` | A network availability check, with `shoko.network.availability`; its probes are child spans. |
