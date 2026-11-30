@@ -95,18 +95,31 @@ internal sealed class Worker
 
     private async Task RunAsync(CancellationToken ct)
     {
+        // The wait for a wake signal outlives a poll tick: a tick neither throws nor leaves a
+        // waiter behind on the channel, so an idle pool costs no exceptions and no memory.
+        Task<bool>? wake = null;
         while (!ct.IsCancellationRequested)
         {
             _pool.IncrementIdle();
             try
             {
                 // Wait for a wake signal or poll timeout (for ScheduledAt expiry checks)
-                await _wakeReader.WaitToReadAsync(ct).AsTask()
-                    .WaitAsync(TimeSpan.FromMilliseconds(_maxIdlePollMs), ct)
-                    .ConfigureAwait(false);
-                _wakeReader.TryRead(out _); // drain
+                wake ??= _wakeReader.WaitToReadAsync(ct).AsTask();
+                if (!wake.IsCompleted)
+                {
+                    using var tick = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    await Task.WhenAny(wake, Task.Delay(_maxIdlePollMs, tick.Token)).ConfigureAwait(false);
+                    tick.Cancel();
+                }
+
+                ct.ThrowIfCancellationRequested();
+                if (wake.IsCompleted)
+                {
+                    await wake.ConfigureAwait(false);
+                    wake = null;
+                    _wakeReader.TryRead(out _); // drain
+                }
             }
-            catch (TimeoutException) { /* poll tick — check ScheduledAt-ready jobs */ }
             catch (OperationCanceledException) { _pool.DecrementIdle(); return; }
 
             _pool.DecrementIdle();
