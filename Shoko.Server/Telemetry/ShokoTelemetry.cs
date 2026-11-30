@@ -40,6 +40,8 @@ internal static class ShokoTelemetry
 
     private const string CacheResultTag = "shoko.cache.result";
 
+    private const string NetworkAvailabilityTag = "shoko.network.availability";
+
     /// <summary>
     /// A cache lookup answered from the cache.
     /// </summary>
@@ -172,6 +174,26 @@ internal static class ShokoTelemetry
         {
             span?.SetTag(CacheResultTag, result);
             _cacheLookups.Add(1, new(CacheNameTag, cache), new(CacheResultTag, result));
+        }
+        catch (Exception)
+        {
+            // See the class's remarks.
+        }
+
+        FinishSpan(span, failure);
+    }
+
+    /// <summary>
+    /// Ends the span of a network availability check.
+    /// </summary>
+    /// <param name="span">The span, if there is one.</param>
+    /// <param name="availability">What the check found.</param>
+    /// <param name="failure">What it failed with, if it did. Only its type is kept.</param>
+    public static void FinishConnectivityCheck(Activity? span, string availability, Exception? failure = null)
+    {
+        try
+        {
+            span?.SetTag(NetworkAvailabilityTag, availability);
         }
         catch (Exception)
         {

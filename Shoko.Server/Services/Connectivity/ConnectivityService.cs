@@ -13,6 +13,7 @@ using Shoko.Abstractions.Connectivity.Enums;
 using Shoko.Abstractions.Connectivity.Events;
 using Shoko.Abstractions.Connectivity.Services;
 using Shoko.Server.Settings;
+using Shoko.Server.Telemetry;
 
 using ISettingsProvider = Shoko.Server.Settings.ISettingsProvider;
 
@@ -126,6 +127,9 @@ public class ConnectivityService : IConnectivityService
     /// <inheritdoc/>
     public async Task<NetworkAvailability> CheckAvailability()
     {
+        // One span around the probes, so they make one trace rather than one each.
+        var span = ShokoTelemetry.StartSpan("connectivity.check");
+        Exception? failure = null;
         try
         {
             var localNetwork = GetLANConnectivity();
@@ -137,8 +141,13 @@ public class ConnectivityService : IConnectivityService
         }
         catch (Exception ex)
         {
+            failure = ex;
             _logger.LogError(ex, "Failed to check network availability");
             return NetworkAvailability;
+        }
+        finally
+        {
+            ShokoTelemetry.FinishConnectivityCheck(span, NetworkAvailability.ToString(), failure);
         }
     }
 

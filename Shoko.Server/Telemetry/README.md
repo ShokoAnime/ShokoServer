@@ -44,6 +44,7 @@ A bad value logs a warning and turns the export off; it never stops the server f
 | `anidb.udp {COMMAND}`, `anidb.http` | A request to AniDB, without the wait for its turn. |
 | `video.hash`, `video.hash {Provider}` | Hashing a file, and under it each hash provider's work with the hash types it was asked for. |
 | `release.search`, `image.download` | Searching for a file's release, fetching an image. |
+| `connectivity.check` | A network availability check, with `shoko.network.availability`; its probes are child spans. |
 | `SELECT AnimeSeries`, `INSERT AniDB_Anime`, … | A statement, with `DatabaseSpansEnabled`, carrying its table, database and server. It ends when the statement returns, so reading a large result is not counted. |
 | `repository.populate {Entity}`, `repository.save {Entity}`, `repository.delete {Entity}` | A cached repository's work around its statements, with `DatabaseSpansEnabled`. Reads come from memory and get no span of their own: the request or job span they are part of carries `shoko.repository.reads` and `shoko.repository.reads.by_entity` (`AnimeSeries=12,AniDB_Anime=3`). Reads outside any span are only counted in the metric. |
 | `cache.lookup` | A lookup in the web UI and server manifest caches (`webui-manifest.json`, …) or the AniDB release cache (`anidb-release`), with `shoko.cache.name` and `shoko.cache.result`: `hit`, `miss`, or `stale` for an expired copy used because the fetch failed. A fetch on a miss is a child span. |
