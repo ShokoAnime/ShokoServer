@@ -352,8 +352,13 @@ public class AniDBUDPConnectionHandler : ConnectionHandler, IUDPConnectionHandle
         {
             if (!isLogout && !isPing)
             {
-                _pingTimer?.Start();
-                _logoutTimer?.Start();
+                // Starting a stopped timer makes a new one, which would carry the caller's context
+                // (its span, its actor) into every ping and logout that follows.
+                using (DetachedFlow.Suppress())
+                {
+                    _pingTimer?.Start();
+                    _logoutTimer?.Start();
+                }
             }
         }
     }
