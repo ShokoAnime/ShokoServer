@@ -72,7 +72,7 @@ jobs:
             build_props: --self-contained true
 
     runs-on: ${{ matrix.os }}
-    name: Publish ${{ matrix.project }} (${{ matrix.rid }})
+    name: Build ${{ matrix.project }} (${{ matrix.rid }})
 
     steps:
       - name: Checkout
