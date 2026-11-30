@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Shoko.Abstractions.User.Services;
+using Shoko.Server.Telemetry;
 
 namespace Shoko.Server.API.Authentication;
 
@@ -22,6 +24,8 @@ public class ActorContextMiddleware(RequestDelegate next)
     public async Task Invoke(HttpContext context, IActorContext actorContext, IUserService userService)
     {
         var token = context.User.Identity?.IsAuthenticated is true ? userService.GetApiTokenFromHttpContext(context) : null;
+        if (token is not null)
+            ShokoTelemetry.TagRequestCaller(Activity.Current, token.User.LocalID, token.Device);
         using (actorContext.BeginScope(token))
             await next(context);
     }

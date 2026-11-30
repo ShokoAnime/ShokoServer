@@ -38,7 +38,7 @@ A bad value logs a warning and turns the export off; it never stops the server f
 | Name | |
 |---|---|
 | `shoko.server.startup`, `shoko.server.late_start` | The two stages of starting. |
-| API requests, outgoing HTTP calls | ASP.NET Core and `HttpClient` instrumentation. `/signalr` and requests no route took are left out. |
+| API requests, outgoing HTTP calls | ASP.NET Core and `HttpClient` instrumentation. `/signalr` and requests no route took are left out. A request carries `client.address` (as forwarded by a trusted proxy) and, when made with an API token, `user.id` and the token's device name as `shoko.device`. |
 | `shoko.job {JobType}` | One attempt of a queue job, linked to the span that queued it. |
 | `shoko.job.queue {JobType}` | A job being queued, with its type, priority and whether it is scheduled, under the span queuing it. Only when there is one, and never its arguments. A job already queued can still report this, as it is reported before the queue drops the duplicate. |
 | `anidb.udp {COMMAND}`, `anidb.http` | A request to AniDB, without the wait for its turn. |

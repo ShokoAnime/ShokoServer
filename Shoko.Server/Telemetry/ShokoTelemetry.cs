@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Linq;
+using System.Net;
 using Shoko.Abstractions.Connectivity.Suspensions;
 using Shoko.Abstractions.FileSystem;
 
@@ -41,6 +42,12 @@ internal static class ShokoTelemetry
     private const string CacheResultTag = "shoko.cache.result";
 
     private const string NetworkAvailabilityTag = "shoko.network.availability";
+
+    private const string UserIdTag = "user.id";
+
+    private const string DeviceTag = "shoko.device";
+
+    private const string ClientAddressTag = "client.address";
 
     /// <summary>
     /// A cache lookup answered from the cache.
@@ -181,6 +188,46 @@ internal static class ShokoTelemetry
         }
 
         FinishSpan(span, failure);
+    }
+
+    /// <summary>
+    /// Puts who made a request on its span: the user's ID and the device name of the API token used, never the token.
+    /// </summary>
+    /// <param name="span">The request's span, if there is one.</param>
+    /// <param name="userId">The user's ID.</param>
+    /// <param name="device">The token's device name.</param>
+    public static void TagRequestCaller(Activity? span, int userId, string device)
+    {
+        try
+        {
+            if (span is not { IsAllDataRequested: true })
+                return;
+            span.SetTag(UserIdTag, userId.ToString());
+            span.SetTag(DeviceTag, device);
+        }
+        catch (Exception)
+        {
+            // See the class's remarks.
+        }
+    }
+
+    /// <summary>
+    /// Puts the address a request came from on its span, an IPv4 address mapped to IPv6 written as IPv4.
+    /// </summary>
+    /// <param name="span">The request's span.</param>
+    /// <param name="address">The address, if known.</param>
+    public static void TagClientAddress(Activity span, IPAddress? address)
+    {
+        try
+        {
+            if (address is null || !span.IsAllDataRequested)
+                return;
+            span.SetTag(ClientAddressTag, (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString());
+        }
+        catch (Exception)
+        {
+            // See the class's remarks.
+        }
     }
 
     /// <summary>

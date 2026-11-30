@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.IO;
 using System.Linq;
+using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shoko.Abstractions.FileSystem;
 using Shoko.Server.Services;
@@ -124,6 +125,30 @@ public class ShokoTelemetryTests
         listener.Start();
 
         ShokoTelemetry.RecordImageDownload(NewName(), Stopwatch.GetTimestamp());
+    }
+
+    [Fact]
+    public void ARequestsCaller_IsItsUserAndDevice()
+    {
+        using var span = new Activity("test").Start();
+
+        ShokoTelemetry.TagRequestCaller(span, 3, "Plex");
+
+        Assert.Equal("3", span.GetTagItem("user.id"));
+        Assert.Equal("Plex", span.GetTagItem("shoko.device"));
+    }
+
+    [Theory]
+    [InlineData("::ffff:172.18.0.12", "172.18.0.12")]
+    [InlineData("192.168.1.3", "192.168.1.3")]
+    [InlineData("::1", "::1")]
+    public void ARequestsClientAddress_IsWrittenPlainly(string address, string expected)
+    {
+        using var span = new Activity("test").Start();
+
+        ShokoTelemetry.TagClientAddress(span, IPAddress.Parse(address));
+
+        Assert.Equal(expected, span.GetTagItem("client.address"));
     }
 
     [Fact]

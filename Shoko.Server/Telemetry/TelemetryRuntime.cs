@@ -327,7 +327,7 @@ internal sealed class TelemetryRuntime
                 // Exception text can hold anything, and the API already reports its failures in the logs.
                 instrumentation.RecordException = false;
                 instrumentation.Filter = IsTraced;
-                instrumentation.EnrichWithHttpResponse = DropWithoutEndpoint;
+                instrumentation.EnrichWithHttpResponse = EnrichWithHttpResponse;
             })
             .AddHttpClientInstrumentation(instrumentation => instrumentation.RecordException = false);
         if (options.Settings.DatabaseSpansEnabled)
@@ -389,6 +389,15 @@ internal sealed class TelemetryRuntime
     /// </summary>
     private static bool IsTraced(HttpContext context)
         => !context.Request.Path.StartsWithSegments("/signalr");
+
+    /// <summary>
+    /// Finishes a request's span once it is answered, when the forwarded headers have already set the caller's address.
+    /// </summary>
+    private static void EnrichWithHttpResponse(Activity activity, HttpResponse response)
+    {
+        DropWithoutEndpoint(activity, response);
+        ShokoTelemetry.TagClientAddress(activity, response.HttpContext.Connection.RemoteIpAddress);
+    }
 
     /// <summary>
     /// Drops requests no endpoint took, which are the web UI's static files and whatever probes the server, without
