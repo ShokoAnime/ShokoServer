@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.7",
+      "tag": "v6.0.1-dev.7",
+      "commit": "13da28bf7e05424ea28d1e9cd092b79694b13311",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.7/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-11-30T14:02:14Z",
+      "releaseNotes": "\n`repo` (`workflows`): **Rename the publish checks to build**:\n\nRenamed the `Publish` jobs of the `Build` workflow to `Build`, since they only check that each runtime builds and ship nothing.\n"
+    },
+    {
       "version": "6.0.1.6",
       "tag": "v6.0.1-dev.6",
       "commit": "f1f21824aaaeacf11e0b5aa89e805eae6f50e37a",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.603/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-15T16:03:25Z",
       "releaseNotes": "\n`fix` (`core`): **Carry the 5.x TMDB cast and network switches to the plugin**:\n\nMigration 26 now also writes `AutoDownloadCrewAndCast` and\n`AutoDownloadNetworks` as the plugin's `DownloadCastAndCrew` and\n`DownloadNetworks`, so a switch turned off in 5.x stays off.\n"
-    },
-    {
-      "version": "6.0.0.602",
-      "tag": "v6.0.0-dev.602",
-      "commit": "b377eeb95b92ad82d38e8be22d51ac6e7055adf1",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.602/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-15T15:07:26Z",
-      "releaseNotes": "\n`feat` (`core`): **Give the TMDB cast copied from 5.x its characters**:\n\n- The 5.x TMDB data copy makes a character stub for each cast credit, keyed by TMDB's credit ID as the TMDB plugin names them, and points the copied episode, movie, show and season cast at it\n\n`fix` (`core`): **Read release percentages MySQL wrote as floats**:\n\n- Read a stored release's `PercentageStart` and `PercentageEnd` written as `100.0`, as the release cross-references rewrite (schema step 205/1) left them on MySQL 8, which kept the server from starting\n"
     }
   ]
 }
