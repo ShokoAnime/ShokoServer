@@ -234,8 +234,8 @@ public partial class PluginManager
     /// <param name="dlls">The plugin's DLLs.</param>
     /// <param name="targets">The assemblies to check against, by simple name.</param>
     /// <param name="message">What the mismatch is, to lead the reason with.</param>
-    /// <returns>Why the plugin does not fit, or <c>null</c> when nothing is missing.</returns>
-    private string? FindContractMismatch(IReadOnlyList<string> dlls, IReadOnlyDictionary<string, PluginReferenceChecker.AssemblySurface> targets, string message)
+    /// <returns>Why the plugin does not fit and what is missing, or <c>null</c> when nothing is missing.</returns>
+    private (string Reason, IReadOnlyList<string> MissingMembers)? FindContractMismatch(IReadOnlyList<string> dlls, IReadOnlyDictionary<string, PluginReferenceChecker.AssemblySurface> targets, string message)
     {
         if (targets.Count is 0)
             return null;
@@ -264,7 +264,7 @@ public partial class PluginManager
         var distinct = missing.Distinct().ToList();
         var listed = string.Join(", ", distinct.Take(Shown));
         var rest = distinct.Count > Shown ? $" and {distinct.Count - Shown} more" : string.Empty;
-        return $"{message}: {listed}{rest}. Update the plugin, or disable or uninstall it.";
+        return ($"{message}: {listed}{rest}. Update the plugin, or disable or uninstall it.", distinct);
     }
 
     /// <summary>
@@ -308,7 +308,7 @@ public partial class PluginManager
 
         var byId = enabled.Where(other => other.CanLoad).ToDictionary(other => other.ID);
         var closure = DependencyClosure(pluginInfo.ID, pluginInfo.Dependencies, id => byId.TryGetValue(id, out var other) ? other.Dependencies : null);
-        return FindDependencyMismatch(pluginInfo.DLLs, target.Name, target.Version.Version, target.DLLs, closure.Select(id => (id == target.ID, byId[id].DLLs)));
+        return FindDependencyMismatch(pluginInfo.DLLs, target.Name, target.Version.Version, target.DLLs, closure.Select(id => (id == target.ID, byId[id].DLLs)))?.Reason;
     }
 
     /// <summary>
@@ -326,8 +326,8 @@ public partial class PluginManager
     /// <param name="plugin">The plugin.</param>
     /// <param name="dependency">The dependency.</param>
     /// <param name="toLoad">The plugin versions about to load, to find the plugin's other dependencies in.</param>
-    /// <returns>Why the plugin does not fit, or <c>null</c> when nothing is missing.</returns>
-    private string? FindDependencyMismatch(InternalPluginInfo plugin, InternalPluginInfo dependency, IReadOnlyList<InternalPluginInfo> toLoad)
+    /// <returns>Why the plugin does not fit and what is missing, or <c>null</c> when nothing is missing.</returns>
+    private (string Reason, IReadOnlyList<string> MissingMembers)? FindDependencyMismatch(InternalPluginInfo plugin, InternalPluginInfo dependency, IReadOnlyList<InternalPluginInfo> toLoad)
     {
         var byId = toLoad.ToDictionary(info => info.ID);
         var closure = DependencyClosure(plugin.ID, plugin.Dependencies, id => byId.TryGetValue(id, out var other) ? other.Dependencies : null);
@@ -374,8 +374,8 @@ public partial class PluginManager
     ///   through them, the one checked marked, each with its DLLs, main DLL
     ///   first.
     /// </param>
-    /// <returns>Why the plugin does not fit, or <c>null</c> when nothing is missing.</returns>
-    private string? FindDependencyMismatch(
+    /// <returns>Why the plugin does not fit and what is missing, or <c>null</c> when nothing is missing.</returns>
+    private (string Reason, IReadOnlyList<string> MissingMembers)? FindDependencyMismatch(
         IReadOnlyList<string> dlls,
         string dependencyName,
         Version dependencyVersion,

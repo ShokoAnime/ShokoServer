@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Plugin.Models;
 
 namespace Shoko.Server.Plugin;
@@ -14,30 +15,35 @@ public class PluginDependencyResolver : IPluginDependencyResolver
 {
     private readonly IPluginManager _pluginManager;
 
+    private readonly Func<Guid, Guid, UnsharedDependency?> _findUnshared;
+
     public PluginDependencyResolver(IPluginManager pluginManager)
+        : this(pluginManager, pluginManager is PluginManager manager ? manager.GetUnsharedDependency : (_, _) => null)
+    {
+    }
+
+    /// <summary>
+    ///   A resolver reading what the scan did not give each plugin from
+    ///   <paramref name="findUnshared"/>.
+    /// </summary>
+    internal PluginDependencyResolver(IPluginManager pluginManager, Func<Guid, Guid, UnsharedDependency?> findUnshared)
     {
         _pluginManager = pluginManager;
+        _findUnshared = findUnshared;
     }
 
     public DependencyResolutionResult ResolveDependencies(LocalPluginInfo plugin)
-        => ResolveDependencies(plugin.Dependencies);
+        => Resolve(plugin.Dependencies, plugin.ID);
 
     public DependencyResolutionResult ResolveDependencies(IReadOnlyList<PluginDependency> dependencies)
+        => Resolve(dependencies, null);
+
+    private DependencyResolutionResult Resolve(IReadOnlyList<PluginDependency> dependencies, Guid? dependentID)
     {
         var allPlugins = _pluginManager.GetPluginInfos();
         var resolved = new List<ResolvedDependency>(dependencies.Count);
-
         foreach (var dep in dependencies)
-        {
-            var (satisfied, matchingPlugin, message) = ResolveSingle(dep, allPlugins);
-            resolved.Add(new ResolvedDependency
-            {
-                Dependency = dep,
-                IsResolved = satisfied,
-                Plugin = matchingPlugin,
-                Message = message,
-            });
-        }
+            resolved.Add(ResolveSingle(dep, allPlugins, dependentID));
 
         var canResolve = resolved
             .Where(r => !r.Dependency.IsOptional)
@@ -156,36 +162,54 @@ public class PluginDependencyResolver : IPluginDependencyResolver
 
     #endregion
 
-    private (bool satisfied, LocalPluginInfo? plugin, string? message) ResolveSingle(
-        PluginDependency dep,
-        IReadOnlyList<LocalPluginInfo> allPlugins)
+    /// <summary>
+    ///   Resolves one dependency against the plugins of the current session.
+    ///   For the plugin declaring it, an optional dependency the scan did not
+    ///   give it is not resolved, and says why.
+    /// </summary>
+    private ResolvedDependency ResolveSingle(PluginDependency dep, IReadOnlyList<LocalPluginInfo> allPlugins, Guid? dependentID)
     {
         var versionRange = dep.VersionRange;
+        var installed = allPlugins.Where(p => p.ID == dep.PluginID && p.IsInstalled).ToList();
+        if (installed.Count is 0)
+            return Unresolved(DependencyState.NotInstalled, $"No installed plugin found matching ID '{dep.PluginID}' with version '{versionRange}'.");
 
-        // Find a matching installed plugin that is enabled and active.
-        var matching = allPlugins.FirstOrDefault(p =>
-            p.ID == dep.PluginID &&
-            p.IsActive &&
-            p.IsInstalled &&
-            IsVersionSatisfied(versionRange, p.Version.Version));
+        if (installed.FirstOrDefault(p => p.IsActive) is not { } active)
+            return installed.Any(p => p.IsEnabled || p.IsEnabledOnDemand)
+                ? Unresolved(DependencyState.NotLoaded, installed[0].CannotLoadReason is { } cannotLoad
+                    ? $"Plugin '{installed[0].Name}' ({installed[0].ID}) is enabled but not loaded: {cannotLoad}"
+                    : $"Plugin '{installed[0].Name}' ({installed[0].ID}) is enabled but not loaded.")
+                : Unresolved(DependencyState.Disabled, $"Plugin '{installed[0].Name}' ({installed[0].ID}) is installed but is disabled.");
 
-        if (matching is not null)
-            return (true, matching, null);
+        // The scan's verdict comes first: it is what the plugin was given.
+        if (dependentID is { } id && _findUnshared(id, dep.PluginID) is { } unshared)
+            return Unresolved(unshared.State, unshared.Reason, unshared.MissingMembers);
 
-        // Check if any version is installed but disabled.
-        var anyInstalled = allPlugins.FirstOrDefault(p =>
-            p.ID == dep.PluginID && p.IsInstalled);
+        if (!PluginVersionRange.IsSatisfied(versionRange, active.Version.ComparableVersion))
+            return Unresolved(
+                DependencyState.VersionOutOfRange,
+                $"Plugin '{active.Name}' ({active.ID}) is installed but version {active.Version.Version} does not satisfy '{versionRange}'."
+            );
 
-        if (anyInstalled is not null)
+        if (active.HasFailed)
+            return Unresolved(DependencyState.NotLoaded, $"Plugin '{active.Name}' ({active.ID}) failed: {active.FailureReason}");
+
+        return new()
         {
-            return (false, null,
-                $"Plugin '{anyInstalled.Name}' ({anyInstalled.ID}) is installed but " +
-                (anyInstalled.IsActive
-                    ? $"version {anyInstalled.Version.Version} does not satisfy '{versionRange}'."
-                    : "is disabled."));
-        }
+            Dependency = dep,
+            IsResolved = true,
+            Plugin = active,
+            State = DependencyState.Resolved,
+        };
 
-        return (false, null,
-            $"No installed plugin found matching ID '{dep.PluginID}' with version '{versionRange}'.");
+        ResolvedDependency Unresolved(DependencyState state, string message, IReadOnlyList<string>? missingMembers = null)
+            => new()
+            {
+                Dependency = dep,
+                IsResolved = false,
+                Message = message,
+                State = state,
+                MissingMembers = missingMembers ?? [],
+            };
     }
 }

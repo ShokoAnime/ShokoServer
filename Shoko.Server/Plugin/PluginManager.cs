@@ -79,6 +79,20 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
     /// </summary>
     private readonly Dictionary<Guid, PluginLoadContext> _loadContexts = [];
 
+    /// <summary>
+    ///   The optional dependencies the scan did not give each plugin, by plugin ID.
+    /// </summary>
+    private IReadOnlyDictionary<Guid, IReadOnlyList<UnsharedDependency>> _unsharedDependencies = new Dictionary<Guid, IReadOnlyList<UnsharedDependency>>();
+
+    /// <summary>
+    ///   Why the scan did not give a plugin one of its optional dependencies.
+    /// </summary>
+    /// <param name="pluginID">The plugin.</param>
+    /// <param name="dependencyID">The dependency.</param>
+    /// <returns>Why, or <c>null</c> when the dependency was given to it or is not loaded.</returns>
+    internal UnsharedDependency? GetUnsharedDependency(Guid pluginID, Guid dependencyID)
+        => _unsharedDependencies.GetValueOrDefault(pluginID)?.FirstOrDefault(dependency => dependency.DependencyID == dependencyID);
+
     private bool _pluginsLoaded;
 
     private bool _pluginsInitialized;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Extensions.Logging.Abstractions;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Plugin.Models;
 using Shoko.Server.Plugin;
 using Xunit;
@@ -24,15 +25,21 @@ public class PluginUnsharedDependencyTests
     {
         var unshared = Find(Dependent(">=2.0.0", isOptional: true), Dependency("1.0.0"));
 
-        Assert.Equal([_dependencyId], unshared[_dependentId]);
+        var single = Assert.Single(unshared[_dependentId]);
+        Assert.Equal(_dependencyId, single.DependencyID);
+        Assert.Equal(DependencyState.VersionOutOfRange, single.State);
     }
 
     [Fact]
-    public void OptionalDependencyThatDoesNotFit_IsNotShared()
+    public void OptionalDependencyThatDoesNotFit_IsNotShared_WithWhatIsMissing()
     {
-        var unshared = Find(Dependent(">=1.0.0", isOptional: true), Dependency("1.0.0"), mismatch: "missing members");
+        var unshared = Find(Dependent(">=1.0.0", isOptional: true), Dependency("1.0.0"), mismatch: ("missing members", ["method Dependency.Thing.Do"]));
 
-        Assert.Equal([_dependencyId], unshared[_dependentId]);
+        var single = Assert.Single(unshared[_dependentId]);
+        Assert.Equal(_dependencyId, single.DependencyID);
+        Assert.Equal(DependencyState.MissingMembers, single.State);
+        Assert.Equal("missing members", single.Reason);
+        Assert.Equal(["method Dependency.Thing.Do"], single.MissingMembers);
     }
 
     [Fact]
@@ -41,7 +48,7 @@ public class PluginUnsharedDependencyTests
 
     [Fact]
     public void RequiredDependency_IsAlwaysShared()
-        => Assert.Empty(Find(Dependent(">=2.0.0", isOptional: false), Dependency("1.0.0"), mismatch: "missing members"));
+        => Assert.Empty(Find(Dependent(">=2.0.0", isOptional: false), Dependency("1.0.0"), mismatch: ("missing members", ["method Dependency.Thing.Do"])));
 
     [Fact]
     public void DependencyClosure_WalksThroughDependenciesOnceAndLeavesOutTheCoreAndThoseNotLoading()
@@ -59,7 +66,11 @@ public class PluginUnsharedDependencyTests
         Assert.Equal([b, c], closure);
     }
 
-    private static Dictionary<Guid, HashSet<Guid>> Find(PluginManager.InternalPluginInfo dependent, PluginManager.InternalPluginInfo dependency, string? mismatch = null)
+    private static Dictionary<Guid, IReadOnlyList<UnsharedDependency>> Find(
+        PluginManager.InternalPluginInfo dependent,
+        PluginManager.InternalPluginInfo dependency,
+        (string Reason, IReadOnlyList<string> MissingMembers)? mismatch = null
+    )
         => PluginManager.FindUnsharedDependencies([dependent, dependency], (_, _) => mismatch, NullLogger.Instance);
 
     private static PluginManager.InternalPluginInfo Dependent(string range, bool isOptional)

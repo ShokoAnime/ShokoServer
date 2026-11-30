@@ -3,6 +3,7 @@ using System.Linq;
 using Moq;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Plugin.Models;
 using Shoko.Server.Plugin;
 using Xunit;
@@ -43,13 +44,45 @@ public class PluginDependencyResolverTests
     public void TheUninstallCascadeFollowsOnlyRequiredDependencies()
         => Assert.Equal([_required, _onRequired], Resolver().GetUninstallCascade(_plugins[0]).Select(plugin => plugin.ID).Order());
 
+    [Fact]
+    public void AnOptionalDependencyTheScanWithheld_IsNotResolved_AndSaysWhatIsMissing()
+    {
+        var unshared = new UnsharedDependency(_backend, DependencyState.MissingMembers, "missing members", ["method Backend.Thing.Do"]);
+        var resolver = new PluginDependencyResolver(Manager(), (plugin, dependency) => plugin == _optional && dependency == _backend ? unshared : null);
+
+        var single = Assert.Single(resolver.ResolveDependencies(_plugins[1]).Dependencies);
+        Assert.False(single.IsResolved);
+        Assert.Equal(DependencyState.MissingMembers, single.State);
+        Assert.Equal("missing members", single.Message);
+        Assert.Equal(["method Backend.Thing.Do"], single.MissingMembers);
+        Assert.Equal(DependencyState.Resolved, Assert.Single(resolver.ResolveDependencies(_plugins[2]).Dependencies).State);
+    }
+
+    [Fact]
+    public void AMissingOrDisabledDependency_SaysWhich()
+    {
+        var disabled = Local(Guid.NewGuid(), isActive: false, []);
+        disabled.IsEnabled = false;
+        var resolver = new PluginDependencyResolver(Mock.Of<IPluginManager>(manager => manager.GetPluginInfos() == new[] { disabled }));
+
+        var states = resolver.ResolveDependencies([Depends(disabled.ID), Depends(Guid.NewGuid())]).Dependencies.Select(dependency => dependency.State);
+
+        Assert.Equal([DependencyState.Disabled, DependencyState.NotInstalled], states);
+    }
+
     private PluginDependencyResolver Resolver()
-        => new(Mock.Of<IPluginManager>(manager => manager.GetPluginInfos() == _plugins));
+        => new(Manager());
+
+    private IPluginManager Manager()
+        => Mock.Of<IPluginManager>(manager => manager.GetPluginInfos() == _plugins);
 
     private static PluginDependency Depends(Guid id, bool optional = false)
         => new() { PluginID = id, VersionRange = ">=1.0.0", IsOptional = optional };
 
     private static LocalPluginInfo Local(Guid id, params PluginDependency[] dependencies)
+        => Local(id, isActive: true, dependencies);
+
+    private static LocalPluginInfo Local(Guid id, bool isActive, PluginDependency[] dependencies)
         => new()
         {
             ID = id,
@@ -73,7 +106,7 @@ public class PluginDependencyResolverTests
             Icon = null,
             InstalledAt = DateTime.UnixEpoch,
             IsEnabled = true,
-            IsActive = true,
+            IsActive = isActive,
             IsPinned = false,
             CanUninstall = true,
             Plugin = null,

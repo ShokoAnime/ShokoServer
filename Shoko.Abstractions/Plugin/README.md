@@ -812,7 +812,17 @@ Plugin-to-plugin dependencies. A `PluginDependency` is a target `PluginID`, a
 and returns a `DependencyResolutionResult`: `CanResolve` for the overall answer,
 `Dependencies` for the per-entry `ResolvedDependency` (each with `IsResolved`,
 the matching `Plugin`, and a human-readable `Message` when it failed), and
-`MissingDependencies` for the required ones that came up short.
+`MissingDependencies` for the required ones that came up short. Each entry's
+`State` (`DependencyState`) says why one is not resolved: `NotInstalled`,
+`Disabled`, `VersionOutOfRange`, `MissingMembers` or `NotLoaded`. Resolved for
+a `LocalPluginInfo`, it is what that plugin was given in the current session:
+an optional dependency the start-up scan withheld, because its version is out
+of range or it lacks types or members the plugin refers to, is not resolved,
+with the scan's reason as `Message` and, for `MissingMembers`, those types and
+members in `MissingMembers`. So a plugin reads why it was not given a
+dependency with `ResolveDependencies(pluginManager.GetPluginInfo(myPlugin))`.
+A raw dependency list has no plugin to answer for, and only says what is
+installed and loaded.
 
 `ValidateEnable(plugin)` returns the same result shape for the enable check,
 which looks at the next start instead: a dependency counts when an installed

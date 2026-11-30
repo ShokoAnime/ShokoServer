@@ -6,6 +6,7 @@ using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Core;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 using Shoko.Abstractions.Utilities;
 using Shoko.Server.Settings;
 
@@ -98,7 +99,8 @@ public partial class PluginManager
         // Every load context exists before any plugin loads, so a plugin's
         // dependencies are found whichever loads first.
         var toLoadInfo = picks.Where(pick => pick.FailureReason is null).Select(pick => pick.ToLoad).OfType<InternalPluginInfo>().ToList();
-        CreateLoadContexts(toLoadInfo, FindUnsharedDependencies(toLoadInfo, (plugin, dependency) => FindDependencyMismatch(plugin, dependency, toLoadInfo), logger));
+        _unsharedDependencies = FindUnsharedDependencies(toLoadInfo, (plugin, dependency) => FindDependencyMismatch(plugin, dependency, toLoadInfo), logger);
+        CreateLoadContexts(toLoadInfo, _unsharedDependencies);
 
         foreach (var pick in picks)
         {
@@ -233,7 +235,7 @@ public partial class PluginManager
     /// </summary>
     /// <param name="toLoad">The plugin versions about to load.</param>
     /// <param name="unshared">The optional dependencies each plugin is not given.</param>
-    private void CreateLoadContexts(IEnumerable<InternalPluginInfo> toLoad, IReadOnlyDictionary<Guid, HashSet<Guid>> unshared)
+    private void CreateLoadContexts(IEnumerable<InternalPluginInfo> toLoad, IReadOnlyDictionary<Guid, IReadOnlyList<UnsharedDependency>> unshared)
     {
         foreach (var info in toLoad)
         {
@@ -245,7 +247,7 @@ public partial class PluginManager
                 info.Name,
                 mainDllPath,
                 [.. info.Dependencies.Select(dependency => dependency.PluginID)],
-                unshared.GetValueOrDefault(info.ID) ?? [],
+                unshared.GetValueOrDefault(info.ID)?.Select(dependency => dependency.DependencyID).ToHashSet() ?? [],
                 id => _loadContexts.GetValueOrDefault(id),
                 () => _loadContexts.Values
             );
@@ -343,25 +345,27 @@ public partial class PluginManager
     ///   dependency checks after the scan.
     /// </summary>
     /// <param name="toLoad">The plugin versions about to load.</param>
-    /// <param name="findMismatch">Why a plugin does not fit a dependency, or <c>null</c> when it does.</param>
+    /// <param name="findMismatch">Why a plugin does not fit a dependency and what is missing, or <c>null</c> when it does.</param>
     /// <param name="logger">The logger to write what is not shared to.</param>
-    /// <returns>The IDs of the dependencies not given to each plugin, by plugin ID.</returns>
-    internal static Dictionary<Guid, HashSet<Guid>> FindUnsharedDependencies(
+    /// <returns>The dependencies not given to each plugin, and why, by plugin ID.</returns>
+    internal static Dictionary<Guid, IReadOnlyList<UnsharedDependency>> FindUnsharedDependencies(
         IReadOnlyList<InternalPluginInfo> toLoad,
-        Func<InternalPluginInfo, InternalPluginInfo, string?> findMismatch,
+        Func<InternalPluginInfo, InternalPluginInfo, (string Reason, IReadOnlyList<string> MissingMembers)?> findMismatch,
         ILogger logger
     )
     {
         var byId = toLoad.ToDictionary(info => info.ID);
-        var unshared = new Dictionary<Guid, HashSet<Guid>>();
+        var unshared = new Dictionary<Guid, IReadOnlyList<UnsharedDependency>>();
         foreach (var info in toLoad)
         {
+            var notShared = new List<UnsharedDependency>();
             foreach (var dependency in info.Dependencies)
             {
                 if (!dependency.IsOptional || dependency.PluginID == CorePlugin.StaticID || !byId.TryGetValue(dependency.PluginID, out var target))
                     continue;
 
                 if (!PluginVersionRange.IsSatisfied(dependency.VersionRange, target.Version.ComparableVersion))
+                {
                     logger.LogInformation(
                         "Not giving plugin \"{Name}\" its optional dependency \"{Dependency}\" because version {Version} does not satisfy \"{Range}\".",
                         info.Name,
@@ -369,20 +373,27 @@ public partial class PluginManager
                         target.Version.Version,
                         dependency.VersionRange
                     );
-                else if (findMismatch(info, target) is { } reason)
+                    notShared.Add(new(
+                        target.ID,
+                        DependencyState.VersionOutOfRange,
+                        $"Version {target.Version.Version} of plugin \"{target.Name}\" does not satisfy \"{dependency.VersionRange}\".",
+                        []
+                    ));
+                }
+                else if (findMismatch(info, target) is { } mismatch)
+                {
                     logger.LogWarning(
                         "Not giving plugin \"{Name}\" its optional dependency \"{Dependency}\". {Reason}",
                         info.Name,
                         target.Name,
-                        reason
+                        mismatch.Reason
                     );
-                else
-                    continue;
-
-                if (!unshared.TryGetValue(info.ID, out var ids))
-                    unshared[info.ID] = ids = [];
-                ids.Add(target.ID);
+                    notShared.Add(new(target.ID, DependencyState.MissingMembers, mismatch.Reason, mismatch.MissingMembers));
+                }
             }
+
+            if (notShared.Count > 0)
+                unshared[info.ID] = notShared;
         }
 
         return unshared;
@@ -454,7 +465,7 @@ public partial class PluginManager
                     ? info.CannotLoadReason ?? "The plugin cannot load on this server."
                     : info.FailureReason
                         ?? rememberedFailures.GetValueOrDefault(GetRememberedFailureKey(info.ID, info.Version.Version))
-                        ?? FindContractMismatch(info.DLLs, GetHostSurfaces(), HostMismatchMessage);
+                        ?? FindContractMismatch(info.DLLs, GetHostSurfaces(), HostMismatchMessage)?.Reason;
 
         var first = candidates[0];
         if (first.CanLoad || first.IsPinned || first.ID == CorePlugin.StaticID || candidates.Skip(1).FirstOrDefault(info => info.CanLoad) is not { } older)

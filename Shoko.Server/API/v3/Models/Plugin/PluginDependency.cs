@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Plugin.Enums;
 
 using AbstractPluginDependency = Shoko.Abstractions.Plugin.Models.PluginDependency;
 
@@ -33,6 +35,8 @@ public class PluginDependency
         IsResolved = resolved.IsResolved;
         Plugin = resolved.Plugin is not null ? new PluginInfo(resolved.Plugin) : null;
         Message = resolved.Message;
+        State = resolved.State;
+        MissingMembers = resolved.MissingMembers;
     }
 
     /// <summary>
@@ -73,4 +77,18 @@ public class PluginDependency
     ///   by resolution endpoints.
     /// </summary>
     public string? Message { get; init; }
+
+    /// <summary>
+    ///   Whether the plugin was given the dependency in the current session,
+    ///   and if not, why not. Only populated by resolution endpoints;
+    ///   <c>Unknown</c> otherwise.
+    /// </summary>
+    public DependencyState State { get; init; }
+
+    /// <summary>
+    ///   The types and members the plugin refers to that the dependency does
+    ///   not have, when <see cref="State"/> is <c>MissingMembers</c>.
+    ///   Otherwise empty.
+    /// </summary>
+    public IReadOnlyList<string> MissingMembers { get; init; } = [];
 }
