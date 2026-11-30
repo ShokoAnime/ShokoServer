@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Shoko.Server.Databases;
 using Shoko.Server.Models.Internal;
 using Shoko.Server.Models.Shoko;
@@ -8,7 +10,7 @@ using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Repositories.Cached;
 
-public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedRepository<AuthTokens, int>(databaseFactory)
+public class AuthTokensRepository(DatabaseFactory databaseFactory, ILogger<AuthTokensRepository> logger) : BaseCachedRepository<AuthTokens, int>(databaseFactory)
 {
     private PocoIndex<int, AuthTokens, string>? _tokens;
 
@@ -47,7 +49,8 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
 
     /// <summary>
     ///   Records that a token was used, writing it at most once per
-    ///   <see cref="AuthTokens.LastUsedPrecision"/>.
+    ///   <see cref="AuthTokens.LastUsedPrecision"/>. The write happens in the
+    ///   background, so a request that uses the token never waits on it.
     /// </summary>
     /// <param name="token">The token.</param>
     public void RecordUse(AuthTokens token)
@@ -58,7 +61,30 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory) : BaseCachedR
 
         // Set before saving, so the requests arriving meanwhile see it and do not write again.
         token.LastUsedAt = now;
-        Save(token);
+        PersistUseInBackground(token);
+    }
+
+    /// <summary>
+    ///   Saves the recorded use in the background. A held write lock then never
+    ///   holds the request that used the token: the call is system bookkeeping
+    ///   the caller's actor must not ride along on, and a write that is lost to
+    ///   a failure or a shutdown only leaves the last use a few minutes stale,
+    ///   for the next use of the token to rewrite.
+    /// </summary>
+    private void PersistUseInBackground(AuthTokens token)
+    {
+        using DetachedFlow.Suppress();
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Save(token);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "Could not record the use of an API token. (User={UserID})", token.UserID);
+            }
+        });
     }
 
     /// <summary>
