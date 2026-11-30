@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.5",
+      "tag": "v6.0.1-dev.5",
+      "commit": "8203832dda7b8005d546d6cf2ceb7810b85f75bf",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.5/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-11-30T13:38:14Z",
+      "releaseNotes": "\n`fix` (`queue`): **Stop idle workers throwing on every poll tick**:\n\nEach idle tick threw a `TimeoutException` from `WaitAsync` and left a waiter on the wake channel; one wake wait now spans ticks, raced against `Task.Delay`.\n\n`fix` (`anidb`): **Keep the UDP ping and logout timers out of the caller's flow**:\n\nRestarting the timers in `SendInternalAsync` captured the calling job's context, so later pings and logouts landed in that job's trace.\n\n`fix` (`telemetry`): **Group connectivity probes under one span**:\n\nChecks run outside any span sent each probe as a trace of its own.\n\n`feat` (`telemetry`): **Tag API request spans with their caller and client address**.\n\n`fix` (`core`): **Record api token use off the request path** ([#1479](https://github.com/ShokoAnime/ShokoServer/pull/1479)).\n\n`fix`: **Syntax error in AuthTokensRepository.cs**.\n"
+    },
+    {
       "version": "6.0.1.4",
       "tag": "v6.0.1-dev.4",
       "commit": "f8b58522f85a4903c870b4dc0ec0d91fd24d68e2",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.601/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-15T03:27:33Z",
       "releaseNotes": "\n`fix` (`core`): **Apply the logging settings before the first start-up logs**:\n\n- Moved unblocking the files and starting the telemetry below the logging, setup mode and culture settings, so the telemetry's rules are left as the export needs them\n- Logged files that cannot be unblocked at debug level instead of as a warning\n\n`refactor` (`core`): **Unblock only the server's executables on Windows**:\n\n- Left the libraries' \"downloaded from the internet\" mark alone, since .NET loads them anyway; the executables still lose it, so Explorer, shortcuts and autostart do not ask before starting them\n\n`chore` (`plugin`): **Quiet the plugin scan logs**:\n\n- Dropped the trace line for each plugin assembly scanned for queue jobs, and logged skipped disabled plugins at debug level\n"
-    },
-    {
-      "version": "6.0.0.600",
-      "tag": "v6.0.0-dev.600",
-      "commit": "b9970a2387faebb56fcb1e05ab6b33b4723f5848",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.600/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-15T00:34:27Z",
-      "releaseNotes": "\n`fix` (`core`): **Keep failing `WaitForStartupAsync` after a failed start**:\n\n- Kept the startup task once it completes instead of dropping it, so a later caller gets the `StartupFailedException` rather than a completed task\n"
     }
   ]
 }
