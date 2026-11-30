@@ -73,7 +73,8 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory, ILogger<AuthT
     /// </summary>
     private void PersistUseInBackground(AuthTokens token)
     {
-        using DetachedFlow.Suppress();
+        using var __ = DetachedFlow.Suppress();
+        
         _ = Task.Run(() =>
         {
             try
