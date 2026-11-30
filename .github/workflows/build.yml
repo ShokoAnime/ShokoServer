@@ -1,0 +1,127 @@
+name: Build
+
+# Checks that everything the release workflows ship still builds, before a pull request is merged.
+# The test workflows only build the test projects and what they reference, which leaves out the
+# CLI, the tray service, the benchmarks, every publish and the Docker image.
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    branches:
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-24.04, windows-latest ]
+
+    runs-on: ${{ matrix.os }}
+    name: Build Solution (${{ matrix.os }})
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.x'
+
+      # MediaInfo is fetched from MediaArea for Windows builds; the release workflows cover it, so
+      # a pull request build does not depend on that download.
+      - name: Build solution
+        run: dotnet build Shoko.Server.sln -c Release -p:ShokoIncludeMediaInfo=false
+
+      # The solution's Release configuration skips the benchmarks, which only build in their own.
+      - name: Build benchmarks
+        run: dotnet build Shoko.Benchmarks/Shoko.Benchmarks.csproj -c Benchmarks
+
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Shoko.CLI
+            rid: linux-x64
+            os: ubuntu-24.04
+            build_props: --self-contained false
+
+          - project: Shoko.TrayService
+            rid: linux-arm64
+            os: ubuntu-24.04
+            build_props: --no-self-contained
+
+          - project: Shoko.TrayService
+            rid: osx-arm64
+            os: ubuntu-24.04
+            build_props: --no-self-contained
+
+          - project: Shoko.TrayService
+            rid: win-x64
+            os: windows-latest
+            build_props: --self-contained true
+
+    runs-on: ${{ matrix.os }}
+    name: Publish ${{ matrix.project }} (${{ matrix.rid }})
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.x'
+
+      - name: Run dotnet publish
+        run: dotnet publish -c Release -r ${{ matrix.rid }} -f net10.0 ${{ matrix.build_props }} ${{ matrix.project }} -p:ShokoIncludeMediaInfo=false
+
+  docker:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            dockerfile: Dockerfile
+
+          - arch: arm64
+            dockerfile: Dockerfile.aarch64
+
+    runs-on: ubuntu-24.04
+    name: Build Docker Image (${{ matrix.arch }})
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up QEMU
+        if: ${{ matrix.arch == 'arm64' }}
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          platforms: linux/${{ matrix.arch }}
+          build-args: |
+            version=0.0.0.0
+            channel=dev
+            commit=${{ github.sha }}
+          provenance: false
