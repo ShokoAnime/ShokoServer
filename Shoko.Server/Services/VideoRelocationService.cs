@@ -1232,6 +1232,13 @@ public class VideoRelocationService(
                     videoLocalPlace.Save(place);
                     relocatedFile = true;
                 }
+                else
+                {
+                    // Neither moved nor replaced; going on would move the subtitles and record the name as if it had been.
+                    return (RelocationResponse.FromError(
+                        "A different file that is not an older version from the same release group already exists at the new location. Not moving."
+                    ), false);
+                }
             }
         }
         else

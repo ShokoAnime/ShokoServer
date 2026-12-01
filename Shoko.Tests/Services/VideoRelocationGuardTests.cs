@@ -7,7 +7,9 @@ using Moq;
 using Shoko.Abstractions.FileSystem;
 using Shoko.Abstractions.FileSystem.Services;
 using Shoko.Abstractions.Video.Relocation;
+using Shoko.Server.Models.Release;
 using Shoko.Server.Models.Shoko;
+using Shoko.Server.Repositories;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Server.Services;
 using Shoko.Tests.Infrastructure;
@@ -53,16 +55,23 @@ public class VideoRelocationGuardTests
 
         private readonly RepoFactoryScope _scope;
 
-        public Harness(ShokoManagedFolder sourceFolder, ShokoManagedFolder destinationFolder)
+        public Harness(
+            ShokoManagedFolder sourceFolder,
+            ShokoManagedFolder destinationFolder,
+            VideoLocal[]? otherVideos = null,
+            VideoLocal_Place[]? otherPlaces = null,
+            StoredReleaseInfo[]? releases = null
+        )
         {
             SourceFolder = sourceFolder;
             Place = new VideoLocal_Place { ID = 1, VideoID = VideoID, ManagedFolderID = sourceFolder.ID, RelativePath = RelativePath };
 
             _scope = new RepoFactoryScope()
                 .With<VideoLocalRepository, int, VideoLocal>(v => v.VideoLocalID,
-                    [new VideoLocal { VideoLocalID = VideoID, Hash = "abc", FileSize = 100 }])
+                    [new VideoLocal { VideoLocalID = VideoID, Hash = "abc", FileSize = 100 }, .. otherVideos ?? []])
                 .With<ShokoManagedFolderRepository, int, ShokoManagedFolder>(f => f.ID, [sourceFolder, destinationFolder])
-                .With<VideoLocal_PlaceRepository, int, VideoLocal_Place>(p => p.ID, [Place]);
+                .With<VideoLocal_PlaceRepository, int, VideoLocal_Place>(p => p.ID, [Place, .. otherPlaces ?? []])
+                .With<StoredReleaseInfoRepository, int, StoredReleaseInfo>(r => r.StoredReleaseInfoID, releases ?? []);
 
             // The file is present unless a test says otherwise.
             FileSystem.Setup(f => f.FileExists(It.IsAny<string>())).Returns(true);
@@ -74,7 +83,7 @@ public class VideoRelocationGuardTests
                 settingsProvider: null!,
                 schedulerFactory: null!,
                 configurationService: null!,
-                videoLocalPlace: null!,
+                videoLocalPlace: RepoFactory.VideoLocalPlace,
                 storedRelocationPresetRepository: null!,
                 fileNameHash: null!,
                 managedFolders: null!,
@@ -304,6 +313,36 @@ public class VideoRelocationGuardTests
         Assert.False(response.Success);
         Assert.Contains("could not verify", response.Error?.Message ?? string.Empty);
         harness.AssertNothingWasMoved();
+    }
+
+    #endregion
+
+    #region Destination taken
+
+    [Fact]
+    public async Task ADifferentReleaseAtTheDestinationIsReportedRatherThanPassedOver()
+    {
+        // Renamed within its own folder, onto another video's file from another release group.
+        const string destination = "Show/Episode 01.mkv";
+        var folder = Folder(SourceFolderID, SourcePath);
+        using var harness = new Harness(
+            folder,
+            Folder(DestinationFolderID, DestinationPath, false, true),
+            otherVideos: [new VideoLocal { VideoLocalID = 2, Hash = "def", FileSize = 200 }],
+            otherPlaces: [new VideoLocal_Place { ID = 2, VideoID = 2, ManagedFolderID = SourceFolderID, RelativePath = destination }],
+            releases:
+            [
+                new StoredReleaseInfo { StoredReleaseInfoID = 1, ED2K = "abc", FileSize = 100, GroupID = "1", GroupSource = "AniDB", Version = 2 },
+                new StoredReleaseInfo { StoredReleaseInfoID = 2, ED2K = "def", FileSize = 200, GroupID = "2", GroupSource = "AniDB", Version = 1 },
+            ]
+        );
+
+        var response = await harness.Service.DirectlyRelocateFile(harness.Place, Request(harness.SourceFolder, destination));
+
+        Assert.False(response.Success);
+        Assert.Contains("already exists at the new location", response.Error?.Message ?? string.Empty);
+        harness.FileSystem.Verify(f => f.MoveFile(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+        Assert.Equal(RelativePath, harness.Place.RelativePath);
     }
 
     #endregion
