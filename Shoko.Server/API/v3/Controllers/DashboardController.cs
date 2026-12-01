@@ -10,6 +10,7 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Providers;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Abstractions.Video.Services;
 using Shoko.Server.API.Annotations;
 using Shoko.Server.API.v3.Helpers;
 using Shoko.Server.API.v3.Models.Common;
@@ -44,7 +45,8 @@ public class DashboardController(
     VideoLocalRepository _videoLocals,
     VideoLocal_PlaceRepository _videoLocalPlaces,
     StoredReleaseInfoRepository _storedReleaseInfos,
-    IMetadataProviderManager _providerManager
+    IMetadataProviderManager _providerManager,
+    IVideoService _videoService
 ) : BaseController(settingsProvider)
 {
     /// <summary>
@@ -193,7 +195,9 @@ public class DashboardController(
 
         var missingEpisodes = allSeries.Sum(s => s.MissingEpisodeCount);
         var missingEpisodesCollecting = allSeries.Sum(s => s.MissingEpisodeCountGroups);
-        var duplicateFiles = places.GroupBy(p => p.VideoID).Count(g => g.Count() > 1);
+        // As the duplicate files routes list them: more than one file group, and a group the keep flags do not prefer.
+        var duplicateFiles = FindVideosInMoreThanOneGroup(places, SettingsProvider.GetSettings().Import.GroupLinkedFiles)
+            .Count(videoID => _videoLocals.GetByID(videoID) is { } video && _videoService.GetVideoFileGroups(video).Any(group => !group.IsPreferred));
         var seriesWithMissingLinks = allSeries.Count(series =>
         {
             if (series.IsAutoLinkingDisabled(MetadataSource.TMDB))
@@ -222,6 +226,20 @@ public class DashboardController(
             FilesWithDuplicateLocations = duplicateFiles
         };
     }
+
+    /// <summary>
+    ///   Finds the videos in more than one file group, as stored: while
+    ///   linked files are grouped, the locations that are one file on disk
+    ///   (hard and symbolic links) are one group.
+    /// </summary>
+    /// <param name="places">The locations.</param>
+    /// <param name="groupLinkedFiles">Whether linked files are grouped.</param>
+    /// <returns>The IDs of those videos.</returns>
+    internal static IEnumerable<int> FindVideosInMoreThanOneGroup(IEnumerable<VideoLocal_Place> places, bool groupLinkedFiles)
+        => places
+            .GroupBy(place => place.VideoID)
+            .Where(group => group.Select(place => groupLinkedFiles ? place.PrimaryLocationID : place.ID).Distinct().Count() > 1)
+            .Select(group => group.Key);
 
     /// <summary>
     /// Gets how many series are missing a link on each metadata source an
