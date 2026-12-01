@@ -95,50 +95,26 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
     )
     {
         var cachedFilePath = Path.Join(applicationPaths.DataPath, localName);
-        ManifestModel? manifest = null;
-        var span = ShokoTelemetry.StartCacheLookup(localName);
-        var result = ShokoTelemetry.CacheMiss;
-        Exception? failure = null;
-        try
+        var manifest = force ? null : await ReadCachedManifest(manifestUrl, localName, cachedFilePath, stale: false, cancellationToken);
+        if (manifest is null)
         {
-            if (!force && File.Exists(cachedFilePath) && File.GetLastWriteTimeUtc(cachedFilePath) > DateTime.UtcNow.Subtract(_cacheTTL))
-            {
-                manifest = JsonConvert.DeserializeObject<ManifestModel>(await File.ReadAllTextAsync(cachedFilePath, cancellationToken));
-                result = ShokoTelemetry.CacheHit;
-            }
-            else
+            // Fetched outside the cache lookup, so a slow or failed fetch is not counted as the lookup's.
+            try
             {
                 using var client = httpClientFactory.CreateClient("Default");
                 var response = await client.GetStringAsync(new Uri(manifestUrl), cancellationToken);
                 manifest = JsonConvert.DeserializeObject<ManifestModel>(response);
                 await File.WriteAllTextAsync(cachedFilePath, response, CancellationToken.None);
             }
-        }
-        catch (Exception ex)
-        {
-            failure = ex;
-            if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
-                logger.LogDebug("Gave up fetching the manifest from {ManifestUrl}", manifestUrl);
-            else if (ex is not HttpRequestException { StatusCode: HttpStatusCode.NotFound })
-                logger.LogWarning(ex, "Failed to fetch manifest from {ManifestUrl}", manifestUrl);
-
-            if (!File.Exists(cachedFilePath))
-                return [];
-
-            try
+            catch (Exception ex)
             {
-                manifest = JsonConvert.DeserializeObject<ManifestModel>(File.ReadAllText(cachedFilePath));
-                result = ShokoTelemetry.CacheStale;
+                if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                    logger.LogDebug("Gave up fetching the manifest from {ManifestUrl}", manifestUrl);
+                else if (ex is not HttpRequestException { StatusCode: HttpStatusCode.NotFound })
+                    logger.LogWarning(ex, "Failed to fetch manifest from {ManifestUrl}", manifestUrl);
+
+                manifest = await ReadCachedManifest(manifestUrl, localName, cachedFilePath, stale: true, CancellationToken.None);
             }
-            catch (Exception ex2)
-            {
-                logger.LogWarning(ex2, "Failed to parse cached manifest from {ManifestUrl}", manifestUrl);
-                return [];
-            }
-        }
-        finally
-        {
-            ShokoTelemetry.FinishCacheLookup(span, localName, result, failure);
         }
 
         if (manifest is null)
@@ -198,6 +174,44 @@ public class ReleaseManifestReader(ILogger<ReleaseManifestReader> logger, IHttpC
             MaximumServerVersion = TryParseVersion(entry.MaxServerVersion),
             MaximumServerChannel = GetImpliedChannel(entry.MaxServerVersion),
         };
+    }
+
+    /// <summary>
+    ///   Reads the cached copy of a manifest, as one cache lookup: a fresh
+    ///   copy, or with <paramref name="stale"/> any copy, after a failed fetch.
+    /// </summary>
+    /// <param name="manifestUrl">The manifest's URL, for the log.</param>
+    /// <param name="localName">The name of the cached copy in the data folder.</param>
+    /// <param name="cachedFilePath">The cached copy's path.</param>
+    /// <param name="stale">Take a copy older than the cache's lifetime.</param>
+    /// <param name="cancellationToken">A cancellation token for cancelling the read.</param>
+    /// <returns>The manifest, or <c>null</c> when there is no copy to take or it cannot be read.</returns>
+    private async Task<ManifestModel?> ReadCachedManifest(string manifestUrl, string localName, string cachedFilePath, bool stale, CancellationToken cancellationToken)
+    {
+        var span = ShokoTelemetry.StartCacheLookup(localName);
+        var result = ShokoTelemetry.CacheMiss;
+        Exception? failure = null;
+        try
+        {
+            if (!File.Exists(cachedFilePath) || !stale && File.GetLastWriteTimeUtc(cachedFilePath) <= DateTime.UtcNow.Subtract(_cacheTTL))
+                return null;
+
+            var manifest = JsonConvert.DeserializeObject<ManifestModel>(await File.ReadAllTextAsync(cachedFilePath, cancellationToken));
+            if (manifest is not null)
+                result = stale ? ShokoTelemetry.CacheStale : ShokoTelemetry.CacheHit;
+            return manifest;
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+            if (ex is not OperationCanceledException)
+                logger.LogWarning(ex, "Failed to parse cached manifest from {ManifestUrl}", manifestUrl);
+            return null;
+        }
+        finally
+        {
+            ShokoTelemetry.FinishCacheLookup(span, localName, result, failure);
+        }
     }
 
     /// <summary>

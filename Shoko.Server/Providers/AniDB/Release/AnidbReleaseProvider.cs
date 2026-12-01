@@ -103,7 +103,8 @@ public partial class AnidbReleaseProvider(
         try
         {
             isCached = _memoryCache.TryGetValue(releaseId, out ReleaseInfo? cached);
-            return isCached ? cached : await FetchReleaseInfoById(releaseId, video, cancellationToken);
+            if (isCached)
+                return cached;
         }
         catch (Exception ex)
         {
@@ -114,6 +115,8 @@ public partial class AnidbReleaseProvider(
         {
             ShokoTelemetry.FinishCacheLookup(span, ReleaseCacheName, isCached ? ShokoTelemetry.CacheHit : ShokoTelemetry.CacheMiss, failure);
         }
+
+        return await FetchReleaseInfoById(releaseId, video, cancellationToken);
     }
 
     private async Task<ReleaseInfo?> FetchReleaseInfoById(string releaseId, IVideo? video, CancellationToken cancellationToken)
