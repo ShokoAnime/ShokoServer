@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Metadata.Airing;
 using Shoko.Abstractions.Metadata.Services;
-using Shoko.Server.API.v3.Models.Airing;
 using Shoko.Server.Extensions;
 using Shoko.Server.Models.Internal;
 using Shoko.Server.Repositories;

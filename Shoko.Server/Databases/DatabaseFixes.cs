@@ -14,7 +14,6 @@ using Newtonsoft.Json;
 using NHibernate;
 using NHibernate.Exceptions;
 using NLog;
-using Shoko.Abstractions.Config;
 using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Extensions;

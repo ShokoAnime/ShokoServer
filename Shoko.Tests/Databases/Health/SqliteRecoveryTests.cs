@@ -8,7 +8,6 @@ using FluentNHibernate.Cfg.Db;
 using FluentNHibernate.Mapping;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
-using NHibernate;
 using Shoko.Server.Databases;
 using Shoko.Server.Databases.Recovery;
 using Shoko.Server.Repositories;
