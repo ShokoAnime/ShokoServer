@@ -7,7 +7,6 @@ using Shoko.Server.API.ModelBinders;
 using Shoko.Server.API.v3.Models.Common;
 using Shoko.Server.API.v3.Models.Shoko;
 using Shoko.Server.Models.Shoko;
-using Shoko.Server.Repositories.Cached;
 using Shoko.Server.Services;
 using Shoko.Server.Settings;
 
@@ -18,18 +17,9 @@ public class PlaylistController : BaseController
 {
     private readonly GeneratedPlaylistService _playlistService;
 
-    private readonly AnimeSeriesRepository _seriesRepository;
-
-    private readonly AnimeEpisodeRepository _episodeRepository;
-
-    private readonly VideoLocalRepository _videoRepository;
-
-    public PlaylistController(ISettingsProvider settingsProvider, GeneratedPlaylistService playlistService, AnimeSeriesRepository animeSeriesRepository, AnimeEpisodeRepository animeEpisodeRepository, VideoLocalRepository videoRepository) : base(settingsProvider)
+    public PlaylistController(ISettingsProvider settingsProvider, GeneratedPlaylistService playlistService) : base(settingsProvider)
     {
         _playlistService = playlistService;
-        _seriesRepository = animeSeriesRepository;
-        _episodeRepository = animeEpisodeRepository;
-        _videoRepository = videoRepository;
     }
 
     /// <summary>

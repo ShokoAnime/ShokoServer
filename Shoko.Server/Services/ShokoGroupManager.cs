@@ -26,7 +26,6 @@ public class ShokoGroupManager : IShokoGroupManager
     private readonly AnimeGroupService _animeGroupService;
     private readonly AnimeSeriesService _animeSeriesService;
     private readonly AnimeGroupRepository _animeGroupRepo;
-    private readonly AnimeSeriesRepository _animeSeriesRepo;
     private readonly ISettingsProvider _settingsProvider;
     private readonly AnimeGroupCreator _animeGroupCreator;
     private readonly MetadataTextManager _textManager;
@@ -36,7 +35,6 @@ public class ShokoGroupManager : IShokoGroupManager
         AnimeGroupService animeGroupService,
         AnimeSeriesService animeSeriesService,
         AnimeGroupRepository animeGroupRepo,
-        AnimeSeriesRepository animeSeriesRepo,
         ISettingsProvider settingsProvider,
         AnimeGroupCreator animeGroupCreator,
         IMetadataTextManager textManager)
@@ -45,7 +43,6 @@ public class ShokoGroupManager : IShokoGroupManager
         _animeGroupService = animeGroupService;
         _animeSeriesService = animeSeriesService;
         _animeGroupRepo = animeGroupRepo;
-        _animeSeriesRepo = animeSeriesRepo;
         _settingsProvider = settingsProvider;
         _animeGroupCreator = animeGroupCreator;
         _textManager = (MetadataTextManager)textManager;

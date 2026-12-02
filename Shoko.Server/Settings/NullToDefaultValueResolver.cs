@@ -16,12 +16,12 @@ public class NullToDefaultValueResolver : DefaultContractResolver
             case MemberTypes.Field:
             {
                 var propType = ((FieldInfo)member).FieldType;
-                return new ExistingOrDefaultValueProvider(provider, propType, member.Name);
+                return new ExistingOrDefaultValueProvider(provider, propType);
             }
             case MemberTypes.Property:
             {
                 var propType = ((PropertyInfo)member).PropertyType;
-                return new ExistingOrDefaultValueProvider(provider, propType, member.Name);
+                return new ExistingOrDefaultValueProvider(provider, propType);
             }
             default:
                 return base.CreateMemberValueProvider(member);
@@ -32,9 +32,8 @@ public class NullToDefaultValueResolver : DefaultContractResolver
     {
         private readonly IValueProvider _innerProvider;
         private readonly object? _defaultValue;
-        private readonly string _name;
 
-        public ExistingOrDefaultValueProvider(IValueProvider innerProvider, Type propType, string name)
+        public ExistingOrDefaultValueProvider(IValueProvider innerProvider, Type propType)
         {
             _innerProvider = innerProvider;
             _defaultValue = propType.GetConstructor(Type.EmptyTypes) is not null || propType
@@ -42,7 +41,6 @@ public class NullToDefaultValueResolver : DefaultContractResolver
                 .Any(x => x.GetParameters().All(p => p.IsOptional))
                 ? Activator.CreateInstance(propType)
                 : default;
-            _name = name;
         }
 
         public void SetValue(object target, object? value)

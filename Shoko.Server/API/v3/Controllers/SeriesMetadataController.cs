@@ -46,8 +46,6 @@ public class SeriesMetadataController : ShokoMetadataControllerBase
 {
     #region Fields
 
-    private readonly ILogger<SeriesMetadataController> _logger;
-
     private readonly IMetadataService _metadataService;
 
     private readonly IMetadataLinkingService _linkingService;
@@ -88,7 +86,6 @@ public class SeriesMetadataController : ShokoMetadataControllerBase
         ISuspensionService suspensionService
     ) : base(settingsProvider, logger, userService, metadataService, refreshService, suspensionService)
     {
-        _logger = logger;
         _metadataService = metadataService;
         _linkingService = linkingService;
         _refreshService = refreshService;

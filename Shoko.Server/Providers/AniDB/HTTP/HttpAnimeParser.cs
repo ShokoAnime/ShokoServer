@@ -16,7 +16,6 @@ namespace Shoko.Server.Providers.AniDB.HTTP;
 
 public class HttpAnimeParser
 {
-    private static readonly TimeZoneInfo _japanTime = TimeZoneInfo.FindSystemTimeZoneById("Tokyo Standard Time");
     private readonly ILogger<HttpAnimeParser> _logger;
 
     public HttpAnimeParser(ILogger<HttpAnimeParser> logger)

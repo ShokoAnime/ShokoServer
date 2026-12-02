@@ -242,9 +242,6 @@ public class TextChooserTests
 
     #region AniDB's Own Titles
 
-    private static MetadataGuid AnidbID(MetadataEntityType type)
-        => new(MetadataSource.AniDB, type, "1");
-
     [Theory]
     [InlineData(TitleLanguage.Japanese, "日本語")]
     [InlineData(TitleLanguage.Romaji, "Romaji")]

@@ -67,8 +67,6 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
 
     private readonly AniDBUDPConnectionHandler _udpConnectionHandler;
 
-    private readonly IHttpConnectionHandler _httpConnectionHandler;
-
     private readonly AniDbBanStateService _banStateService;
 
     private readonly HttpXmlUtils _xmlUtils;
@@ -143,7 +141,6 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
         IQueueScheduler scheduler,
         IVideoRelocationService relocationService,
         AniDBUDPConnectionHandler udpConnectionHandler,
-        IHttpConnectionHandler httpConnectionHandler,
         AniDbBanStateService banStateService,
         HttpXmlUtils xmlUtils,
         HttpAnimeParser httpParser,
@@ -180,7 +177,6 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
         _relocationService = relocationService;
         _serviceProvider = serviceProvider;
         _udpConnectionHandler = udpConnectionHandler;
-        _httpConnectionHandler = httpConnectionHandler;
         _banStateService = banStateService;
         _xmlUtils = xmlUtils;
         _httpParser = httpParser;

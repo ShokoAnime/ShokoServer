@@ -23,7 +23,6 @@ public class QueueEventEmitter : BaseEventEmitter, IDisposable
     private readonly QueueStateEventHandler _queueStateEventHandler;
     private readonly QueueHandler _queueHandler;
     private readonly IQueueScheduler _queueScheduler;
-    private QueueStateSignalRModel? _lastQueueState;
 
     // Connections that opted in to per-pool detail. Empty by default — pool info is omitted unless
     // a client explicitly requests it (queue.set_pool_info, or the queue_pools connect query flag).
@@ -179,7 +178,6 @@ public class QueueEventEmitter : BaseEventEmitter, IDisposable
     private async Task PushAsync()
     {
         var withoutPools = GetQueueState(includePools: false);
-        _lastQueueState = withoutPools;
 
         // Only connections on the feed get its messages, whatever they opted into.
         var poolIds = _poolSubscribers.Keys.Where(IsListening).ToArray();

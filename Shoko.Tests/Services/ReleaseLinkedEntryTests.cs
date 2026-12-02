@@ -18,8 +18,6 @@ namespace Shoko.Tests.Services;
 /// </summary>
 public class ReleaseLinkedEntryTests
 {
-    private static readonly MetadataGuid _movie = new(MetadataSource.TMDB, MetadataEntityType.Movie, "1");
-
     private static readonly MetadataGuid _series = new(MetadataSource.TMDB, MetadataEntityType.Series, "2");
 
     private static readonly MetadataGuid _episode = new(MetadataSource.TMDB, MetadataEntityType.Episode, "3");

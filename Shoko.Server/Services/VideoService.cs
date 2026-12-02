@@ -27,7 +27,6 @@ using Shoko.Server.MediaInfo;
 using Shoko.Server.MediaInfo.Subtitles;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
-using Shoko.Server.Repositories.Cached.AniDB;
 using Shoko.Server.Repositories.Direct;
 using Shoko.Server.Scheduling.Jobs.Actions;
 using Shoko.Server.Scheduling.Jobs.Shoko;
@@ -53,10 +52,6 @@ public class VideoService : IVideoService
     private readonly ShokoManagedFolderRepository _managedFolderRepository;
 
     private readonly FileNameHashRepository _fileNameHashRepository;
-
-    private readonly AniDB_EpisodeRepository _anidbEpisodeRepository;
-
-    private readonly StoredReleaseInfoRepository _storedReleaseInfoRepository;
 
     private readonly VideoHashingService _videoHashingService;
 
@@ -108,8 +103,6 @@ public class VideoService : IVideoService
         VideoLocal_HashDigestRepository videoLocalHashRepository,
         ShokoManagedFolderRepository managedFolderRepository,
         FileNameHashRepository fileNameHashRepository,
-        AniDB_EpisodeRepository anidbEpisodeRepository,
-        StoredReleaseInfoRepository storedReleaseInfoRepository,
         IVideoHashingService videoHashingService,
         IVideoReleaseService videoReleaseService,
         IVideoRelocationService relocationService,
@@ -127,8 +120,6 @@ public class VideoService : IVideoService
         _videoLocalHashRepository = videoLocalHashRepository;
         _managedFolderRepository = managedFolderRepository;
         _fileNameHashRepository = fileNameHashRepository;
-        _anidbEpisodeRepository = anidbEpisodeRepository;
-        _storedReleaseInfoRepository = storedReleaseInfoRepository;
         _videoHashingService = (VideoHashingService)videoHashingService;
         _videoReleaseService = videoReleaseService;
         _relocationService = relocationService;
