@@ -29,7 +29,7 @@ public class HasSourceSuggestionExpression : FilterExpression<bool>, IWithString
         => MetadataSource.TryParse(Parameter, out var source) ? source : null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the given source suggests anything for the filterable";
+    public override string HelpDescription => "This condition passes if the given source suggests anything for the series or group";
 
     /// <inheritdoc/>
     public override string HelpParameterName => "Source";

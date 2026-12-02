@@ -34,7 +34,7 @@ public class HasCreatorWithRoleExpression : FilterExpression<bool>, IWithStringP
     public override bool IsApplicable => CreatorID is not null && Role is not null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has a creator with the specified role.";
+    public override string HelpDescription => "This condition passes if the series or group has a creator with the specified role.";
 
     /// <inheritdoc/>
     public override string HelpParameterName => "AniDB Creator ID";

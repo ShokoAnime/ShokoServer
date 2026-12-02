@@ -11,7 +11,7 @@ public class HasSuggestionExpression : FilterExpression<bool>
     public override string Name => "Has Suggestion";
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if any source suggests anything for the filterable";
+    public override string HelpDescription => "This condition passes if any source suggests anything for the series or group";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)
