@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.11",
+      "tag": "v6.0.1-dev.11",
+      "commit": "9da453919d6c834ceede541fb1ab3e42597cf7ca",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.11/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-02T03:19:47Z",
+      "releaseNotes": "\n`fix`: **Restore the AniDB links a release lost, and show its files until then**:\n\n- A file whose release names an AniDB episode without a `CrossRef_File_Episode` row is now in import limbo, so the unrecognized files utility lists it\n- Saving a release identical to the stored one rebuilds its missing link rows instead of returning early\n- \"Download Missing Metadata for Files\" restores the missing link rows of every release\n\n`fix`: **Keep the AniDB links of files whose anime is not fetched yet**:\n\n- \"Remove Missing Files\" no longer deletes the `CrossRef_File_Episode` rows whose AniDB anime or episode is not stored; it left their releases linked to nothing, where neither the unrecognized files nor import limbo found them\n\n`fix` (`anidb`): **Leave manual links naming an AniDB file out of the add-all-manual-links sweep**.\n"
+    },
+    {
       "version": "6.0.1.10",
       "tag": "v6.0.1-dev.10",
       "commit": "58a98abaed7eec19a8b5d9a507a7e3ae9f306ada",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.607/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-19T17:50:16Z",
       "releaseNotes": "\n`fix` (`config`): **Fail plugins whose configurations share a file**:\n\n- Left out every configuration whose file another one also resolves to, compared ignoring case, and failed each plugin involved, naming the others.\n- Threw for two of the core's own configurations sharing a file.\n\n`feat` (`config`): **Register configuration types from a plugin's other assemblies**:\n\n- Added `AddConfiguration<TPlugin, TConfig>`, so a plugin can tie a configuration type in its abstractions to itself, and other plugins can load it through `IConfigurationService`.\n- Took a plugin's declared main configuration and its user configurations' types from any assembly it loaded itself.\n- Failed a plugin registering a type from an assembly it does not own, or for another plugin's type.\n- Took the registrations, and the user configuration ones, out of the service collection once read.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.134**.\n"
-    },
-    {
-      "version": "6.0.0.606",
-      "tag": "v6.0.0-dev.606",
-      "commit": "9dd59ef86ae71c55dbb77b9be8189c4d1dd647e2",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.606/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-19T13:34:38Z",
-      "releaseNotes": "\n`fix` (`airing`): **List an airing once in a range read when only some of its schedules place it in AniDB**:\n\n- `GetAiringsInRange` kept one target per episode key, and an episode's key came from the airing that found it. An episode only some of its schedules place in an AniDB anime got two keys, so each of its airings was listed twice.\n- Episode targets are now gathered per episode, under the AniDB place when any airing gives one.\n\n`fix` (`airing`): **Estimate a slot once when the source lists an episode it hasn't linked yet**:\n\n- A schedule estimated a slot twice: once for its source's own episode there, and once for the AniDB episode its offset places there, when the source's episode was linked to none. Both estimates share one ID, so range, schedule and by-ID reads listed the airing twice.\n- The estimate passes now leave out such an episode and estimate the slot for the placed AniDB episode only.\n\n`fix` (`config`): **Leave read-only properties out of stored configurations**:\n\n- Stopped storing properties without a setter, such as values computed for display, which were never read back.\n- Added `IConfigurationService.Serialize(config, stripReadOnlyProperties)` and `StripReadOnlyProperties(token, type)` so plugins can do the same.\n\n`feat` (`api`): **Let configuration reads leave out read-only properties**:\n\n- Added `includeReadOnly` to `GET /api/v3/Configuration/{configID}` and `…/Default`; `false` leaves out the read-only properties, as stored.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.133**.\n"
     }
   ]
 }
