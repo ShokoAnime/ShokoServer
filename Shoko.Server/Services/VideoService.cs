@@ -52,8 +52,6 @@ public class VideoService : IVideoService
 
     private readonly ShokoManagedFolderRepository _managedFolderRepository;
 
-    private readonly CrossRef_File_EpisodeRepository _crossRefRepository;
-
     private readonly FileNameHashRepository _fileNameHashRepository;
 
     private readonly AniDB_EpisodeRepository _anidbEpisodeRepository;
@@ -109,7 +107,6 @@ public class VideoService : IVideoService
         VideoLocal_PlaceRepository videoLocalPlaceRepository,
         VideoLocal_HashDigestRepository videoLocalHashRepository,
         ShokoManagedFolderRepository managedFolderRepository,
-        CrossRef_File_EpisodeRepository crossRefRepository,
         FileNameHashRepository fileNameHashRepository,
         AniDB_EpisodeRepository anidbEpisodeRepository,
         StoredReleaseInfoRepository storedReleaseInfoRepository,
@@ -129,7 +126,6 @@ public class VideoService : IVideoService
         _videoLocalPlaceRepository = videoLocalPlaceRepository;
         _videoLocalHashRepository = videoLocalHashRepository;
         _managedFolderRepository = managedFolderRepository;
-        _crossRefRepository = crossRefRepository;
         _fileNameHashRepository = fileNameHashRepository;
         _anidbEpisodeRepository = anidbEpisodeRepository;
         _storedReleaseInfoRepository = storedReleaseInfoRepository;
@@ -1361,25 +1357,13 @@ public class VideoService : IVideoService
                 }
             }
 
-            // Clean up failed imports
-            stages.NextStage();
-            token.ThrowIfCancellationRequested();
-            var list = _videoLocalRepository.GetAll()
-                .SelectMany(a => a.EpisodeCrossReferences)
-                .Where(a => a.AniDBAnime == null || a.AniDBEpisode == null)
-                .ToArray();
-            {
-                using var transaction = session.BeginTransaction();
-                foreach (var xref in list)
-                {
-                    // We don't need to update anything since they don't exist
-                    _crossRefRepository.DeleteWithOpenTransaction(session, xref);
-                }
-
-                transaction.Commit();
-            }
+            // Link rows whose anime or episode is not stored yet are left alone: the
+            // file is in import limbo until the metadata comes, and its release
+            // still names them, so removing them would leave it linked to nothing.
 
             // clean up orphaned video local places
+            stages.NextStage();
+            token.ThrowIfCancellationRequested();
             var placesToRemove = _videoLocalPlaceRepository.GetAll().Where(a => a.VideoLocal == null).ToList();
             {
                 using var transaction = session.BeginTransaction();
