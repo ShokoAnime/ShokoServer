@@ -64,7 +64,8 @@ public interface IVideo : IMetadata, IWithBackdropImage, IWithCreationDate, IWit
 
     /// <summary>
     /// Whether the video is recognised but some entry it is linked to cannot
-    /// be read yet: for an AniDB link, its anime, episode or Shoko episode;
+    /// be read yet: for an AniDB link, its anime, episode or Shoko episode,
+    /// or the link itself when the release names it but it is not stored;
     /// for another source, the main entry of one of its
     /// <see cref="MetadataCrossReferences"/>, or a parent of it the same
     /// cross-reference names.

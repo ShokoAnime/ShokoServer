@@ -1041,6 +1041,7 @@ public class VideoReleaseService(
                 existingRelease.DeferToNext = release.DeferToNext;
                 releaseInfoRepository.Save(existingRelease);
                 releaseInfoMatchAttemptRepository.Save(matchAttempt);
+                await RestoreLinkRows(existingRelease, video);
                 return existingRelease;
             }
 
@@ -1244,6 +1245,44 @@ public class VideoReleaseService(
         xrefRepository.Delete(oldXrefs);
         xrefRepository.Save(legacyXrefs);
         logger.LogInformation("Healed the cross-references of the release of video {Video}.", video.VideoLocalID);
+        return true;
+    }
+
+    /// <summary>
+    ///   Rebuilds the AniDB link rows of a stored release when any is missing,
+    ///   and queues the metadata and stats they need. Without its rows the
+    ///   video is recognized but linked to nothing.
+    /// </summary>
+    /// <param name="releaseInfo">The stored release.</param>
+    /// <param name="video">Its video, looked up when not given.</param>
+    /// <returns><c>true</c> when rows were restored.</returns>
+    internal async Task<bool> RestoreLinkRows(StoredReleaseInfo releaseInfo, IVideo? video = null)
+    {
+        var rows = xrefRepository.GetByEd2k(releaseInfo.ED2K).Where(xref => xref.FileSize == releaseInfo.FileSize).ToList();
+        if (!VideoLocal.LacksLinkRows(rows, releaseInfo.CrossReferences))
+            return false;
+
+        video ??= videoRepository.GetByEd2kAndSize(releaseInfo.ED2K, releaseInfo.FileSize);
+        if (video is null)
+            return false;
+
+        var legacyXrefs = BuildLegacyCrossReferences(video, releaseInfo.CrossReferences);
+        xrefRepository.Delete(rows);
+        xrefRepository.Save(legacyXrefs);
+        logger.LogInformation("Restored the missing AniDB links of the release of video {Video}.", video.LocalID);
+
+        try
+        {
+            await animeMetadataOrchestrator.ScheduleForXrefs(legacyXrefs);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Got an error scheduling metadata after restoring the AniDB links of a release.");
+        }
+
+        foreach (var animeId in legacyXrefs.Select(x => x.AnimeID).Distinct())
+            await schedulerFactory.RunAfterCurrent<RefreshAnimeStatsJob>(c => c.AnimeID = animeId);
+
         return true;
     }
 

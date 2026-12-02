@@ -963,6 +963,21 @@ public class ActionService(
 
         _logger.LogInformation("Healed {Healed} of {Count} releases.", healed, broken.Count);
 
+        // Restore the AniDB links of releases that lost them, which leaves their files recognized but linked to nothing.
+        if (_videoReleaseService is VideoReleaseService linkService)
+        {
+            var restored = 0;
+            foreach (var release in _storedReleaseInfos.GetAll())
+            {
+                token.ThrowIfCancellationRequested();
+                if (await linkService.RestoreLinkRows(release).ConfigureAwait(false))
+                    restored++;
+            }
+
+            if (restored > 0)
+                _logger.LogInformation("Restored the missing AniDB links of {Count} releases.", restored);
+        }
+
         // Attempt to fix cross-references with incomplete data.
         stages.NextStage();
         var index = 0;

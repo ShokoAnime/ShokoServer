@@ -5,6 +5,7 @@ using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Release;
+using Shoko.Server.Models.CrossReference;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Services;
 using Xunit;
@@ -26,7 +27,7 @@ public class VideoLinkStateTests
     [InlineData("tmdb://episode/1,tmdb://series/2", "tmdb://series/2", true)]
     [InlineData("tmdb://episode/1,tmdb://series/2", "tmdb://episode/1", true)]
     [InlineData("tmdb://episode/1", "tmdb://episode/1", false)]
-    [InlineData("anidb://episode/3", "", false)]
+    [InlineData("anidb://episode/3", "", true)] // no link row for it
     [InlineData("", "", false)]
     public void ALinkOfAnotherSource_IsInLimboUntilItsMainEntryAndTheParentItNamesResolve(string named, string resolvable, bool inLimbo)
     {
@@ -40,7 +41,7 @@ public class VideoLinkStateTests
     }
 
     [Fact]
-    public void AnAnidbLink_IsLeftToItsLinkRows_AndNeverResolved()
+    public void AnAnidbLinkWithoutItsLinkRow_IsInLimbo_AndNeverResolved()
     {
         var asked = new List<MetadataGuid>();
 
@@ -50,9 +51,29 @@ public class VideoLinkStateTests
             return null;
         });
 
-        Assert.False(result);
+        Assert.True(result);
         Assert.Empty(asked);
     }
+
+    [Theory]
+    [InlineData("3", "3", false)]
+    [InlineData("3", "", true)]
+    [InlineData("3,4", "3", true)]
+    [InlineData("", "", false)]
+    public void AReleaseLacksLinkRows_WhenAnAnidbEpisodeItNamesHasNoRow(string named, string stored, bool lacks)
+    {
+        var crossReferences = Split(named)
+            .Select(id => ReleaseVideoCrossReference.For([new MetadataGuid(MetadataSource.AniDB, MetadataEntityType.Episode, id)]))
+            .ToList();
+        var rows = Split(stored)
+            .Select(id => new CrossRef_File_Episode { EpisodeID = int.Parse(id) })
+            .ToList();
+
+        Assert.Equal(lacks, VideoLocal.LacksLinkRows(rows, crossReferences));
+    }
+
+    private static string[] Split(string ids)
+        => ids.Split(',', System.StringSplitOptions.RemoveEmptyEntries);
 
     [Theory]
     // Linked to AniDB: every provider.

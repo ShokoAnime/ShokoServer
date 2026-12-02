@@ -162,10 +162,11 @@ public class VideoLocal : IVideo
 
     /// <summary>
     ///   Whether a video with these links is in import limbo: an AniDB link
-    ///   whose anime or episode row, or Shoko episode, is missing, or a cross-reference of
+    ///   whose anime or episode row, or Shoko episode, is missing, an AniDB
+    ///   cross-reference without its link row, or a cross-reference of
     ///   another source whose main entry, or the series of the same source
     ///   the cross-reference names, does not resolve. AniDB
-    ///   cross-references are left to their AniDB link rows.
+    ///   cross-references are otherwise left to their AniDB link rows.
     /// </summary>
     /// <param name="anidbLinks">The video's AniDB link rows.</param>
     /// <param name="crossReferences">The cross-references of its stored release.</param>
@@ -177,10 +178,15 @@ public class VideoLocal : IVideo
         Func<MetadataGuid, IMetadata?> resolve
     )
     {
-        if (anidbLinks.Any(xref => xref.AniDBAnime is null || xref.AniDBEpisode is null || xref.AnimeEpisode is null))
+        var links = anidbLinks as IReadOnlyCollection<CrossRef_File_Episode> ?? anidbLinks.ToList();
+        if (links.Any(xref => xref.AniDBAnime is null || xref.AniDBEpisode is null || xref.AnimeEpisode is null))
             return true;
 
-        foreach (var crossReference in crossReferences)
+        var crossReferenceList = crossReferences as IReadOnlyCollection<IReleaseVideoCrossReference> ?? crossReferences.ToList();
+        if (LacksLinkRows(links, crossReferenceList))
+            return true;
+
+        foreach (var crossReference in crossReferenceList)
         {
             if (crossReference.MainID is not { } main || main.Source == MetadataSource.AniDB)
                 continue;
@@ -194,6 +200,19 @@ public class VideoLocal : IVideo
         }
 
         return false;
+    }
+
+    /// <summary>
+    ///   Whether an AniDB cross-reference of a release has no link row for
+    ///   its episode, which leaves the video recognized but linked to nothing.
+    /// </summary>
+    /// <param name="anidbLinks">The video's AniDB link rows.</param>
+    /// <param name="crossReferences">The cross-references of its stored release.</param>
+    /// <returns><c>true</c> when a link row is missing.</returns>
+    internal static bool LacksLinkRows(IEnumerable<CrossRef_File_Episode> anidbLinks, IEnumerable<IReleaseVideoCrossReference> crossReferences)
+    {
+        var episodeIDs = anidbLinks.Select(link => link.EpisodeID).ToHashSet();
+        return crossReferences.Any(xref => xref.AnidbEpisodeID > 0 && !episodeIDs.Contains(xref.AnidbEpisodeID));
     }
 
     public VideoLocal_Place? FirstValidPlace

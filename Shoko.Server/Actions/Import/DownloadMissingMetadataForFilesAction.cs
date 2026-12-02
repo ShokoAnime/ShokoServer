@@ -9,7 +9,7 @@ using Shoko.Server.Services;
 namespace Shoko.Server.Actions;
 
 /// <summary>
-///   Heal the releases linking an episode without its series, fix the file
+///   Heal the releases linking an episode without its series, restore the AniDB file links releases are missing, fix the file
 ///   cross-references missing their anime, and queue the metadata files are
 ///   linked to but that is missing, of AniDB and every other source. Runs at
 ///   start-up by default.
@@ -23,7 +23,7 @@ public sealed class DownloadMissingMetadataForFilesAction(ActionService actionSe
 {
     public string Name => "Download Missing Metadata for Files";
 
-    public string? Description => "Heal the releases linking an episode without its series, fix the file cross-references missing their anime, and queue the metadata of every source that files are linked to but that is missing.";
+    public string? Description => "Heal the releases linking an episode without its series, restore the AniDB file links releases are missing, fix the file cross-references missing their anime, and queue the metadata of every source that files are linked to but that is missing.";
 
     public ActionCategory Category => ActionCategory.Import;
 
