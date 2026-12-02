@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.10",
+      "tag": "v6.0.1-dev.10",
+      "commit": "58a98abaed7eec19a8b5d9a507a7e3ae9f306ada",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.10/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-02T01:25:44Z",
+      "releaseNotes": "\n`fix` (`api`): **Count the dashboard's duplicate files as the duplicate files routes do**:\n\n- `FilesWithDuplicateLocations` counted a video's locations; it now counts the videos the `/api/v3/DuplicateFiles` routes list: more than one file group (hard and symbolic links of one file are one group while `Import.GroupLinkedFiles` is on), with a group the keep flags do not prefer.\n\nCloses #1482\n\n`fix` (`relocation`): **Refuse a destination holding another release's file**:\n\n- When a different known file sat at the destination and it was not an older version from the same group, the move fell through to success: nothing moved, yet the subtitles were moved and the new name recorded. It now returns an error.\n\n`fix`: **Delete the files auto-management finds redundant, not only their records**:\n\n- With `AllowDeletion` on, a redundant file now goes from disk with its subtitles and the folders it leaves empty, then its record; before, only the record went, leaving a file Shoko no longer knew about that blocked the better release's move into its place.\n- A file that cannot be deleted, such as on a read-only file system, keeps its record, and the run goes on.\n\nCloses #1481\n\n`fix` (`telemetry`): **End the cache lookup span before fetching on a miss**:\n\n- `AnidbReleaseProvider` and `ReleaseManifestReader` kept the `cache.lookup` span open through the fetch on a miss, so a slow or failed fetch counted as the lookup's. The fetch now runs after the span ends, and the manifest's stale copy after a failed fetch is a lookup of its own.\n\n`fix` (`anidb`): **Stop a MyList sync plan once its caller gives up**:\n\n- `GetEntriesAsync` and the cache refresh no longer swallow the caller's cancellation and fall back to the cache\n- A plan checks the token between its steps; a sync still runs to the end\n"
+    },
+    {
       "version": "6.0.1.9",
       "tag": "v6.0.1-dev.9",
       "commit": "f6bfb568c45d00422c549f53f59f1f72195aab25",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.606/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-19T13:34:38Z",
       "releaseNotes": "\n`fix` (`airing`): **List an airing once in a range read when only some of its schedules place it in AniDB**:\n\n- `GetAiringsInRange` kept one target per episode key, and an episode's key came from the airing that found it. An episode only some of its schedules place in an AniDB anime got two keys, so each of its airings was listed twice.\n- Episode targets are now gathered per episode, under the AniDB place when any airing gives one.\n\n`fix` (`airing`): **Estimate a slot once when the source lists an episode it hasn't linked yet**:\n\n- A schedule estimated a slot twice: once for its source's own episode there, and once for the AniDB episode its offset places there, when the source's episode was linked to none. Both estimates share one ID, so range, schedule and by-ID reads listed the airing twice.\n- The estimate passes now leave out such an episode and estimate the slot for the placed AniDB episode only.\n\n`fix` (`config`): **Leave read-only properties out of stored configurations**:\n\n- Stopped storing properties without a setter, such as values computed for display, which were never read back.\n- Added `IConfigurationService.Serialize(config, stripReadOnlyProperties)` and `StripReadOnlyProperties(token, type)` so plugins can do the same.\n\n`feat` (`api`): **Let configuration reads leave out read-only properties**:\n\n- Added `includeReadOnly` to `GET /api/v3/Configuration/{configID}` and `…/Default`; `false` leaves out the read-only properties, as stored.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.133**.\n"
-    },
-    {
-      "version": "6.0.0.605",
-      "tag": "v6.0.0-dev.605",
-      "commit": "89901b743fa1e65787f5fc24e003cb61d89ad7e9",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.605/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-16T21:32:38Z",
-      "releaseNotes": "\n`feat` (`core`): **Add a startup feed hub at `/signalr/startup`**:\n\n- Sends the startup message backlog, then each new message and the start's state, while the server is not started\n- Closes its connections once the server has started; refused afterwards, and guarded by the setup token while one is set\n\n`fix` (`api`): **Name every SignalR event in camelCase and fix two feed leaks**:\n\n- Image events read `series.imageAdded` and the like, and the plugin feed's `install-*` events `installQueued` and the like\n- Queue pool detail only goes to connections on the `queue` feed, and a connection's opt-in is forgotten when it closes\n- The logging hub follows a replaced logging configuration\n"
     }
   ]
 }
