@@ -402,7 +402,9 @@ public interface IMylistService
     Task ScheduleAddVideo(IVideo video, MylistAddData? data = null, MylistReadStates readStates = MylistReadStates.Auto, MylistFetchMode fetchMode = MylistFetchMode.Auto, bool prioritize = false);
 
     /// <summary>
-    ///   Enqueues jobs to add all files with manual links to the MyList.
+    ///   Enqueues jobs to add all files with manual links to the MyList, as
+    ///   the generic entries of their episodes. A manual link naming an AniDB
+    ///   file is left out, since that file has an entry of its own.
     /// </summary>
     /// <param name="progress">Told how far the work is, from 0 to 100, or <c>null</c> for no reports.</param>
     /// <param name="cancellationToken">Cancels the work.</param>

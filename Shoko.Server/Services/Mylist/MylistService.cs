@@ -740,7 +740,9 @@ public class MylistService(
     /// <inheritdoc />
     public async Task ScheduleAddAllManualLinks(IProgress<decimal>? progress = null, CancellationToken cancellationToken = default)
     {
+        // a release naming an AniDB file has an entry of its own, whoever made it
         var episodes = videoLocals.GetManuallyLinkedVideos()
+            .Where(video => !(video.ReleaseInfo?.ReleaseURI?.StartsWith(AnidbReleaseProvider.ReleasePrefix) ?? false))
             .SelectMany(video => video.AnimeEpisodes)
             .DistinctBy(episode => episode.AniDB_EpisodeID)
             .ToList();
