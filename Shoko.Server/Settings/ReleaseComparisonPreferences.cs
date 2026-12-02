@@ -83,8 +83,10 @@ public class ReleaseComparisonPreferences
     public bool AutoDeleteOnImport { get; set; } = false;
 
     /// <summary>
-    /// When true, redundant release candidates are automatically deleted.
-    /// When false, the check still runs but only logs what would be removed
+    /// When true, the files of redundant release candidates are automatically
+    /// deleted from disk, with their records. A file that cannot be deleted
+    /// keeps its record. When false, the check still runs but only logs what
+    /// would be removed
     /// (preview/display mode). Requires <see cref="AutoDeleteOnImport"/> to
     /// be true for the deletion to trigger automatically on import.
     /// </summary>

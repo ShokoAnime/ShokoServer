@@ -240,7 +240,7 @@ public class ReleaseAutoManagementService(
                 keptCount, secondary.Key);
 
         foreach (var place in redundantPlaces)
-            await videoService.DeleteVideoFile(place, removeFile: false, removeFolders: false);
+            await DeleteRedundantFile(place);
     }
 
     public bool IsSeriesAiring(AnimeSeries series)
@@ -287,6 +287,23 @@ public class ReleaseAutoManagementService(
             candidate.Key, placesToDelete.Count);
 
         foreach (var place in placesToDelete)
-            await videoService.DeleteVideoFile(place, removeFile: false, removeFolders: false);
+            await DeleteRedundantFile(place);
+    }
+
+    /// <summary>
+    /// Deletes a redundant file from disk, then its record. A file that cannot
+    /// be deleted, such as on a read-only file system, keeps its record, so
+    /// Shoko never loses track of a file still on disk.
+    /// </summary>
+    internal async Task DeleteRedundantFile(VideoLocal_Place place)
+    {
+        try
+        {
+            await videoService.DeleteVideoFile(place, removeFile: true, removeFolders: true);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Auto-management: could not delete redundant file {RelativePath}; keeping it and its record. (Location={LocationID})", place.RelativePath, place.ID);
+        }
     }
 }

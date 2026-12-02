@@ -390,8 +390,10 @@ of every release search.
 
 By default `AllowDeletion = false`. In this mode the service logs which candidates
 (or files) it would delete but removes nothing. Set `AllowDeletion = true` to enable
-actual file removal. Deletion removes files from the database only
-(`removeFile: false`); the physical files on disk are not touched.
+actual file removal. Deletion removes each redundant file from disk, with its
+external subtitles and the folders it leaves empty, then its record. A file that
+cannot be deleted, such as on a read-only file system, keeps its record, and the
+run goes on with the next one.
 
 ### `PerFileDeletionForAiringSeries`
 

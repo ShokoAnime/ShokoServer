@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
+using Shoko.Abstractions.Video;
+using Shoko.Abstractions.Video.Services;
 using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.CrossReference;
 using Shoko.Server.Models.Release;
@@ -315,6 +318,35 @@ public class ReleaseAutoManagementTests
     [Fact]
     public void AnUnknownSeriesIsNotTreatedAsAiring()
         => Assert.False(new Harness(null, seriesIsAiring: true, null).Service.IsSeriesAiring(new AnimeSeries { AniDB_ID = 999 }));
+
+    #endregion
+
+    #region Deleting
+
+    private static ReleaseAutoManagementService WithVideoService(IVideoService videoService)
+        => new(null!, null!, null!, null!, null!, null!, null!, null!, videoService, NullLogger<ReleaseAutoManagementService>.Instance);
+
+    [Fact]
+    public async Task ARedundantFileIsDeletedFromDiskWithItsRecord()
+    {
+        var videoService = new Mock<IVideoService>();
+        var place = Place(1, 1);
+
+        await WithVideoService(videoService.Object).DeleteRedundantFile(place);
+
+        videoService.Verify(v => v.DeleteVideoFile(place, true, true), Times.Once);
+    }
+
+    [Fact]
+    public async Task AFileThatCannotBeDeletedDoesNotStopTheRun()
+    {
+        // The video service keeps the record of a file it could not delete, such as on a read-only file system.
+        var videoService = new Mock<IVideoService>();
+        videoService.Setup(v => v.DeleteVideoFile(It.IsAny<IVideoFile>(), It.IsAny<bool>(), It.IsAny<bool>()))
+            .ThrowsAsync(new UnauthorizedAccessException("read-only"));
+
+        await WithVideoService(videoService.Object).DeleteRedundantFile(Place(1, 1));
+    }
 
     #endregion
 }
