@@ -166,6 +166,10 @@ public class MylistService(
             {
                 return await FetchMylistAsync(cancellationToken);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
             catch (AnidbHttpBannedException ex)
             {
                 _logger.LogWarning("Got an AniDB HTTP ban while fetching the MyList. Expires: {ExpiresAt}", ex.ExpiresAt);
@@ -359,6 +363,10 @@ public class MylistService(
         try
         {
             await FetchMylistAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (AnidbHttpBannedException ex)
         {
@@ -1728,6 +1736,14 @@ public class MylistService(
 
         var actions = new MylistSyncActionLog(options?.IncludeNoOperations ?? false);
 
+        // a plan nobody waits for is worth nothing, so it stops once its caller
+        // gives up; a sync goes on, since what it changed still needs its stats
+        void ThrowIfPlanAbandoned()
+        {
+            if (planOnly)
+                cancellationToken.ThrowIfCancellationRequested();
+        }
+
         var entries = ignoreTimeCheck
             ? await FetchMylistAsync(cancellationToken)
             : await GetEntriesAsync(fetchMode, cancellationToken);
@@ -1747,6 +1763,7 @@ public class MylistService(
             .Where(r => !string.IsNullOrEmpty(r.ReleaseURI) && r.ReleaseURI.StartsWith(AnidbReleaseProvider.ReleasePrefix))
             .ToLookup(a => a.ED2K);
 
+        ThrowIfPlanAbandoned();
         var missingFiles = await AddMissingFiles(localFiles, onlineFiles, scope, planOnly, actions);
 
         var anidbUser = users.GetAniDBUser();
@@ -1760,6 +1777,7 @@ public class MylistService(
 
         foreach (var myItem in onlineFiles.SelectMany(a => a))
         {
+            ThrowIfPlanAbandoned();
             try
             {
                 // Tier 1 (file level): entries for real files are matched to local files by their FileID
@@ -1859,6 +1877,7 @@ public class MylistService(
         {
             foreach (var entry in filesToRemove)
             {
+                ThrowIfPlanAbandoned();
                 // a delete type that marks rather than removes leaves nothing to
                 // write once the entry is already at that state, and the entry stays
                 // in the export while it is. Planning a removal for it anyway would
@@ -1903,6 +1922,7 @@ public class MylistService(
 
         foreach (var entry in episodesToRemove)
         {
+            ThrowIfPlanAbandoned();
             var anidbEpisode = animeEpisodes.GetByAniDBEpisodeID(entry.EpisodeID)?.AniDB_Episode;
             var alreadyDisposed = IsAlreadyDisposed(entry, deleteType);
             if (alreadyDisposed) episodesAlreadyDisposed++;
@@ -1935,6 +1955,7 @@ public class MylistService(
             _logger.LogInformation("MYLIST Vestigial Episodes: {Count} left alone, already marked as {State}",
                 episodesAlreadyDisposed, GetMarkedState(deleteType));
 
+        ThrowIfPlanAbandoned();
         var episodesAdded = targets.HasFlag(MylistSyncTargets.Episodes)
             ? await AddMissingEpisodes(entries, scope, anidbUser, watchedEpisodeMode, planOnly, actions)
             : 0;

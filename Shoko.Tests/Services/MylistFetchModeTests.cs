@@ -1,10 +1,14 @@
 using System;
+using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.Abstractions.Metadata.Anidb.Enums;
 using Shoko.Abstractions.Metadata.Anidb.Models;
 using Shoko.Abstractions.Metadata.Shoko;
+using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Video;
 using Shoko.Server.Services.Mylist;
 using Shoko.Server.Settings;
@@ -19,7 +23,7 @@ namespace Shoko.Tests.Services;
 /// </summary>
 public class MylistFetchModeTests
 {
-    private static MylistService CreateService(MylistFetchMode configured)
+    private static MylistService CreateService(MylistFetchMode configured, MylistCache? mylistCache = null)
     {
         var settings = new ServerSettings();
         settings.AniDb.MyList.FetchMode = configured;
@@ -34,7 +38,7 @@ public class MylistFetchModeTests
             settingsProvider: settingsProvider.Object,
             applicationPaths: null!,
             userDataService: null!,
-            mylistCache: null!,
+            mylistCache: mylistCache!,
             genericsCache: null!,
             users: null!,
             videoLocals: null!,
@@ -109,6 +113,29 @@ public class MylistFetchModeTests
 
         Assert.True(await service._syncLock.WaitAsync(0, TestContext.Current.CancellationToken));
         service._syncLock.Release();
+    }
+
+    [Fact]
+    public async Task GetEntriesAsync_LetsTheCallersCancellationThrough()
+    {
+        var dataPath = Path.Combine(Path.GetTempPath(), "shoko-mylist-fetch-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dataPath);
+        try
+        {
+            var paths = new Mock<IApplicationPaths>();
+            paths.SetupGet(a => a.DataPath).Returns(dataPath);
+            var service = CreateService(MylistFetchMode.Http, new MylistCache(Mock.Of<ILogger<MylistCache>>(), paths.Object));
+            using var cancellation = new CancellationTokenSource();
+            await cancellation.CancelAsync();
+
+            // a caller who gave up gets no fallback to the cache, and nothing
+            // after the fetch runs for them
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetEntriesAsync(MylistFetchMode.Http, cancellation.Token));
+        }
+        finally
+        {
+            Directory.Delete(dataPath, true);
+        }
     }
 
     [Theory]
