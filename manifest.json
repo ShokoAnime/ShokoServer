@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.13",
+      "tag": "v6.0.1-dev.13",
+      "commit": "7758836d581519cb5ead2a0f54f8f8cd5ca93189",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.13/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-03T07:16:40Z",
+      "releaseNotes": "\n`chore`: **Remove private fields that are never read**:\n\n- Dropped the constructor arguments that only fed them, in `PlaylistController`, `AnidbService`, `ShokoGroupManager`, `VideoService` and `NullToDefaultValueResolver`\n- `HttpAnimeParser` no longer looks up the Tokyo time zone; the AniDB dates it parses are date-only\n\n`chore`: **Remove unused usings**.\n\n`misc`: **Correct job details**.\n"
+    },
+    {
       "version": "6.0.1.12",
       "tag": "v6.0.1-dev.12",
       "commit": "68247c8ee07eeefbceb22389b517d3dde89084e4",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.609/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-20T18:47:29Z",
       "releaseNotes": "\n`fix` (`api`): **Keep nullable and descriptions on model-typed properties in the OpenAPI documents**:\n\n- Wrote a `$ref` with siblings as `allOf` through `UseAllOfToExtendReferenceSchemas`, since OpenAPI 3.0 ignores anything beside a bare `$ref`\n- Had `EnumSchemaFilter` rewrite only the enum's own schema, not a property's `allOf` over it\n\n`fix` (`config`): **Keep where a configuration's own exception was thrown**:\n\n- Rethrew the exceptions `ConfigurationService` unwraps from reflection through `ExceptionDispatchInfo`, so their stack traces stop at the rethrow no more\n\n`fix` (`config`): **Keep the configurations a plugin registers once it is initialized**:\n\n- Read each registration through the plugin's current entry, since initializing a plugin replaces the inactive one it was taken with, which skipped every `AddConfiguration` type\n\n`fix` (`api`): **Document reference members as nullable only when declared so**:\n\n- Turned on `SupportNonNullableReferenceTypes`, so a member that is not `?` and not `[Required]` stops being written `nullable: true`\n\n`fix` (`api`): **Name enum defaults as the enum's values in the OpenAPI documents**:\n\n- Had `EnumSchemaFilter` rewrite a property's or parameter's default, written as a number or in another casing, to the wire name the enum lists\n\n`fix` (`api`): **Mark a request body nullable when its parameter is**:\n\n- Added `NullableRequestBodyFilter`, which writes the body's schema nullable for a parameter declared `?` or taking an empty body, and stops requiring a body that may be empty\n"
-    },
-    {
-      "version": "6.0.0.608",
-      "tag": "v6.0.0-dev.608",
-      "commit": "0a29139bd8e4048f2a3b2c2025888f9c9f22ee6e",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.608/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-19T21:24:58Z",
-      "releaseNotes": "\n`fix` (`images`): **Check an image's links without copying them**:\n\n- Added `PocoIndex.Any`, which checks the entities under a key in place and stops at the first match.\n- Read `ShokoImage.IsEnabled` and `IsDesired` through it, since an image shared by many entities, such as a source's placeholder, copied every link on each read.\n\n`fix` (`airing`): **Build the AniDB airing dates once the server has started**:\n\n- Made `AiringScheduleService` a hosted service that builds every AniDB anime's airing dates in the background once the server has started, since the first season or yearly-season read built them all and held up every other reader meanwhile.\n"
     }
   ]
 }
