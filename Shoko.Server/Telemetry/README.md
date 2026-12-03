@@ -61,7 +61,9 @@ A bad value logs a warning and turns the export off; it never stops the server f
 | Built in | `System.Runtime`, `System.Net.Http`, `System.Net.NameResolution`, `MySqlConnector`, and ASP.NET Core's hosting, Kestrel, routing, diagnostics, connections, authentication and authorization meters |
 
 Every loaded plugin's spans and metrics are exported too, from sources and meters named after the plugin's assembly,
-such as `MyPlugin` or `MyPlugin.Queue`. A disabled or failed plugin's are not, nor are sources named anything else.
+such as `MyPlugin` or `MyPlugin.Queue`, and from those it registers with
+`services.AddTelemetrySource<TPlugin>("MyPlugin.Core.*")` (`Shoko.Abstractions.Telemetry`), such as those of the
+libraries it ships. A disabled or failed plugin's are not, nor are sources named anything else.
 
 ## What is kept out
 

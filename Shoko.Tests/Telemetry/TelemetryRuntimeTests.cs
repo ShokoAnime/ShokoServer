@@ -9,10 +9,12 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Telemetry;
 using Shoko.Server.Providers.AniDB.Release;
 using Shoko.Server.Services;
 using Shoko.Server.Settings;
@@ -564,6 +566,47 @@ public class TelemetryRuntimeTests
             lock (_lock)
                 _warnings.Add(formatter(state, exception));
         }
+    }
+
+    [Fact]
+    public void APluginsExportNames_AreItsAssemblyAndTheNamesItRegistered()
+    {
+        var names = TelemetryRuntime.PluginExportNames(["Kaname.Plugin.Shoko"], ["Kaname.Core", "Kaname.Muxer.*", "Kaname.Core"]);
+
+        Assert.Equal(["Kaname.Plugin.Shoko", "Kaname.Plugin.Shoko.*", "Kaname.Core", "Kaname.Muxer.*"], names);
+    }
+
+    [Fact]
+    public void APluginCannotRegisterTheCoresOwnSources()
+    {
+        var names = TelemetryRuntime.PluginExportNames([], ["Shoko.Server", "Shoko.Server.Jobs", "Shoko.QueueProcessor.*", "Shoko.Plugin.Syoboi"]);
+
+        Assert.Equal(["Shoko.Plugin.Syoboi"], names);
+    }
+
+    [Theory]
+    [InlineData("*")]
+    [InlineData("Kaname.*.Core")]
+    [InlineData(" ")]
+    public void AnInvalidSourcePattern_IsRefused(string pattern)
+        => Assert.ThrowsAny<ArgumentException>(() => new ServiceCollection().AddTelemetrySource<TestPlugin>(pattern));
+
+    [Fact]
+    public void ASourcePattern_IsLeftForThePluginManager()
+    {
+        var services = new ServiceCollection().AddTelemetrySource<TestPlugin>("Kaname.Core.*");
+
+        var registration = Assert.IsType<TelemetrySourceRegistration>(Assert.Single(services).ImplementationInstance);
+        Assert.Equal((typeof(TestPlugin), "Kaname.Core.*"), (registration.PluginType, registration.NamePattern));
+    }
+
+    private sealed class TestPlugin : IPlugin
+    {
+        public Guid ID => Guid.Empty;
+
+        public string Name => "Test";
+
+        public string? Description => null;
     }
 }
 

@@ -410,6 +410,7 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
                     .Invoke(null, [serviceCollection, applicationPaths]);
                 TakeConfigurationRegistrations(pluginInfo, serviceCollection, before);
                 TakeLogLevelRuleRegistrations(pluginInfo, serviceCollection, before);
+                TakeTelemetrySourceRegistrations(pluginInfo, serviceCollection, before);
             }
             catch (Exception ex) when (pluginInfo.ID != CorePlugin.StaticID)
             {

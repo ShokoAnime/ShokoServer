@@ -133,14 +133,14 @@ internal sealed class TelemetryRuntime
     {
         if (pluginManager.ArePluginsInitialized)
         {
-            ExportPlugins(AssemblyNamesOf(pluginManager));
+            ExportPlugins(AssemblyNamesOf(pluginManager), pluginManager.GetPluginTelemetrySources());
             return;
         }
 
         void OnLoaded(object? sender, EventArgs eventArgs)
         {
             pluginManager.PluginsInitialized -= OnLoaded;
-            ExportPlugins(AssemblyNamesOf(pluginManager));
+            ExportPlugins(AssemblyNamesOf(pluginManager), pluginManager.GetPluginTelemetrySources());
         }
 
         pluginManager.PluginsInitialized += OnLoaded;
@@ -153,23 +153,46 @@ internal sealed class TelemetryRuntime
             .OfType<string>();
 
     /// <summary>
-    /// Exports the traces and metrics of the plugins too, from sources and meters named after their assemblies, such as
-    /// <c>MyPlugin</c> and <c>MyPlugin.Queue</c>. The
-    /// providers built at start cannot learn new sources, so these get providers of their own, with the same sampling,
-    /// redaction and exporter; a span still nests under the span it started in, whichever provider exports either.
+    /// The source and meter names the plugins' telemetry is exported under: each assembly name and the names below it,
+    /// and each registered name or pattern as given, leaving out the core's own.
     /// </summary>
     /// <param name="assemblyNames">The assembly names of the plugins loaded.</param>
-    private void ExportPlugins(IEnumerable<string> assemblyNames)
-    {
-        ArgumentNullException.ThrowIfNull(assemblyNames);
-        string[] names =
+    /// <param name="registeredNames">The source names and patterns the plugins loaded registered.</param>
+    /// <returns>The names, without repeats.</returns>
+    internal static string[] PluginExportNames(IEnumerable<string> assemblyNames, IEnumerable<string> registeredNames)
+        =>
         [
             .. assemblyNames
                 .Where(name => !string.IsNullOrWhiteSpace(name) && !_coreNames.Contains(name))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
-                .SelectMany(name => new[] { name, name + ".*" }),
+                .SelectMany(name => new[] { name, name + ".*" })
+                .Concat(registeredNames.Where(name => !string.IsNullOrWhiteSpace(name) && !IsCoreName(name)))
+                .Distinct(StringComparer.Ordinal),
         ];
+
+    /// <summary>
+    /// Whether a source name or pattern names the core's own sources, which are exported already.
+    /// </summary>
+    /// <param name="name">The name or pattern.</param>
+    /// <returns><c>true</c> for the core's.</returns>
+    private static bool IsCoreName(string name)
+        => _coreNames.Contains(name) || name.StartsWith("Shoko.Server.", StringComparison.Ordinal) || name.StartsWith("Shoko.QueueProcessor.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Exports the traces and metrics of the plugins too, from sources and meters named after their assemblies, such as
+    /// <c>MyPlugin</c> and <c>MyPlugin.Queue</c>, and the names they registered with
+    /// <c>AddTelemetrySource</c>. The
+    /// providers built at start cannot learn new sources, so these get providers of their own, with the same sampling,
+    /// redaction and exporter; a span still nests under the span it started in, whichever provider exports either.
+    /// </summary>
+    /// <param name="assemblyNames">The assembly names of the plugins loaded.</param>
+    /// <param name="registeredNames">The source names and patterns the plugins loaded registered.</param>
+    private void ExportPlugins(IEnumerable<string> assemblyNames, IEnumerable<string> registeredNames)
+    {
+        ArgumentNullException.ThrowIfNull(assemblyNames);
+        ArgumentNullException.ThrowIfNull(registeredNames);
+        var names = PluginExportNames(assemblyNames, registeredNames);
         if (names.Length is 0 || Volatile.Read(ref _isShutDown) is not 0 || _pluginTracerProvider is not null || _pluginMeterProvider is not null)
             return;
 
