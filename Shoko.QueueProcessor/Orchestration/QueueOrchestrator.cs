@@ -943,6 +943,7 @@ public sealed class QueueOrchestrator : IAsyncDisposable
     /// Called by workers on failure. Applies the retry policy: reschedules or discards.
     /// </summary>
     /// <remarks>
+    /// A <see cref="DiscardJobException"/> is discarded at once, whatever the retry count.
     /// A retried job keeps the rest of its own chain waiting for it, while what its failed attempt
     /// queued after itself is dropped. A discarded job ends its chain as a
     /// <see cref="ChainAbortException"/> would, so the chain's <see cref="ChainFinallyAttribute"/>
@@ -990,6 +991,16 @@ public sealed class QueueOrchestrator : IAsyncDisposable
 
         var policy = _retryPolicies.For(entry.JobType);
         _metrics.RecordFailure(JobTypeNames.Key(entry.JobType), entry.PoolName);
+
+        if (ex is DiscardJobException)
+        {
+            _logger.LogError(ex,
+                "Job {JobKey} ({JobType}) discarded; its failure is not retried",
+                entry.JobKey, JobTypeNames.Short(entry.JobType));
+
+            await HandleChainAbortAsync(id, entry, ex, cancelled: false, ct);
+            return;
+        }
 
         if (policy.ShouldDiscard(entry.RetryCount))
         {

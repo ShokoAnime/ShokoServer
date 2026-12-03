@@ -10,6 +10,7 @@ using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Chain;
 using Shoko.Server.Databases.Health;
 using Shoko.Server.Providers.AniDB;
+using Shoko.Server.Providers.AniDB.HTTP;
 using Shoko.Server.Providers.AniDB.UDP.Exceptions;
 
 #pragma warning disable CS8618
@@ -39,7 +40,7 @@ public abstract class BaseJob : IQueueJob
     /// <summary>
     /// Called by the worker. Catches AniDB's transient exceptions, and a corrupt or read-only database,
     /// and converts them to <see cref="RequeueJobException"/> so the job re-queues without incrementing
-    /// its retry count.
+    /// its retry count, and AniDB's refusals to <see cref="DiscardJobException"/> so it is not retried.
     /// </summary>
     public async Task Process()
     {
@@ -59,6 +60,11 @@ public abstract class BaseJob : IQueueJob
         catch (AniDBBannedException)
         {
             throw new RequeueJobException();
+        }
+        catch (AnidbHttpRefusedException ex)
+        {
+            // The same request gets the same answer, so it is not retried.
+            throw new DiscardJobException(ex);
         }
         catch (Exception ex) when (DatabaseHealth.Instance.Report(ex, $"the {TypeName} job", coreOnly: true) && DatabaseHealth.Instance.IsReadOnly)
         {

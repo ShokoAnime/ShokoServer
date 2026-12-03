@@ -41,7 +41,9 @@ public class ChainRetryTests
         ThrowOnce,
         RequeueOnce,
         ThrowAlways,
+        ThrowNonRetryable,
     }
+
 
     /// <summary>
     /// One run of a fixture job: the chain it saw and the scope it ran in.
@@ -92,6 +94,7 @@ public class ChainRetryTests
             FailMode.ThrowOnce when runs.Count == 1 => throw new InvalidOperationException("First attempt fails."),
             FailMode.RequeueOnce when runs.Count == 1 => throw new RequeueJobException(),
             FailMode.ThrowAlways => throw new InvalidOperationException("Every attempt fails."),
+            FailMode.ThrowNonRetryable => throw new DiscardJobException(new InvalidOperationException("Refused for good.")),
             _ => Task.CompletedTask,
         };
     }
@@ -258,6 +261,28 @@ public class ChainRetryTests
         Assert.Empty(Runs(second));
 
         await WaitForScopeCompleted(harness, chainId);
+    }
+
+    [Fact]
+    public async Task Chain_StepFailingNonRetryably_IsDiscardedAtOnce_AndRunsFinally()
+    {
+        using var harness = new Harness(maxRetries: 3);
+        var (first, second, last) = (NewName(), NewName(), NewName());
+
+        await harness.Scheduler.CreateJobChain()
+            .Then<StepJob>(job => (job.Name, job.Fail) = (first, FailMode.ThrowNonRetryable))
+            .Then<StepJob>(job => job.Name = second)
+            .Then<FinallyStepJob>(job => job.Name = last)
+            .Enqueue();
+
+        await Reached(last, 1);
+
+        var chainId = Assert.IsType<Guid>(Assert.Single(Runs(first)).ChainId);
+        Assert.Equal(chainId, Assert.Single(Runs(last)).ChainId);
+        Assert.Empty(Runs(second));
+
+        await WaitForScopeCompleted(harness, chainId);
+        Assert.Single(Runs(first));
     }
 
     [Fact]

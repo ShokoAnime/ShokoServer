@@ -19,6 +19,10 @@ public class RequestMylist : HttpRequest<List<MylistEntry>>
     public string Username { private get; set; } = null!;
     public string Password { private get; set; } = null!;
 
+    /// <inheritdoc />
+    /// <remarks>330, "mylist empty", is an empty MyList.</remarks>
+    protected override bool HandlesError(int errorCode) => errorCode is 330;
+
     protected override Task<HttpResponse<List<MylistEntry>>> ParseResponse(HttpResponse<string> data)
     {
         try
