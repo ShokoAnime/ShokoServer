@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.12",
+      "tag": "v6.0.1-dev.12",
+      "commit": "68247c8ee07eeefbceb22389b517d3dde89084e4",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.12/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-03T01:19:48Z",
+      "releaseNotes": "\n`fix` (`abstractions`): **Word the filter expression help in terms of a series or group** ([#1483](https://github.com/ShokoAnime/ShokoServer/pull/1483)):\n\nThe help text of the `Info` expressions told users that a condition passes \"if the filterable\" has something. Users know the thing a filter applies to as a series or a group, so the help now says that.\n\n- Replaced \"filterable\" with \"series or group\" in the `HelpDescription` of the 20 `Info` and `User` expressions that used it\n- Left the XML docs, the identifiers and the selector and sorting descriptions as they were\n\nCo-authored-by: User <user@example.com>\n"
+    },
+    {
       "version": "6.0.1.11",
       "tag": "v6.0.1-dev.11",
       "commit": "9da453919d6c834ceede541fb1ab3e42597cf7ca",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.608/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-19T21:24:58Z",
       "releaseNotes": "\n`fix` (`images`): **Check an image's links without copying them**:\n\n- Added `PocoIndex.Any`, which checks the entities under a key in place and stops at the first match.\n- Read `ShokoImage.IsEnabled` and `IsDesired` through it, since an image shared by many entities, such as a source's placeholder, copied every link on each read.\n\n`fix` (`airing`): **Build the AniDB airing dates once the server has started**:\n\n- Made `AiringScheduleService` a hosted service that builds every AniDB anime's airing dates in the background once the server has started, since the first season or yearly-season read built them all and held up every other reader meanwhile.\n"
-    },
-    {
-      "version": "6.0.0.607",
-      "tag": "v6.0.0-dev.607",
-      "commit": "504ae01032571d972497fa12f6878c407fcfb37b",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.607/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-19T17:50:16Z",
-      "releaseNotes": "\n`fix` (`config`): **Fail plugins whose configurations share a file**:\n\n- Left out every configuration whose file another one also resolves to, compared ignoring case, and failed each plugin involved, naming the others.\n- Threw for two of the core's own configurations sharing a file.\n\n`feat` (`config`): **Register configuration types from a plugin's other assemblies**:\n\n- Added `AddConfiguration<TPlugin, TConfig>`, so a plugin can tie a configuration type in its abstractions to itself, and other plugins can load it through `IConfigurationService`.\n- Took a plugin's declared main configuration and its user configurations' types from any assembly it loaded itself.\n- Failed a plugin registering a type from an assembly it does not own, or for another plugin's type.\n- Took the registrations, and the user configuration ones, out of the service collection once read.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.134**.\n"
     }
   ]
 }
