@@ -26,7 +26,7 @@ namespace Shoko.Server.Scheduling.Jobs.AniDB;
 /// and a full one never run at the same time and neither has to skip.
 /// </summary>
 [DatabaseRequired]
-[AniDBHttpRateLimited]
+[AniDBMylistExport]
 [DisallowConcurrencyGroup(ConcurrencyGroups.AniDB_HTTP)]
 [DisallowConcurrentExecution]
 [LongRunning]

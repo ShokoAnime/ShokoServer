@@ -836,6 +836,7 @@ public class SystemService : ISystemService
             // Register acquisition filters
             services.AddSingleton<IAcquisitionFilter, AniDBUdpRateLimitedAcquisitionFilter>();
             services.AddSingleton<IAcquisitionFilter, AniDBHttpRateLimitedAcquisitionFilter>();
+            services.AddSingleton<IAcquisitionFilter, AniDBMylistExportAcquisitionFilter>();
             services.AddSingleton<IAcquisitionFilter, DatabaseRequiredAcquisitionFilter>();
             services.AddSingleton<IAcquisitionFilter, NetworkRequiredAcquisitionFilter>();
             services.AddSingleton<IAcquisitionFilter, SuspensionAcquisitionFilter>();

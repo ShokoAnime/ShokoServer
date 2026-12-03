@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Iesi.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using Shoko.Abstractions.Connectivity.Suspensions;
 using Shoko.Abstractions.Exceptions;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Metadata.Anidb.Enums;
@@ -28,6 +29,7 @@ using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Providers.AniDB.HTTP;
 using Shoko.Server.Providers.AniDB.Interfaces;
 using Shoko.Server.Providers.AniDB.Release;
+using Shoko.Server.Providers.AniDB.Suspensions;
 using Shoko.Server.Providers.AniDB.UDP.Exceptions;
 using Shoko.Server.Providers.AniDB.UDP.User;
 using Shoko.Server.Repositories.Cached;
@@ -59,7 +61,8 @@ public class MylistService(
     AnimeEpisode_UserRepository animeEpisodeUsers,
     AniDB_EpisodeRepository anidbEpisodes,
     StoredReleaseInfoRepository storedReleaseInfos,
-    AnimeSeriesService seriesService
+    AnimeSeriesService seriesService,
+    ISuspensionReporter<AnidbMylistSuspensionProvider> mylistSuspension
 ) : IMylistService
 {
     /// <summary>
@@ -67,9 +70,10 @@ public class MylistService(
     /// without going back to AniDB over HTTP. Deliberately independent of the
     /// triggers of the scheduled MyList sync, which schedule the sync rather
     /// than bounding the cache; callers that need a guaranteed-current entry pass
-    /// <see cref="MylistFetchMode.IgnoreTimeCheck"/> instead.
+    /// <see cref="MylistFetchMode.IgnoreTimeCheck"/> instead. It is also how
+    /// long a failed refresh waits before the next one.
     /// </summary>
-    private static readonly TimeSpan CacheLifetime = TimeSpan.FromHours(12);
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromHours(24);
 
     private readonly ILogger<MylistService> _logger = logger;
 
@@ -94,6 +98,13 @@ public class MylistService(
     private readonly SemaphoreSlim _fetchLock = new(1, 1);
 
     private DateTime _httpRetryAfter = DateTime.MinValue;
+
+    /// <summary>
+    /// Until when, in UTC, the MyList export is left alone after AniDB refused
+    /// it, or <c>null</c> when it is not suspended. Kept in memory only: a
+    /// restart costs at most one more refused request.
+    /// </summary>
+    private DateTime? _httpSuspendedUntil;
 
     public MylistFetchMode FetchMode
     {
@@ -173,6 +184,10 @@ public class MylistService(
             catch (AnidbHttpBannedException ex)
             {
                 _logger.LogWarning("Got an AniDB HTTP ban while fetching the MyList. Expires: {ExpiresAt}", ex.ExpiresAt);
+            }
+            catch (MylistSuspendedException ex)
+            {
+                _logger.LogDebug("Using the cached MyList; the MyList export is suspended until {ResumesAt:u}", ex.ResumesAt);
             }
             catch (Exception ex)
             {
@@ -264,6 +279,10 @@ public class MylistService(
             {
                 _logger.LogWarning("Got an AniDB HTTP ban while fetching the MyList. Expires: {ExpiresAt}", ex.ExpiresAt);
             }
+            catch (MylistSuspendedException ex)
+            {
+                _logger.LogDebug("Using the cached MyList; the MyList export is suspended until {ResumesAt:u}", ex.ResumesAt);
+            }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to fetch the MyList over HTTP");
@@ -330,7 +349,17 @@ public class MylistService(
                     r.Password = settings.AniDb.Password!;
                 }
             );
-            var response = await request.SendAsync(cancellationToken);
+            ThrowIfHttpSuspended();
+            HttpResponse<List<MylistEntry>> response;
+            try
+            {
+                response = await request.SendAsync(cancellationToken);
+            }
+            catch (AnidbHttpRefusedException ex)
+            {
+                SuspendHttp(ex);
+                throw;
+            }
 
             if (response.Response is null)
                 throw new Exception($"AniDB did not return a successful code: {response.Code}");
@@ -373,10 +402,62 @@ public class MylistService(
             _httpRetryAfter = DateTime.UtcNow + CacheLifetime;
             _logger.LogWarning("Got an AniDB HTTP ban while refreshing the MyList cache. Expires: {ExpiresAt}", ex.ExpiresAt);
         }
+        catch (MylistSuspendedException ex)
+        {
+            _logger.LogDebug("Not refreshing the MyList cache; the MyList export is suspended until {ResumesAt:u}", ex.ResumesAt);
+        }
         catch (Exception ex)
         {
             _httpRetryAfter = DateTime.UtcNow + CacheLifetime;
             _logger.LogWarning(ex, "Failed to refresh the MyList cache over HTTP");
+        }
+    }
+
+    /// <summary>
+    /// Throws while the MyList export is suspended.
+    /// </summary>
+    /// <exception cref="MylistSuspendedException">The export is suspended.</exception>
+    private void ThrowIfHttpSuspended()
+    {
+        if (_httpSuspendedUntil is { } until && until > DateTime.UtcNow)
+            throw new MylistSuspendedException(until);
+    }
+
+    /// <summary>
+    /// Suspends the MyList export for the configured cooldown after AniDB
+    /// refused it, and reports it like the AniDB ban. The rest of the HTTP API
+    /// is left alone.
+    /// </summary>
+    /// <param name="refusal">AniDB's refusal.</param>
+    private void SuspendHttp(AnidbHttpRefusedException refusal)
+    {
+        var until = DateTime.UtcNow.AddHours(settingsProvider.GetSettings().AniDb.MyList.RefusedExportCooldownHours);
+        _httpSuspendedUntil = until;
+        _logger.LogWarning("AniDB refused the MyList export with error {ErrorCode} ({ErrorText}); leaving it alone until {ResumesAt:u}",
+            refusal.ErrorCode, refusal.ErrorText, until);
+        try
+        {
+            mylistSuspension.Suspend(SuspensionKind.Other, $"AniDB refused the MyList export with error {refusal.ErrorCode}: {refusal.ErrorText}", until, isLiftable: true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Could not report the MyList export suspension.");
+        }
+    }
+
+    /// <summary>
+    /// Lifts the MyList export's suspension, so the next fetch goes to AniDB.
+    /// </summary>
+    internal void LiftHttpSuspension()
+    {
+        _httpSuspendedUntil = null;
+        try
+        {
+            mylistSuspension.Resume(SuspensionKind.Other);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Could not report the end of the MyList export suspension.");
         }
     }
 

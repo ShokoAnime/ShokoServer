@@ -12,7 +12,9 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Providers;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
+using Shoko.Server.Providers.AniDB.Suspensions;
 using Shoko.Server.Scheduling.Acquisition.Filters;
+using Shoko.Server.Scheduling.Jobs.AniDB;
 using Shoko.Server.Scheduling.Jobs.Airing;
 using Shoko.Server.Scheduling.Jobs.Metadata;
 using Shoko.Server.Services;
@@ -235,6 +237,32 @@ public class SuspensionServiceTests
         Assert.Throws<InvalidOperationException>(() => new SuspensionReporter<HoldingProvider>(
             new SuspensionService(Plugins(), MetadataProviders(), NullLogger<SuspensionService>.Instance, _clock)
         ).Current);
+    }
+
+    [Fact]
+    public void TheMylistExportSuspension_HoldsOnlyTheJobsUsingTheExport()
+    {
+        var plugins = new Mock<IPluginManager>();
+        plugins.Setup(p => p.GetPluginInfo(It.IsAny<System.Reflection.Assembly>()))
+            .Returns(PluginTestDoubles.InstalledPluginInfo(typeof(SuspensionServiceTests), Guid.NewGuid()));
+        using var service = new SuspensionService(plugins.Object, MetadataProviders(), NullLogger<SuspensionService>.Instance, _clock);
+        service.AddParts([new AnidbMylistSuspensionProvider(null!)]);
+        var reporter = new SuspensionReporter<AnidbMylistSuspensionProvider>(service);
+        using var filter = new AniDBMylistExportAcquisitionFilter(service);
+        var changes = 0;
+        filter.StateChanged += (_, _) => changes++;
+
+        reporter.Suspend(SuspensionKind.Other, "refused", isLiftable: true);
+
+        Assert.Equal(1, changes);
+        var held = filter.GetTypesToExclude().ToHashSet();
+        Assert.Equal([typeof(SyncAniDBMylistEpisodesJob), typeof(SyncAniDBMylistJob), typeof(SyncAniDBMylistVideosJob)], held.OrderBy(type => type.Name));
+        Assert.DoesNotContain(typeof(AddAniDBMylistEntryJob), held);
+
+        reporter.Resume(SuspensionKind.Other);
+
+        Assert.Equal(2, changes);
+        Assert.Empty(filter.GetTypesToExclude());
     }
 
     [Fact]

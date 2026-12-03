@@ -345,5 +345,16 @@ public class AniDbSettings
         [Display(Name = "Fetch Mode")]
         [DeniedValues(MylistFetchMode.Auto, MylistFetchMode.None)]
         public MylistFetchMode FetchMode { get; set; } = MylistFetchMode.Default;
+
+        /// <summary>
+        /// How many hours the MyList export of the AniDB HTTP API is left alone
+        /// after AniDB refused it, such as with "illegal input or access
+        /// denied". The rest of the AniDB HTTP API goes on, and an admin can
+        /// lift the suspension early.
+        /// </summary>
+        [Visibility(Size = DisplayElementSize.Small)]
+        [Display(Name = "Refused Export Cooldown (Hours)")]
+        [Range(1, 168, ErrorMessage = "AniDb.MyList.RefusedExportCooldownHours may only be between 1 and 168")]
+        public int RefusedExportCooldownHours { get; set; } = 24;
     }
 }

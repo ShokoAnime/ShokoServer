@@ -5,11 +5,13 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Shoko.Abstractions.Connectivity.Suspensions;
 using Shoko.Abstractions.Metadata.Anidb.Enums;
 using Shoko.Abstractions.Metadata.Anidb.Models;
 using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.Video;
+using Shoko.Server.Providers.AniDB.Suspensions;
 using Shoko.Server.Services.Mylist;
 using Shoko.Server.Settings;
 using Xunit;
@@ -47,7 +49,8 @@ public class MylistFetchModeTests
             animeEpisodeUsers: null!,
             anidbEpisodes: null!,
             storedReleaseInfos: null!,
-            seriesService: null!
+            seriesService: null!,
+            mylistSuspension: Mock.Of<ISuspensionReporter<AnidbMylistSuspensionProvider>>()
         );
     }
 

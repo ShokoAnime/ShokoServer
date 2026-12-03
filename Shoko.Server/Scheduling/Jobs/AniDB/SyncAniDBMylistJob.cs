@@ -13,7 +13,7 @@ using Shoko.Server.Scheduling.Concurrency;
 namespace Shoko.Server.Scheduling.Jobs.AniDB;
 
 [DatabaseRequired]
-[AniDBHttpRateLimited]
+[AniDBMylistExport]
 [DisallowConcurrencyGroup(ConcurrencyGroups.AniDB_HTTP)]
 [DisallowConcurrentExecution]
 [LongRunning]

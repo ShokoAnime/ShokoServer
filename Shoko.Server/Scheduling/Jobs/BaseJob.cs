@@ -12,6 +12,7 @@ using Shoko.Server.Databases.Health;
 using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Providers.AniDB.HTTP;
 using Shoko.Server.Providers.AniDB.UDP.Exceptions;
+using Shoko.Server.Services.Mylist;
 
 #pragma warning disable CS8618
 namespace Shoko.Server.Scheduling.Jobs;
@@ -64,6 +65,11 @@ public abstract class BaseJob : IQueueJob
         catch (AnidbHttpRefusedException ex)
         {
             // The same request gets the same answer, so it is not retried.
+            throw new DiscardJobException(ex);
+        }
+        catch (MylistSuspendedException ex)
+        {
+            // The syncs are held while the export is suspended; one that met it anyway waits for the next.
             throw new DiscardJobException(ex);
         }
         catch (Exception ex) when (DatabaseHealth.Instance.Report(ex, $"the {TypeName} job", coreOnly: true) && DatabaseHealth.Instance.IsReadOnly)
