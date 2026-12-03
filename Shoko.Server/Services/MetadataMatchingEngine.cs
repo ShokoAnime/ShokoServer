@@ -263,6 +263,13 @@ public class MetadataMatchingEngine(
             var daysEarly = alignedSeason is null && seasonStart is { } seasonBegan && animeStart is { } animeStarted
                 ? animeStarted.DayNumber - seasonBegan.DayNumber
                 : 0;
+
+            // Separate-season sources list each season as its own entry, so one
+            // titled like the anime but begun long before it, its dates and
+            // episodes not lining up, is an earlier season rather than the anime:
+            // a sequel searched by its prequel's title finds the prequel exactly.
+            if (title >= TitleEvidence.ExactWithoutSuffix && !dateMatches && options.SeasonsAreSeparateEntries && daysEarly > MaxDaysStartedBeforeStart)
+                title = TitleEvidence.Close;
             var candidateNumbers = NamesOf(candidate).Select(TitleVariants.SequelNumber).OfType<int>().ToHashSet();
             var filter = candidate switch
             {

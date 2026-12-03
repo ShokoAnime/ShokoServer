@@ -1123,6 +1123,41 @@ public class MetadataMatchingEngineTests
         Assert.Equal(MatchRejectionReason.TitleMismatch, matches[1].Rejection);
     }
 
+    // A sequel searched by its prequel's title finds the prequel exactly, but
+    // on a source keeping each season apart, an entry begun years before the
+    // sequel is the earlier season: the sequel's own entry, whose date agrees,
+    // is taken over it.
+    [Fact]
+    public void MatchSeries_SeparateSeasons_AnExactTitleBegunYearsBeforeIsAnEarlierSeason()
+    {
+        var anime = SeriesAnime(new(2026, 10, 1), 12, titles: ["Tensei Shitara Ken Deshita II", "転生したら剣でしたII"]);
+        var matches = Matcher().MatchSeries(anime,
+        [
+            Series("139587", "Tensei shitara Ken deshita", aired: new(2022, 9, 28), alternateTitles: ["転生したら剣でした"]) with { EpisodeCount = 12 },
+            Series("159042", "Tensei shitara Ken deshita 2nd Season", aired: new(2026, 10, 1), alternateTitles: ["転生したら剣でした 第2期"]) with { EpisodeCount = 12 },
+        ], new() { Query = "転生したら剣でした", QueryLanguage = TitleLanguage.Japanese, SeasonsAreSeparateEntries = true });
+
+        Assert.Equal("159042", matches[0].Candidate.ID.ID);
+        Assert.Equal(MatchRejectionReason.None, matches[0].Rejection);
+        Assert.NotEqual(MatchRejectionReason.None, matches[1].Rejection);
+    }
+
+    // The same exact title years apart still wins where seasons share one
+    // entry: there it is the show holding the sequel.
+    [Fact]
+    public void MatchSeries_SharedSeasons_KeepAnExactTitleBegunYearsBefore()
+    {
+        var anime = SeriesAnime(new(2026, 10, 1), 12, titles: ["Tensei Shitara Ken Deshita II"]);
+        var matches = Matcher().MatchSeries(anime,
+        [
+            Series("1", "Tensei shitara Ken deshita", aired: new(2022, 9, 28)),
+            Series("2", "Tensei shitara Ken deshita 2nd Season", aired: new(2026, 10, 1)),
+        ], new() { Query = "Tensei shitara Ken deshita" });
+
+        Assert.Equal("1", matches[0].Candidate.ID.ID);
+        Assert.Equal(MatchRejectionReason.None, matches[0].Rejection);
+    }
+
     // A show holding every season is the sequel's entry when no other is
     // offered, whatever its title's number and its start say.
     [Fact]
