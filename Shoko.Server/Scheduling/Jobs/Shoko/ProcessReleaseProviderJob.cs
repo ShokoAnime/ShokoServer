@@ -95,7 +95,8 @@ public class ProcessReleaseProviderJob<TProvider>(
                 result["Video"] = VideoLocalID;
             else
                 result["File Path"] = _fileName;
-            if (!SkipEvents) result["Add to MyList"] = true;
+            if (SkipEvents)
+                result["Skip Events"] = true;
             return result;
         }
     }

@@ -54,8 +54,8 @@ internal class ScanFolderJob(IVideoService videoService, IJobCancellationAccesso
                 details["Relative Path"] = RelativePath;
             if (OnlyNewFiles)
                 details["Only New Files"] = true;
-            if (!SkipEvents)
-                details["Add to MyList"] = true;
+            if (SkipEvents)
+                details["Skip Events"] = true;
             if (CleanUpStructure)
                 details["Clean Up"] = true;
             if (CheckFileSize)
