@@ -31,7 +31,7 @@ public class HasLocalEpisodeTypeExpression : FilterExpression<bool>, IWithString
         : null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has locally available episodes of the specified type";
+    public override string HelpDescription => "This condition passes if the series or group has locally available episodes of the specified type";
 
     /// <inheritdoc/>
     public override string HelpParameterName => "Episode Type";

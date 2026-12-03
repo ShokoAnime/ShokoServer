@@ -34,7 +34,7 @@ public class HasCharacterWithAppearanceExpression : FilterExpression<bool>, IWit
     public override bool IsApplicable => CharacterID is not null && Appearance is not null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has a character with the specified appearance.";
+    public override string HelpDescription => "This condition passes if the series or group has a character with the specified appearance.";
 
     /// <inheritdoc/>
     public override string HelpParameterName => "AniDB Character ID";

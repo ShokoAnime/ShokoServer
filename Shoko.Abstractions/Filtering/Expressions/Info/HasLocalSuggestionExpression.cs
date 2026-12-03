@@ -11,7 +11,7 @@ public class HasLocalSuggestionExpression : FilterExpression<bool>
     public override string Name => "Has Local Suggestion";
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable suggests a series in the collection";
+    public override string HelpDescription => "This condition passes if the series or group suggests a series in the collection";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)

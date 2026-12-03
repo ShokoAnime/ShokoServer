@@ -10,7 +10,7 @@ public class IsFavoriteExpression : FilterExpression<bool>
     /// <inheritdoc/>
     public override bool UserDependent => true;
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable is marked as Favorite. This exists for backwards compatibility. Custom Tags are a better way to do this.";
+    public override string HelpDescription => "This condition passes if the series or group is marked as Favorite. This exists for backwards compatibility. Custom Tags are a better way to do this.";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)

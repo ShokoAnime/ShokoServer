@@ -10,7 +10,7 @@ public class HasUnwatchedEpisodesExpression : FilterExpression<bool>
     /// <inheritdoc/>
     public override bool UserDependent => true;
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the current user has any unwatched episodes in the filterable";
+    public override string HelpDescription => "This condition passes if the current user has any unwatched episodes in the series or group";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)

@@ -24,7 +24,7 @@ public class HasCreatorExpression : FilterExpression<bool>, IWithStringParameter
     public override bool IsApplicable => CreatorID is not null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has a creator.";
+    public override string HelpDescription => "This condition passes if the series or group has a creator.";
 
     string? IWithStringParameter.Parameter
     {

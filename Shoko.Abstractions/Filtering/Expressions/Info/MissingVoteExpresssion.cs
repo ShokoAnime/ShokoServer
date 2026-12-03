@@ -14,7 +14,7 @@ public class MissingVoteExpression : FilterExpression<bool>
     public override string Name => "Missing Vote";
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if not all of the anime in the filterable have been voted on.";
+    public override string HelpDescription => "This condition passes if not all of the anime in the series or group have been voted on.";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)

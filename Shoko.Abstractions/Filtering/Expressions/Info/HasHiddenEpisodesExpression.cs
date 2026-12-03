@@ -8,7 +8,7 @@ namespace Shoko.Abstractions.Filtering.Expressions.Info;
 public class HasHiddenEpisodesExpression : FilterExpression<bool>
 {
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has any hidden episodes";
+    public override string HelpDescription => "This condition passes if the series or group has any hidden episodes";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)

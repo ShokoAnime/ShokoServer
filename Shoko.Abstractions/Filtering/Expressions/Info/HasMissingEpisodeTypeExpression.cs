@@ -29,7 +29,7 @@ public class HasMissingEpisodeTypeExpression : FilterExpression<bool>, IWithStri
         : null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has missing episodes of the specified type";
+    public override string HelpDescription => "This condition passes if the series or group has missing episodes of the specified type";
 
     /// <inheritdoc/>
     public override string HelpParameterName => "Episode Type";

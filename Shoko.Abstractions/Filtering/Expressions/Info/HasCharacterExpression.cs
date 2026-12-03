@@ -24,7 +24,7 @@ public class HasCharacterExpression : FilterExpression<bool>, IWithStringParamet
     public override bool IsApplicable => CharacterID is not null;
 
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has a character.";
+    public override string HelpDescription => "This condition passes if the series or group has a character.";
 
     string? IWithStringParameter.Parameter
     {

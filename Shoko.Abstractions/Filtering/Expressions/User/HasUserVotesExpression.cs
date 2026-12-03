@@ -10,7 +10,7 @@ public class HasUserVotesExpression : FilterExpression<bool>
     /// <inheritdoc/>
     public override bool UserDependent => true;
     /// <inheritdoc/>
-    public override string HelpDescription => "This condition passes if the filterable has a user vote";
+    public override string HelpDescription => "This condition passes if the series or group has a user vote";
 
     /// <inheritdoc/>
     public override bool Evaluate(IFilterableInfo filterable, IFilterableUserInfo? userInfo, DateTime? time)
