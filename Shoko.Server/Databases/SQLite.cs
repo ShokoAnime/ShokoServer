@@ -1515,6 +1515,7 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
         new(189,   5, "UPDATE VideoLocal_User SET WatchedDate = NULL WHERE TRIM(WatchedDate) = '';"),
         new(189,   6, "UPDATE VideoLocal_User SET LastUpdated = COALESCE(WatchedDate, datetime('now', 'localtime')) WHERE TRIM(LastUpdated) = '';"),
         new(189,   7, DatabaseFixes.RepairMixedUpPreferredPosters),
+        new(190,   1, "ALTER TABLE VideoLocal_User ADD COLUMN ResumeDuration INTEGER NULL;"),
     ];
 
     #endregion

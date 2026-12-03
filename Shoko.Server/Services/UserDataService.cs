@@ -140,9 +140,13 @@ public class UserDataService(
         ))
             reason = VideoUserDataSaveReason.None;
 
-        var duration = video.MediaInfo is { } mediaInfo
-            ? mediaInfo.Duration
-            : (TimeSpan?)null;
+        // A position on a timeline other than the video's own is kept within,
+        // and measured against, the runtime the caller declared for it.
+        var duration = userDataUpdate is { HasProgressPosition: true, ProgressPosition: not null, ProgressDuration: { } declared }
+            ? declared
+            : video.MediaInfo is { } mediaInfo
+                ? mediaInfo.Duration
+                : (TimeSpan?)null;
         using var videoUserDataLock = await _videoUserDataLocks.LockAsync((user.LocalID, video.LocalID)).ConfigureAwait(false);
         var userData = videoUserDataRepository.GetByUserAndVideoLocalID(user.LocalID, video.LocalID)
             ?? new() { UserID = user.LocalID, VideoLocalID = video.LocalID };
@@ -202,11 +206,20 @@ public class UserDataService(
                 userData.ProgressPosition = userDataUpdate.ProgressPosition;
                 shouldSave = true;
             }
+
+            // The declared runtime goes with the position, and only with it.
+            var progressDuration = userDataUpdate.ProgressPosition.HasValue ? userDataUpdate.ProgressDuration : null;
+            if (progressDuration != userData.ProgressDuration)
+            {
+                userData.ProgressDuration = progressDuration;
+                shouldSave = true;
+            }
         }
         // Reset the progress if the video was watched
         else if (watchedStatusChanged && userDataUpdate.LastPlayedAt.HasValue)
         {
             userData.ProgressPosition = null;
+            userData.ProgressDuration = null;
         }
 
         // Set the last video stream index if the update has it.

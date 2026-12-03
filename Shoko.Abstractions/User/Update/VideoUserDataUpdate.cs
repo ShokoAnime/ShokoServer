@@ -38,6 +38,29 @@ public class VideoUserDataUpdate
         }
     }
 
+    private TimeSpan? _progressDuration;
+
+    /// <summary>
+    ///   The runtime of the timeline <see cref="ProgressPosition"/> is on,
+    ///   when it is not the video's own, such as an ordered edition that
+    ///   repeats or reorders parts of the file; or <c>null</c> for the video's
+    ///   own runtime. When set, the position is kept within this runtime
+    ///   instead of the video's, the completion threshold is measured against
+    ///   it, and it is stored with the position. Only read when
+    ///   <see cref="ProgressPosition"/> is set; a position saved without it
+    ///   clears the stored one.
+    /// </summary>
+    public TimeSpan? ProgressDuration
+    {
+        get => _progressDuration;
+        set
+        {
+            if (value is not null && value <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(ProgressDuration), "Progress duration must be null or greater than zero.");
+            _progressDuration = value;
+        }
+    }
+
     private DateTime? _lastPlayedAt;
 
     /// <summary>
@@ -169,6 +192,7 @@ public class VideoUserDataUpdate
     {
         PlaybackCount = userData.PlaybackCount;
         ProgressPosition = userData.ProgressPosition;
+        ProgressDuration = userData.ProgressDuration;
         LastPlayedAt = userData.LastPlayedAt;
         LastUpdatedAt = userData.LastUpdatedAt;
         LastVideoStreamIndex = userData.LastVideoStreamIndex;

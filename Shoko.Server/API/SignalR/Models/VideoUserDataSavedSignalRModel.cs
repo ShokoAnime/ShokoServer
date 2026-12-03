@@ -47,6 +47,12 @@ public class VideoUserDataSavedSignalRModel(VideoUserDataSavedEventArgs args)
     public TimeSpan ProgressPosition { get; } = args.UserData.ProgressPosition;
 
     /// <summary>
+    /// Gets the runtime of the timeline <see cref="ProgressPosition"/> is on,
+    /// when it is not the video's own, or <c>null</c>.
+    /// </summary>
+    public TimeSpan? ProgressDuration { get; } = args.UserData.ProgressDuration;
+
+    /// <summary>
     /// Gets the date and time when the video was last played.
     /// </summary>
     public DateTime? LastPlayedAt { get; } = args.UserData.LastPlayedAt?.ToUniversalTime();

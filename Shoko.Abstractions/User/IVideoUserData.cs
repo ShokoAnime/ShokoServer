@@ -26,6 +26,15 @@ public interface IVideoUserData : IUserData
     TimeSpan ProgressPosition { get; }
 
     /// <summary>
+    /// Gets the runtime of the timeline <see cref="ProgressPosition"/> is on,
+    /// when a plugin saved it on a timeline other than the video's own, such
+    /// as an ordered edition that repeats or reorders parts of the file; or
+    /// <c>null</c> when the position is on the video's own runtime. A position
+    /// with a duration can lie past the end of the video.
+    /// </summary>
+    TimeSpan? ProgressDuration { get; }
+
+    /// <summary>
     /// Gets the date and time when the video was last played.
     /// </summary>
     DateTime? LastPlayedAt { get; }

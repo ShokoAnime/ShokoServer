@@ -19,6 +19,12 @@ public class VideoLocal_User : IVideoUserData
 
     public long ResumePosition { get; set; }
 
+    /// <summary>
+    /// The runtime, in milliseconds, of the timeline <see cref="ResumePosition"/>
+    /// is on when it is not the video's own, or <c>null</c>.
+    /// </summary>
+    public long? ResumeDuration { get; set; }
+
     public DateTime LastUpdated { get; set; }
 
     public int WatchedCount { get; set; }
@@ -42,6 +48,16 @@ public class VideoLocal_User : IVideoUserData
     {
         get => ResumePosition > 0 ? TimeSpan.FromMilliseconds(ResumePosition) : null;
         set => ResumePosition = value.HasValue ? (long)Math.Round(value.Value.TotalMilliseconds) : 0;
+    }
+
+    /// <summary>
+    /// The runtime of the timeline <see cref="ProgressPosition"/> is on when it
+    /// is not the video's own, as a <see cref="TimeSpan"/>.
+    /// </summary>
+    public TimeSpan? ProgressDuration
+    {
+        get => ResumeDuration is > 0 ? TimeSpan.FromMilliseconds(ResumeDuration.Value) : null;
+        set => ResumeDuration = value is { } duration && duration > TimeSpan.Zero ? (long)Math.Round(duration.TotalMilliseconds) : null;
     }
 
     public ShokoUser User
@@ -82,6 +98,8 @@ public class VideoLocal_User : IVideoUserData
     int IVideoUserData.PlaybackCount => WatchedCount;
 
     TimeSpan IVideoUserData.ProgressPosition => ProgressPosition ?? TimeSpan.Zero;
+
+    TimeSpan? IVideoUserData.ProgressDuration => ProgressDuration;
 
     DateTime? IVideoUserData.LastPlayedAt => WatchedDate.FromLocalColumn();
 

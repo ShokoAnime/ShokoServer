@@ -123,6 +123,12 @@ public partial class File
     public TimeSpan? ResumePosition { get; set; }
 
     /// <summary>
+    /// The runtime of the timeline <see cref="ResumePosition"/> is on, when a
+    /// plugin saved it on a timeline other than the file's own, or <c>null</c>.
+    /// </summary>
+    public TimeSpan? ResumeDuration { get; set; }
+
+    /// <summary>
     /// The last time the current user viewed the file. Will be null if the user
     /// have not viewed the file yet.
     /// </summary>
@@ -192,6 +198,7 @@ public partial class File
         AVDump = new AVDumpInfo((VideoLocal)file);
         Duration = mediaInfo?.Duration ?? TimeSpan.Zero;
         ResumePosition = userRecord?.ProgressPosition;
+        ResumeDuration = userRecord?.ProgressDuration;
         Viewed = userRecord?.LastUpdated.ToUniversalTime();
         Watched = userRecord?.WatchedDate?.ToUniversalTime();
         Imported = file.ImportedAt?.ToUniversalTime();
@@ -599,6 +606,13 @@ public partial class File
         public TimeSpan? ProgressPosition { get; set; }
 
         /// <summary>
+        /// The runtime of the timeline <see cref="ProgressPosition"/> is on,
+        /// when it is not the file's own, or <c>null</c> for the file's own.
+        /// Saved with the position; a position saved without it clears it.
+        /// </summary>
+        public TimeSpan? ProgressDuration { get; set; }
+
+        /// <summary>
         /// Total number of times the file have been watched.
         /// </summary>
         [Required]
@@ -646,6 +660,7 @@ public partial class File
         public FileUserData(IVideoUserData? userData)
         {
             ProgressPosition = userData?.ProgressPosition ?? TimeSpan.Zero;
+            ProgressDuration = userData?.ProgressDuration;
             WatchedCount = userData?.PlaybackCount ?? 0;
             LastWatchedAt = userData?.LastPlayedAt?.ToUniversalTime();
             LastUpdatedAt = userData?.LastUpdatedAt.ToUniversalTime() ?? DateTime.UtcNow;
@@ -663,6 +678,7 @@ public partial class File
                 LastPlayedAt = LastWatchedAt,
                 LastUpdatedAt = LastUpdatedAt,
                 ProgressPosition = ProgressPosition,
+                ProgressDuration = ProgressDuration is { } progressDuration && progressDuration > TimeSpan.Zero ? progressDuration : null,
                 PlaybackCount = WatchedCount,
                 LastVideoStreamIndex = LastVideoStreamIndex,
                 LastAudioStreamIndex = LastAudioStreamIndex,

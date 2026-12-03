@@ -17,6 +17,7 @@ public class VideoLocal_UserMap : ClassMap<VideoLocal_User>
         Map(x => x.WatchedDate);
         Map(x => x.WatchedCount).Not.Nullable();
         Map(x => x.ResumePosition).Not.Nullable();
+        Map(x => x.ResumeDuration);
         Map(x => x.LastUpdated).Not.Nullable();
         Map(x => x.LastVideoStreamIndex);
         Map(x => x.LastAudioStreamIndex);

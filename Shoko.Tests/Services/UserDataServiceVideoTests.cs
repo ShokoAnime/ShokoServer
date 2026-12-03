@@ -253,6 +253,66 @@ public class UserDataServiceVideoTests
         Assert.Equal(TimeSpan.Zero, result.ProgressPosition);
     }
 
+    [Fact]
+    public async Task ProgressOnALongerDeclaredTimelineIsKeptPastTheVideosEnd()
+    {
+        using var harness = Create();
+        var timeline = s_duration * 2;
+        var position = s_duration + TimeSpan.FromMinutes(10);
+
+        var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User,
+            new() { ProgressPosition = position, ProgressDuration = timeline }, VideoUserDataSaveReason.PlaybackEnd);
+
+        // Past the video's own runtime, but well short of the declared timeline's threshold.
+        Assert.Null(result.LastPlayedAt);
+        Assert.Equal(position, result.ProgressPosition);
+        Assert.Equal(timeline, result.ProgressDuration);
+    }
+
+    [Fact]
+    public async Task TheThresholdIsMeasuredAgainstTheDeclaredTimeline()
+    {
+        using var harness = Create();
+        var timeline = s_duration * 2;
+
+        var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User,
+            new() { ProgressPosition = timeline * 0.98, ProgressDuration = timeline }, VideoUserDataSaveReason.PlaybackEnd);
+
+        Assert.NotNull(result.LastPlayedAt);
+        Assert.Equal(TimeSpan.Zero, result.ProgressPosition);
+        Assert.Null(result.ProgressDuration);
+    }
+
+    [Fact]
+    public async Task ProgressIsClampedToTheDeclaredTimeline()
+    {
+        using var harness = Create();
+        var timeline = s_duration * 2;
+
+        var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User,
+            new() { ProgressPosition = timeline + TimeSpan.FromMinutes(5), ProgressDuration = timeline }, VideoUserDataSaveReason.PlaybackProgress);
+
+        Assert.Equal(timeline, result.ProgressPosition);
+    }
+
+    [Fact]
+    public async Task AProgressSavedWithoutADurationClearsTheStoredOne()
+    {
+        using var harness = Create();
+        await harness.Service.SaveVideoUserData(harness.Video, harness.User,
+            new() { ProgressPosition = s_duration + TimeSpan.FromMinutes(1), ProgressDuration = s_duration * 2 }, VideoUserDataSaveReason.PlaybackProgress);
+
+        var result = await harness.Service.SaveVideoUserData(harness.Video, harness.User,
+            new() { ProgressPosition = TimeSpan.FromMinutes(3) }, VideoUserDataSaveReason.PlaybackProgress);
+
+        Assert.Equal(TimeSpan.FromMinutes(3), result.ProgressPosition);
+        Assert.Null(result.ProgressDuration);
+    }
+
+    [Fact]
+    public void ANonPositiveDurationIsRejectedByTheUpdateItself()
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new VideoUserDataUpdate { ProgressDuration = TimeSpan.Zero });
+
     [Theory]
     [InlineData(VideoUserDataSaveReason.PlaybackEnd)]
     [InlineData(VideoUserDataSaveReason.UserInteraction)]

@@ -1816,6 +1816,7 @@ public class SQLServer(SystemService systemService) : BaseDatabase<SqlConnection
         new(208,   4, "ALTER TABLE Metadata_Ordering_Entry ADD EpisodeNumber INT NULL;"),
         new(209,   1, "CREATE INDEX IX_AniDB_Anime_Staff_AnimeID_RoleType ON AniDB_Anime_Staff(AnimeID, RoleType);"),
         new(210,   1, DatabaseFixes.RepairMixedUpPreferredPosters),
+        new(211,   1, "ALTER TABLE VideoLocal_User ADD ResumeDuration BIGINT NULL;"),
     ];
 
     #endregion
