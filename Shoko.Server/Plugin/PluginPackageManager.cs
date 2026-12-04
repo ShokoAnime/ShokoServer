@@ -1615,7 +1615,7 @@ public partial class PluginPackageManager(
             Name = name,
             Description = string.IsNullOrWhiteSpace(data.Description) ? null : data.Description.Trim(),
             Url = url,
-            StaleTime = data.StaleTime ?? DefaultRepositoryStaleTime,
+            StaleTime = data.StaleTime,
             LastFetchedAt = null,
             IsEnabled = data.IsEnabled,
         };

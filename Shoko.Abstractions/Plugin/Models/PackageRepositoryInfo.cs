@@ -44,8 +44,8 @@ public sealed class PackageRepositoryInfo
     ///   Stale time override for this repository. If not set then the default
     ///   stale time is used instead.
     /// </summary>
-    [JsonPropertyName("state_time")]
-    [JsonProperty("state_time")]
+    [JsonPropertyName("stale_time")]
+    [JsonProperty("stale_time")]
     public required TimeSpan? StaleTime { get; set; }
 
     /// <summary>

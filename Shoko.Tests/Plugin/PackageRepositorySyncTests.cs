@@ -80,6 +80,18 @@ public class PackageRepositorySyncTests : IDisposable
     }
 
     [Fact]
+    public async Task ARepositoryAddedWithoutAStaleTimeFollowsTheDefault()
+    {
+        // Left empty, the stale time is not frozen at today's default, so a later
+        // default and the shorter window on start still apply to the repository.
+        var added = await _manager.AddPackageRepository(new() { Name = "Added", Url = "https://added.test/manifest.json", IsEnabled = false }, TestContext.Current.CancellationToken);
+
+        Assert.Null(added.StaleTime);
+        var stored = Assert.Single(_manager.ListPackageRepositories(), repository => repository.ID == added.ID);
+        Assert.Null(stored.StaleTime);
+    }
+
+    [Fact]
     public async Task UnavailableRepositoryManifestKeepsTheLastSync()
     {
         Assert.Equal(["First", "Second"], await SyncAndListPackageNames());
