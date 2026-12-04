@@ -19,6 +19,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.1.15",
+      "tag": "v6.0.1-dev.15",
+      "commit": "38b397b24fdff5353b373941c6c4a4e443551abf",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.15/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-04T04:23:02Z",
+      "releaseNotes": "\n`fix` (`plugin`): **Leave a repository's stale time empty unless one is given**:\n\n- Adding a repository froze the default stale time of the moment as its own, so a later default and the five-minute window on start never applied to it\n- The stored key is now spelled `stale_time`; a repository saved with the old misspelled key reads as having none and follows the default\n\n`fix` (`plugin`): **Count the core as installed when planning upgrades on start**:\n\n- The reader the start-up upgrade plans against only listed plugin folders, so a plugin requiring the core had its upgrade refused as missing from every repository; the core is now listed, pinned and bundled, at the server's version\n"
+    },
+    {
       "version": "6.0.1.14",
       "tag": "v6.0.1-dev.14",
       "commit": "78f5d89b8abe52a12e8245d6685a3ae1d0d6ce69",
@@ -249,14 +257,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.611/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-21T03:12:16Z",
       "releaseNotes": "\n`fix` (`api`): **Name the log levels of the log level rules**.\n"
-    },
-    {
-      "version": "6.0.0.610",
-      "tag": "v6.0.0-dev.610",
-      "commit": "d4bc2abf2275400a403f8d10edafa3a9f1a288bd",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.610/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-21T03:06:27Z",
-      "releaseNotes": "\n`feat` (`plugin`): **Let plugins set default log level rules**:\n\n- Added `AddLogLevelRule<TPlugin>`, applied between the core's defaults and the custom rules of the logging settings while the plugin is active\n- Added `MinLevel` to a rule, writing a pattern's messages below the targets' levels\n- Added `ILogService.GetLogLevelRules` and `GET /api/v3/Logging/Rules`, listing the rules in effect with their source\n- Added getting, setting and removing the custom rules to `ILogService` and `/api/v3/Logging/Rules/Custom`\n\n`fix` (`core`): **Drop the host's `Microsoft`, `System` and API logs below Warning**:\n\n- Moved the web host's category filters into the core's default log level rules, since NLog's provider ignores category-only filters\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.135**.\n"
     }
   ]
 }
