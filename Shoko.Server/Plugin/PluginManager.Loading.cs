@@ -138,6 +138,10 @@ public partial class PluginManager
 
         // As the scan does, so a plugin installed as a dependency counts as enabled while something needs it.
         ApplyDemand(infos.Select(tuple => tuple.Info).ToList(), settings.Plugins.EnabledPlugins);
+
+        // The core is installed too, as the server itself, so a plugin requiring it can be
+        // planned; pinned and bundled, so nothing ever tries to upgrade it.
+        var core = GetVersionInformation();
         return infos
             .Select(tuple => new InstalledPlugin(
                 tuple.Info.ID,
@@ -151,6 +155,7 @@ public partial class PluginManager
                 tuple.Info.IsEnabledOnDemand,
                 tuple.Info.Version.Channel
             ))
+            .Prepend(new InstalledPlugin(CorePlugin.StaticID, "Shoko Core", core.Version, IsEnabled: true, IsPinned: true, IsBundled: true, Channel: core.Channel))
             .ToList();
     }
 
