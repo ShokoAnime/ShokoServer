@@ -1018,6 +1018,11 @@ public class VideoReleaseService(
         // Convert back to IReleaseInfo so StoredReleaseInfo can consume it.
         var preparedRelease = release as ReleaseInfoWithProvider ?? new ReleaseInfoWithProvider(release);
         var releaseInfo = new StoredReleaseInfo(video, preparedRelease);
+
+        // A manual link is final, so no provider rescans it on its own.
+        if (releaseInfo.HasProviderName("User"))
+            releaseInfo.PreventRescan = true;
+
         var legacyXrefs = await CheckCrossReferencesAsync(video, preparedRelease, releaseInfo);
 
         var missingAnidbReleaseGroupId = await CheckReleaseGroupAsync(releaseInfo);
