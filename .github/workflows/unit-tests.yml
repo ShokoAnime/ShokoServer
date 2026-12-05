@@ -30,6 +30,12 @@ jobs:
       - name: Run queue processor tests
         run: dotnet test Shoko.QueueProcessor.Tests/Shoko.QueueProcessor.Tests.csproj -c Release --logger "console;verbosity=normal"
 
+      # Nothing runs the benchmarks here, but they reach into server internals, so they are built
+      # to catch a refactor breaking them. The solution's Release configuration skips them, as they
+      # only build in their own.
+      - name: Build benchmarks
+        run: dotnet build Shoko.Benchmarks/Shoko.Benchmarks.csproj -c Benchmarks
+
   # The same suites on Windows, where the file system code takes its own paths: handles instead of
   # statx, typed symbolic links, volume serial numbers, long paths. Tests that make symbolic links
   # skip themselves without developer mode or admin rights.

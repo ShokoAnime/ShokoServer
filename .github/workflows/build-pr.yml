@@ -1,19 +1,17 @@
-name: Build
+name: Build (PR)
 
 # Checks that everything the release workflows ship still builds, before a pull request is merged.
-# The test workflows only build the test projects and what they reference, which leaves out the
-# CLI, the tray service, the benchmarks, every publish and the Docker image.
+# The test workflows only build the test projects and what they reference (and the benchmarks),
+# which leaves out the CLI, the tray service, every publish and the Docker image. Pushes to master
+# need none of this: the daily build publishes and builds all of it.
 on:
-  push:
-    branches:
-      - master
   pull_request:
     branches:
       - master
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -41,10 +39,6 @@ jobs:
       # a pull request build does not depend on that download.
       - name: Build solution
         run: dotnet build Shoko.Server.sln -c Release -p:ShokoIncludeMediaInfo=false
-
-      # The solution's Release configuration skips the benchmarks, which only build in their own.
-      - name: Build benchmarks
-        run: dotnet build Shoko.Benchmarks/Shoko.Benchmarks.csproj -c Benchmarks
 
   publish:
     strategy:
