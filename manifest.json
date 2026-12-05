@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.3",
+      "tag": "v6.0.2-dev.3",
+      "commit": "df393a6b84b89155ce593208e63d8e454e6115e2",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.3/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-05T13:49:41Z",
+      "releaseNotes": "\n`feat` (`api`): **Let every signed-in user read configuration definitions**:\n\n- `/api/v3/Configuration/{configID}/Schema`, `/UiDefinition` and `/Default` are served to every signed-in user; the rest stays admin-only\n- `/Default` only runs a custom new factory for admins, since a factory may fill in what is stored\n- Added `/api/v3/User/Configuration/{configurationID}/UiDefinition` and `/Default` beside `/Schema`\n\n`feat` (`abstractions`): **Add `IScheduledActionService.StateChanged`**:\n\n- Raised when a scheduled action's state changes: its run is queued, starts, is asked to stop or ends, or leaves the queue without running\n- Only the actions whose jobs changed are checked, every action after a clear; raised in order, off the queue's thread\n- Sent on the `action` feed as `state.changed`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.1**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.1`**.\n"
+    },
+    {
       "version": "6.0.2.2",
       "tag": "v6.0.2-dev.2",
       "commit": "15f4d28c06a6b075b5328c1ab9f70c496ba78bb2",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.614/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-21T23:59:58Z",
       "releaseNotes": "\n`fix` (`api`): **Give a log level rule the rule it replaced and drop `Final` from log level rules**:\n\n- Made `Replaces` on `LogLevelRuleInfo` and the APIv3 `LogLevelRule` the replaced rule instead of its source, so a client can show and reset to the default a custom rule replaced\n- Replaced `PluginID` and `PluginName` with the plugin's `Plugin` info, as the provider models give it\n- Removed `Final`: a rule that was not final dropped nothing, since the targets come after every rule, so a rule with a `MaxLevel` is always final now\n- Removed `final` from `AddLogLevelRule` and `Final` from the stored custom rules\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.137**.\n"
-    },
-    {
-      "version": "6.0.0.613",
-      "tag": "v6.0.0-dev.613",
-      "commit": "6bfff663723b9d4c2f14185c24fe5523aa0a469d",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.613/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-21T13:12:58Z",
-      "releaseNotes": "\n`feat` (`plugin`): **Follow a release channel for plugin upgrades**:\n\n- Added `Plugins.Updates.Channel` (`Auto`, `Stable`, `Dev`) and a per-plugin override in `PluginChannels`\n- `Auto` follows the global channel, then the server's own; stable takes stable releases only, dev takes both\n- The upgrades on start and while running, `GetAvailableUpdates` and the latest release of a package follow it\n- Exposed through `IPluginPackageManager` and `/api/v3/Plugin/Package/Settings`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.136**.\n"
     }
   ]
 }
