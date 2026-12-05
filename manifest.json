@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.2",
+      "tag": "v6.0.2-dev.2",
+      "commit": "15f4d28c06a6b075b5328c1ab9f70c496ba78bb2",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.2/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-05T09:59:02Z",
+      "releaseNotes": "\n`fix` (`db`): **Set `PreventRescan` on manual links converted from 5.x**.\n"
+    },
+    {
       "version": "6.0.2.1",
       "tag": "v6.0.2-dev.1",
       "commit": "d95fb7d0984d8e116810a917a0608d785a763394",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.613/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-21T13:12:58Z",
       "releaseNotes": "\n`feat` (`plugin`): **Follow a release channel for plugin upgrades**:\n\n- Added `Plugins.Updates.Channel` (`Auto`, `Stable`, `Dev`) and a per-plugin override in `PluginChannels`\n- `Auto` follows the global channel, then the server's own; stable takes stable releases only, dev takes both\n- The upgrades on start and while running, `GetAvailableUpdates` and the latest release of a package follow it\n- Exposed through `IPluginPackageManager` and `/api/v3/Plugin/Package/Settings`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.136**.\n"
-    },
-    {
-      "version": "6.0.0.612",
-      "tag": "v6.0.0-dev.612",
-      "commit": "7071041c355c722036a871c4b5c3a0f67427de77",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.612/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-21T04:53:36Z",
-      "releaseNotes": "\n`fix` (`api`): **Keep `Final` on when a custom log level rule leaves it out**.\n"
     }
   ]
 }
