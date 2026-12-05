@@ -36,11 +36,13 @@ namespace Shoko.Server.API.v3.Controllers;
 [ApiController]
 [Route("/api/v{version:apiVersion}/[controller]")]
 [ApiV3]
-[Authorize(Roles = "admin,init")]
+[Authorize]
 [DatabaseBlockedExempt]
 [InitFriendly]
 public class ConfigurationController(ISettingsProvider settingsProvider, IPluginManager pluginManager, IConfigurationService configurationService) : BaseController(settingsProvider)
 {
+    private const string AdminRoles = "admin,init";
+
     private Uri? _baseUri;
 
     public Uri BaseUri => _baseUri ??= new UriBuilder(
@@ -107,6 +109,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     ///   A list of <see cref="ConfigurationInfo"/> for the configurations
     ///   matching the query.
     /// </returns>
+    [Authorize(Roles = AdminRoles)]
     [HttpGet]
     public ActionResult<List<ConfigurationInfo>> GetConfigurations(
         [FromQuery] string? query = null,
@@ -201,6 +204,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <param name="includeReadOnly">Whether to include the read-only properties, such as values computed for display, which are never stored.</param>
     /// <returns></returns>
     [Produces("application/json")]
+    [Authorize(Roles = AdminRoles)]
     [HttpGet("{configID:guid}")]
     public ActionResult GetConfiguration(Guid configID, [FromQuery] bool includeReadOnly = true)
     {
@@ -235,6 +239,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <param name="configID">Configuration id</param>
     /// <param name="body">Configuration data</param>
     /// <returns></returns>
+    [Authorize(Roles = AdminRoles)]
     [HttpPut("{configID:guid}")]
     public ActionResult<ConfigurationActionResult> UpdateConfiguration(Guid configID, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] JToken body)
     {
@@ -270,6 +275,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <param name="configID">Configuration id</param>
     /// <param name="patchDocument">JSON patch document with operations to apply.</param>
     /// <returns></returns>
+    [Authorize(Roles = AdminRoles)]
     [HttpPatch("{configID:guid}")]
     public ActionResult<ConfigurationActionResult> PartiallyUpdateConfiguration(Guid configID, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] JsonPatchDocument patchDocument)
     {
@@ -306,6 +312,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// </summary>
     /// <param name="configID">Configuration id</param>
     /// <returns></returns>
+    [Authorize(Roles = AdminRoles)]
     [HttpGet("{configID:guid}/Info")]
     public ActionResult<ConfigurationInfo> GetConfigurationInfo(Guid configID)
     {
@@ -316,7 +323,9 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     }
 
     /// <summary>
-    /// Get the schema for the current configuration with the given id.
+    /// Get the schema for the current configuration with the given id. Any
+    /// signed-in user may read it, as it describes the configuration and holds
+    /// nothing stored.
     /// </summary>
     /// <param name="configID">Configuration id</param>
     /// <returns></returns>
@@ -340,7 +349,8 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     ///   its default and the constraints needed for a cheap client-side
     ///   pre-check. The schema remains the authority for server-side
     ///   validation, and still carries the <c>x-uiDefinition</c> bag the
-    ///   configuration validator reads back.
+    ///   configuration validator reads back. Any signed-in user may read it,
+    ///   as it holds nothing stored.
     /// </remarks>
     /// <param name="configID">Configuration id</param>
     /// <returns>The UI definition for the configuration.</returns>
@@ -357,7 +367,9 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     ///   Gets the default configuration object for the configuration with the
     ///   given id. Returns a fresh configuration populated with defaults, as
     ///   defined by the configuration schema. If the configuration supports a
-    ///   custom new factory, the result is further tailored to the current user.
+    ///   custom new factory, the result is further tailored to the current user,
+    ///   for admins only: any other signed-in user gets the defaults alone,
+    ///   since a factory may fill in what is stored. Secrets are masked.
     /// </summary>
     /// <param name="configID">Configuration id</param>
     /// <param name="includeReadOnly">Whether to include the read-only properties, such as values computed for display, which are never stored.</param>
@@ -373,7 +385,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
 
         var config = configurationService.New(configInfo);
         var json = SerializeForResponse(config, includeReadOnly);
-        if (configInfo.HasCustomNewFactory)
+        if (configInfo.HasCustomNewFactory && User.IsAdmin == 1)
         {
             var result = configurationService.PerformReactiveAction(configInfo, config, "", ConfigurationActionType.New, default, User, BaseUri);
             if (result.ValidationErrors is { Count: > 0 })
@@ -394,6 +406,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <returns></returns>
     [ProducesResponseType(200)]
     [ProducesResponseType(400)]
+    [Authorize(Roles = AdminRoles)]
     [HttpPost("{configID:guid}/Validate")]
     public ActionResult<ConfigurationActionResult> ValidateConfiguration(Guid configID, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] JToken body)
     {
@@ -419,6 +432,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <returns></returns>
     [ProducesResponseType(200)]
     [ProducesResponseType(400)]
+    [Authorize(Roles = AdminRoles)]
     [HttpPost("{configID:guid}/PerformAction")]
     public ActionResult<ConfigurationActionResult> PerformActionOnConfiguration(
         Guid configID,
@@ -469,6 +483,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <returns>The options, in the order the provider listed them.</returns>
     [ProducesResponseType(200)]
     [ProducesResponseType(400)]
+    [Authorize(Roles = AdminRoles)]
     [HttpPost("{configID:guid}/Options")]
     public async Task<ActionResult<IReadOnlyList<UiOption>>> GetConfigurationOptions(
         Guid configID,
@@ -512,6 +527,7 @@ public class ConfigurationController(ISettingsProvider settingsProvider, IPlugin
     /// <returns></returns>
     [ProducesResponseType(200)]
     [ProducesResponseType(400)]
+    [Authorize(Roles = AdminRoles)]
     [HttpPost("{configID:guid}/LiveEdit")]
     public ActionResult<ConfigurationActionResult> PerformActionOnConfiguration(
         Guid configID,

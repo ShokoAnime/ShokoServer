@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
@@ -8,6 +9,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Exceptions;
+using Shoko.Abstractions.UI;
 using Shoko.Abstractions.User;
 using Shoko.Abstractions.User.Services;
 using Shoko.Server.API.Annotations;
@@ -23,6 +25,7 @@ namespace Shoko.Server.API.v3.Controllers;
 /// <param name="userConfigurationService">Keeps the configurations.</param>
 /// <param name="userService">Finds the users.</param>
 /// <param name="settingsProvider">The settings provider.</param>
+/// <param name="configurationService">Describes the configuration types.</param>
 [ApiController]
 [Route("/api/v{version:apiVersion}/User")]
 [ApiV3]
@@ -30,12 +33,15 @@ namespace Shoko.Server.API.v3.Controllers;
 public class UserConfigurationController(
     IUserConfigurationService userConfigurationService,
     IUserService userService,
-    ISettingsProvider settingsProvider
+    ISettingsProvider settingsProvider,
+    IConfigurationService configurationService
 ) : BaseController(settingsProvider)
 {
     private const string UserByIdNotFound = "An user by the given `userID` doesn't exist.";
 
     private const string ConfigurationNotFound = "No configuration is stored for the given `configurationID`.";
+
+    private const string ConfigurationTypeNotFound = "The given `configurationID` is not registered, or no configuration type describes it.";
 
     #region Current User
 
@@ -179,9 +185,56 @@ public class UserConfigurationController(
             ? Content(schema, "application/json")
             : NotFound("The given `configurationID` is not registered, has no schema, or its schema cannot be read.");
 
+    /// <summary>
+    /// Get the UI definition of a registered configuration, for drawing its
+    /// form. Only a configuration a configuration type describes has one.
+    /// </summary>
+    /// <param name="configurationID">The configuration's ID, in any case.</param>
+    /// <returns>The UI definition.</returns>
+    [HttpGet("Configuration/{configurationID}/UiDefinition")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<UiDefinition> GetUiDefinition([FromRoute] string configurationID)
+        => FindConfigurationType(configurationID) is { } info
+            ? info.UiDefinition
+            : NotFound(ConfigurationTypeNotFound);
+
+    /// <summary>
+    /// Get a registered configuration filled with its defaults, with its
+    /// secrets masked. Only a configuration a configuration type describes has
+    /// one.
+    /// </summary>
+    /// <param name="configurationID">The configuration's ID, in any case.</param>
+    /// <param name="includeReadOnly">Whether to include the read-only properties, such as values computed for display, which are never stored.</param>
+    /// <returns>The default configuration.</returns>
+    [HttpGet("Configuration/{configurationID}/Default")]
+    [Produces("application/json")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult GetDefault([FromRoute] string configurationID, [FromQuery] bool includeReadOnly = true)
+    {
+        if (FindConfigurationType(configurationID) is not { } info)
+            return NotFound(ConfigurationTypeNotFound);
+
+        var configuration = configurationService.New(info);
+        var json = configurationService.SerializeWithMasking(configuration);
+        if (includeReadOnly)
+            return Content(json, "application/json");
+
+        var token = JToken.Parse(json);
+        configurationService.StripReadOnlyProperties(token, info.Type);
+        return Content(token.ToString(Formatting.Indented), "application/json");
+    }
+
     #endregion
 
     #region Helpers
+
+    [NonAction]
+    private Abstractions.Config.ConfigurationInfo? FindConfigurationType(string configurationID)
+        => userConfigurationService.GetAllInfos()
+            .FirstOrDefault(info => string.Equals(info.ID, configurationID, StringComparison.OrdinalIgnoreCase))
+            ?.ConfigurationInfo;
 
     [NonAction]
     private ActionResult<List<UserConfigurationInfo>> ListInfo(IUser user)
