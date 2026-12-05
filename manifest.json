@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.4",
+      "tag": "v6.0.2-dev.4",
+      "commit": "3caa769a1b680433affae519e7bb975aeb39e719",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.4/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-05T14:57:32Z",
+      "releaseNotes": "\n`repo` (`workflows`): **Build only pull requests in `build-pr.yml`**: (_Skip CI_)\n\n- Renamed `build.yml` to `build-pr.yml` and dropped its push trigger; the daily build already publishes and builds everything it did on pushes to master\n- Moved the benchmarks build into the unit test workflow, so pushes still catch a refactor breaking them\n\n`feat`: **Import `webm` files by default**:\n\n- Added `WEBM` to the default `Import.VideoExtensions`\n- Settings migration 36 adds it to installs still on the old default set; a changed list is left alone\n"
+    },
+    {
       "version": "6.0.2.3",
       "tag": "v6.0.2-dev.3",
       "commit": "df393a6b84b89155ce593208e63d8e454e6115e2",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.615/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-22T02:58:06Z",
       "releaseNotes": "\n`fix`: **Check a symbolic link's own extension when hashing it**:\n\nChecked the name the video has in its managed folder instead of the link's target, which may be named anything.\n\n`fix` (`scrobble`): **Save a user's data for a video one save at a time**:\n\nTwo saves of a video's new user data, such as two scrobbles sent at once, both inserted it, and the second failed on the unique key.\n\n`fix` (`db`): **Remove groups without series and give orphaned series a group again**.\n\n`fix`: **Save a new series and its new group together**:\n\nAnnounced the new group only once its series is saved, and removed it again when saving the series fails, so a failed import no longer leaves a group without series.\n\n`fix`: **Let one series at a time leave its group when deleting series**:\n\nTwo series of one group deleted at once could each still see the other, so neither removed the emptied group.\n"
-    },
-    {
-      "version": "6.0.0.614",
-      "tag": "v6.0.0-dev.614",
-      "commit": "80fbd4f6773a4bd55b37b21039b2723dca218b69",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.614/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-21T23:59:58Z",
-      "releaseNotes": "\n`fix` (`api`): **Give a log level rule the rule it replaced and drop `Final` from log level rules**:\n\n- Made `Replaces` on `LogLevelRuleInfo` and the APIv3 `LogLevelRule` the replaced rule instead of its source, so a client can show and reset to the default a custom rule replaced\n- Replaced `PluginID` and `PluginName` with the plugin's `Plugin` info, as the provider models give it\n- Removed `Final`: a rule that was not final dropped nothing, since the targets come after every rule, so a rule with a `MaxLevel` is always final now\n- Removed `final` from `AddLogLevelRule` and `Final` from the stored custom rules\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.137**.\n"
     }
   ]
 }
