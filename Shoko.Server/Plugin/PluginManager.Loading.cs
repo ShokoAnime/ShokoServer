@@ -226,9 +226,9 @@ public partial class PluginManager
 
     /// <summary>
     ///   Whether a DLL defines a type implementing <see cref="IPlugin"/>,
-    ///   <see cref="IPlugin{TConfiguration}"/> or the legacy namespace's
-    ///   <c>IPlugin</c> itself, read from its metadata alone, so nothing it
-    ///   depends on has to be found.
+    ///   <see cref="IPlugin{TConfiguration}"/>, or the legacy namespace's
+    ///   <c>IPlugin</c> or a renamer interface itself, read from its metadata
+    ///   alone, so nothing it depends on has to be found.
     /// </summary>
     /// <remarks>
     ///   A plugin implementing <see cref="IPlugin"/> only through a base class
@@ -266,6 +266,16 @@ public partial class PluginManager
         }
     }
 
+    /// <summary>
+    ///   Whether an interface of the legacy <c>Shoko.Plugin.Abstractions</c>
+    ///   namespace made a type a plugin there: <c>IPlugin</c>, or a renamer,
+    ///   which needed no <c>IPlugin</c> of its own.
+    /// </summary>
+    /// <param name="typeName">The interface's metadata name.</param>
+    /// <returns><c>true</c> for <c>IPlugin</c>, <c>IBaseRenamer</c>, <c>IRenamer</c> and <c>IRenamer`1</c>.</returns>
+    private static bool IsLegacyPluginInterface(string typeName)
+        => typeName is "IPlugin" or "IBaseRenamer" or "IRenamer" or "IRenamer`1";
+
     private static bool IsPluginInterface(MetadataReader reader, EntityHandle handle)
     {
         switch (handle.Kind)
@@ -278,7 +288,7 @@ public partial class PluginManager
                 return typeNamespace switch
                 {
                     "Shoko.Abstractions.Plugin" => typeName is "IPlugin" or "IPlugin`1",
-                    "Shoko.Plugin.Abstractions" => typeName is "IPlugin",
+                    "Shoko.Plugin.Abstractions" => IsLegacyPluginInterface(typeName),
                     _ => false,
                 };
             }
@@ -303,8 +313,8 @@ public partial class PluginManager
 
     /// <summary>
     ///   Whether a DLL defines a type implementing <see cref="IPlugin"/>, or
-    ///   the legacy namespace's <c>IPlugin</c>, read in a load context of its
-    ///   own that is unloaded again.
+    ///   the legacy namespace's <c>IPlugin</c> or a renamer interface, read in
+    ///   a load context of its own that is unloaded again.
     /// </summary>
     /// <param name="dllPath">The DLL, with its <c>.deps.json</c> beside it.</param>
     /// <returns><c>true</c> when one of the types it could load implements it.</returns>
@@ -327,7 +337,8 @@ public partial class PluginManager
             {
                 try
                 {
-                    return type is not null && type.GetInterfaces().Any(interfaceType => interfaceType == typeof(IPlugin) || interfaceType.FullName is "Shoko.Plugin.Abstractions.IPlugin");
+                    return type is not null && type.GetInterfaces().Any(interfaceType =>
+                        interfaceType == typeof(IPlugin) || interfaceType is { Namespace: "Shoko.Plugin.Abstractions", Name: var name } && IsLegacyPluginInterface(name));
                 }
                 catch (Exception)
                 {
@@ -478,7 +489,7 @@ public partial class PluginManager
 
                     if (isLegacyNamespace && !definesPlugin)
                     {
-                        logger.LogDebug("Skipping a DLL that references the legacy abstractions but defines no IPlugin; {DllPath}", dllPath);
+                        logger.LogDebug("Skipping a DLL that references the legacy abstractions but defines no IPlugin or renamer; {DllPath}", dllPath);
                         continue;
                     }
 

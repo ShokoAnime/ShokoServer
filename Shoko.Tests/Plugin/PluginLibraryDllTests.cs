@@ -132,6 +132,33 @@ public class PluginLibraryDllTests : IDisposable
         Assert.False(settings.Plugins.EnabledPlugins.ContainsKey("LooseLibrary"));
     }
 
+    // A stand-in for the 5.x abstractions, whose renamers needed no IPlugin.
+    private string CompileLegacyAbstractions()
+        => Compile("Shoko.Plugin.Abstractions", """
+            public interface IBaseRenamer { }
+
+            public interface IRenamer : IBaseRenamer { }
+
+            public interface IRenamer<T> : IBaseRenamer where T : class { }
+            """);
+
+    [Theory]
+    [InlineData("Shoko.Plugin.Abstractions.IRenamer")]
+    [InlineData("Shoko.Plugin.Abstractions.IRenamer<Settings>")]
+    public void FailsALegacyRenamerWithoutAnIPlugin(string interfaceName)
+    {
+        var legacy = CompileLegacyAbstractions();
+        var path = Compile("LegacyRenamer", $"public class Settings {{ }} public class Renamer : {interfaceName} {{ }}", legacy);
+        var settings = new ServerSettings();
+        var settingsChanged = false;
+
+        var info = TestPluginManager.Create().LoadInternalPluginInfo(null, [path], false, settings, ref settingsChanged);
+
+        Assert.NotNull(info);
+        Assert.True(info.IsLegacy);
+        Assert.False(info.CanLoad);
+    }
+
     [Fact]
     public void StillFailsAPluginWhoseTypesCannotBeRead()
     {
