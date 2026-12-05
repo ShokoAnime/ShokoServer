@@ -966,6 +966,7 @@ public partial class DatabaseFixes
                 ED2K = ed2k,
                 FileSize = fileSize,
                 ProviderName = "User",
+                PreventRescan = true,
                 CrossReferences = groupBy
                     .OrderBy(x => x.CrossRef_File_EpisodeID)
                     .Select(xref =>
@@ -1002,6 +1003,7 @@ public partial class DatabaseFixes
 
                 storedReleaseInfo.ID = $"{AnidbReleaseProvider.IdPrefix}{ed2k}+{fileSize}";
                 storedReleaseInfo.ProviderName = anidbProvider.Name;
+                storedReleaseInfo.PreventRescan = false;
                 storedReleaseInfo.ReleaseURI = $"{AnidbReleaseProvider.ReleasePrefix}{anidbFile!.FileID}";
                 storedReleaseInfo.Version = anidbFile.FileVersion;
                 storedReleaseInfo.Comment = string.IsNullOrEmpty(anidbFile.File_Description) ? null : anidbFile.File_Description;
