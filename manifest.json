@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.1",
+      "tag": "v6.0.2-dev.1",
+      "commit": "d95fb7d0984d8e116810a917a0608d785a763394",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.1/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-05T09:31:44Z",
+      "releaseNotes": "\n`fix` (`release`): **Never rescan manual links on their own**:\n\n- Saving a release from the `User` provider now sets `PreventRescan`, so the release providers' rescan back-off passes it over\n- Set `PreventRescan` on the manual links already stored, those upgraded from 5.x included\n"
+    },
+    {
       "version": "6.0.1.15",
       "tag": "v6.0.1-dev.15",
       "commit": "38b397b24fdff5353b373941c6c4a4e443551abf",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.612/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-21T04:53:36Z",
       "releaseNotes": "\n`fix` (`api`): **Keep `Final` on when a custom log level rule leaves it out**.\n"
-    },
-    {
-      "version": "6.0.0.611",
-      "tag": "v6.0.0-dev.611",
-      "commit": "294b625a76e94a1de0aa31bcf035e25eaf8343d0",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.611/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-21T03:12:16Z",
-      "releaseNotes": "\n`fix` (`api`): **Name the log levels of the log level rules**.\n"
     }
   ]
 }
