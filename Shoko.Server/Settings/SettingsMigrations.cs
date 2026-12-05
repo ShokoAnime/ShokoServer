@@ -102,6 +102,7 @@ public static partial class SettingsMigrations
         { 33, (settings, paths) => MigrateHasherToCarryOver(settings, paths.DataPath) },
         { 34, (settings, _) => MigrateSentryOptOutToSentrySection(settings) },
         { 35, (settings, _) => MigrateSentryOptOutEnvironmentVariable(settings, Environment.GetEnvironmentVariable("SENTRY_OPT_OUT")) },
+        { 36, (settings, _) => MigrateAddWebmToDefaultVideoExtensions(settings) },
     };
 
     /// <summary>
@@ -904,6 +905,35 @@ public static partial class SettingsMigrations
 
         sentry["Dsn"] = "off";
         currentSettings["Sentry"] = sentry;
+        return currentSettings.ToString();
+    }
+
+    /// <summary>
+    ///   The video extensions imported by default before <c>webm</c> joined
+    ///   them.
+    /// </summary>
+    private static readonly string[] _videoExtensionsBeforeWebm = ["mkv", "avi", "mp4", "mov", "ogm", "wmv", "mpg", "mpeg", "mk3d", "m4v"];
+
+    /// <summary>
+    ///   Adds <c>webm</c> to the video extensions of an install still importing
+    ///   the old default set, in any order, case or with or without the leading
+    ///   dot. A list the admin changed is left as it is.
+    /// </summary>
+    /// <param name="settings">The settings JSON.</param>
+    /// <returns>The migrated settings JSON.</returns>
+    internal static string MigrateAddWebmToDefaultVideoExtensions(string settings)
+    {
+        var currentSettings = JObject.Parse(settings);
+        if (currentSettings["Import"]?["VideoExtensions"] is not JArray extensions)
+            return settings;
+
+        var normalized = extensions
+            .Select(extension => extension.Type is JTokenType.String ? extension.Value<string>()!.Trim().TrimStart('.').ToLowerInvariant() : null)
+            .ToHashSet();
+        if (!normalized.SetEquals(_videoExtensionsBeforeWebm))
+            return settings;
+
+        extensions.Add(".webm");
         return currentSettings.ToString();
     }
 

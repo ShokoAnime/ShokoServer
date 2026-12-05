@@ -27,7 +27,8 @@ public class ImportSettings
         "MP4", "MOV",
         "OGM", "WMV",
         "MPG", "MPEG",
-        "MK3D", "M4V"
+        "MK3D", "M4V",
+        "WEBM",
     })]
     [List(UniqueItems = true, Sortable = true)]
     public List<string> VideoExtensions
@@ -49,7 +50,8 @@ public class ImportSettings
         "MPG",
         "MPEG",
         "MK3D",
-        "M4V"
+        "M4V",
+        "WEBM",
     ];
 
     /// <summary>
