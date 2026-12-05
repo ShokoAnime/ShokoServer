@@ -204,6 +204,23 @@ public sealed class ScheduledActionService(
     /// </summary>
     private readonly ConcurrentDictionary<Guid, DateTime> _addedAt = new();
 
+    /// <summary>
+    /// The state each action was last seen in, for <see cref="StateChanged"/>.
+    /// An action not in it was last seen idle.
+    /// </summary>
+    private readonly ConcurrentDictionary<Guid, ScheduledActionState> _states = new();
+
+    /// <summary>
+    /// Guards <see cref="_stateChecks"/>.
+    /// </summary>
+    private readonly Lock _stateCheckLock = new();
+
+    /// <summary>
+    /// The state checks queued so far, run one after another so the state
+    /// changes are raised in order.
+    /// </summary>
+    private Task _stateChecks = Task.CompletedTask;
+
     private ITimer? _timer;
 
     private bool _loaded;
@@ -227,6 +244,8 @@ public sealed class ScheduledActionService(
     {
         _queueEvents.ExecutingJobsChanged += OnExecutingJobsChanged;
         _queueEvents.QueueItemsRemoved += OnQueueItemsRemoved;
+        _queueEvents.QueueItemsAdded += OnQueueItemsAdded;
+        _queueEvents.JobCancellationRequested += OnJobCancellationRequested;
         _source.Changed += OnSourceChanged;
         if (_pluginManager is PluginManager manager)
             manager.PluginDataPurged += OnPluginDataPurged;
@@ -242,6 +261,8 @@ public sealed class ScheduledActionService(
     {
         _queueEvents.ExecutingJobsChanged -= OnExecutingJobsChanged;
         _queueEvents.QueueItemsRemoved -= OnQueueItemsRemoved;
+        _queueEvents.QueueItemsAdded -= OnQueueItemsAdded;
+        _queueEvents.JobCancellationRequested -= OnJobCancellationRequested;
         _source.Changed -= OnSourceChanged;
         if (_pluginManager is PluginManager manager)
             manager.PluginDataPurged -= OnPluginDataPurged;
@@ -265,6 +286,8 @@ public sealed class ScheduledActionService(
         _disposed = true;
         _queueEvents.ExecutingJobsChanged -= OnExecutingJobsChanged;
         _queueEvents.QueueItemsRemoved -= OnQueueItemsRemoved;
+        _queueEvents.QueueItemsAdded -= OnQueueItemsAdded;
+        _queueEvents.JobCancellationRequested -= OnJobCancellationRequested;
         _source.Changed -= OnSourceChanged;
         if (_pluginManager is PluginManager manager)
             manager.PluginDataPurged -= OnPluginDataPurged;
@@ -308,6 +331,7 @@ public sealed class ScheduledActionService(
                 foreach (var action in eventArgs.Removed)
                 {
                     _addedAt.TryRemove(action.ID, out _);
+                    _states.TryRemove(action.ID, out _);
                     if (_schedules.GetByActionID(action.ID) is { } row)
                         _schedules.Delete(row);
                 }
@@ -374,6 +398,7 @@ public sealed class ScheduledActionService(
     /// <param name="eventArgs">The jobs that started or stopped.</param>
     private void OnExecutingJobsChanged(object? sender, QueueChangedEventArgs eventArgs)
     {
+        QueueStateCheck([.. eventArgs.AddedItems.Select(item => item.Key), .. eventArgs.RemovedItems.Select(item => item.Key)]);
         if (eventArgs.AddedItems.Count is 0)
             return;
 
@@ -734,6 +759,94 @@ public sealed class ScheduledActionService(
 
     #endregion
 
+    #region State Changes
+
+    private void OnQueueItemsAdded(object? sender, QueueItemsAddedEventArgs eventArgs)
+        => QueueStateCheck([.. eventArgs.AddedItems.Select(item => item.Key)]);
+
+    private void OnJobCancellationRequested(object? sender, QueueJobCancellationEventArgs eventArgs)
+        => QueueStateCheck([eventArgs.Item.Key]);
+
+    /// <summary>
+    /// Queues a check of the states of the actions whose runs have the given
+    /// job keys, after the checks queued before it, off the queue's thread.
+    /// Keys of other jobs are passed by at once.
+    /// </summary>
+    /// <param name="keys">The job keys, or <c>null</c> to check every action, as after a clear.</param>
+    private void QueueStateCheck(IReadOnlyCollection<string>? keys)
+    {
+        if (_disposed || StateChanged is null)
+            return;
+
+        var runKeys = _runKeys;
+        if (keys is not null)
+        {
+            keys = [.. keys.Where(runKeys.ContainsKey).Distinct()];
+            if (keys.Count is 0)
+                return;
+        }
+
+        // The checks are the system's, whoever changed the queue.
+        using (DetachedFlow.Suppress())
+            lock (_stateCheckLock)
+                _stateChecks = _stateChecks.ContinueWith(_ => CheckStates(keys), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// The state checks queued so far, for the tests to wait on.
+    /// </summary>
+    internal Task StateChecks
+    {
+        get
+        {
+            lock (_stateCheckLock)
+                return _stateChecks;
+        }
+    }
+
+    /// <summary>
+    /// Raises <see cref="StateChanged"/> for each of the actions whose state
+    /// differs from the one it was last seen in.
+    /// </summary>
+    /// <param name="keys">The job keys, or <c>null</c> for every action.</param>
+    private void CheckStates(IReadOnlyCollection<string>? keys)
+    {
+        try
+        {
+            var runKeys = _runKeys;
+            var actions = keys is null
+                ? _source.GetActions()
+                : keys.SelectMany(key => runKeys.TryGetValue(key, out var forKey) ? forKey : []).DistinctBy(action => action.ID).ToList();
+            var executing = GetExecuting();
+            foreach (var action in actions)
+            {
+                var (state, _, _) = GetRunState(action, executing);
+                var previous = _states.TryGetValue(action.ID, out var seen) ? seen : ScheduledActionState.Idle;
+                if (state == previous)
+                    continue;
+
+                if (state is ScheduledActionState.Idle)
+                    _states.TryRemove(action.ID, out _);
+                else
+                    _states[action.ID] = state;
+                try
+                {
+                    StateChanged?.Invoke(this, new() { Action = ToInfo(action, executing), PreviousState = previous });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Got an error in a StateChanged event of \"{ActionName}\" ({ActionId})", action.Name, action.ID);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not check the states of the scheduled actions");
+        }
+    }
+
+    #endregion
+
     #region Queue Cleared
 
     /// <summary>
@@ -744,6 +857,7 @@ public sealed class ScheduledActionService(
     /// <param name="eventArgs">The jobs removed, none for a clear.</param>
     private void OnQueueItemsRemoved(object? sender, QueueItemsRemovedEventArgs eventArgs)
     {
+        QueueStateCheck(eventArgs.RemovedKeys.Count is 0 ? null : eventArgs.RemovedKeys);
         if (eventArgs.RemovedKeys.Count is not 0 || _disposed || !_scheduling || !_startupPassDone || !HasQueueClearedTriggers())
             return;
 
@@ -1423,6 +1537,9 @@ public sealed class ScheduledActionService(
     public event EventHandler<ScheduledActionsChangedEventArgs>? ActionsChanged;
 
     /// <inheritdoc/>
+    public event EventHandler<ScheduledActionStateChangedEventArgs>? StateChanged;
+
+    /// <inheritdoc/>
     public IReadOnlyList<IScheduledActionProvider> Providers => _source.Providers;
 
     /// <inheritdoc/>
@@ -1556,6 +1673,20 @@ public sealed class ScheduledActionService(
             .ToDictionary(item => item.Key);
 
     /// <summary>
+    /// Where the queue job of an action's run is, with its progress and whether
+    /// it can be cancelled.
+    /// </summary>
+    /// <param name="action">The scheduled action.</param>
+    /// <param name="executing">The running jobs by key.</param>
+    /// <returns>The state, the progress and whether it can be cancelled.</returns>
+    private (ScheduledActionState State, decimal? Progress, bool Cancellable) GetRunState(ScheduledActionDefinition action, IReadOnlyDictionary<string, QueueItem> executing)
+        => executing.TryGetValue(action.JobKey, out var item)
+            ? (item.CancellationRequested ? ScheduledActionState.CancellationRequested : ScheduledActionState.Running, item.Progress, item.Cancellable)
+            : _scheduler.IsQueued(action.JobKey)
+                ? (ScheduledActionState.Waiting, null, true)
+                : (ScheduledActionState.Idle, null, false);
+
+    /// <summary>
     /// Describes a scheduled action's schedule and the state of its run.
     /// </summary>
     /// <param name="action">The scheduled action.</param>
@@ -1566,11 +1697,7 @@ public sealed class ScheduledActionService(
         var row = _schedules.GetByActionID(action.ID);
         var custom = GetCustomTriggers(action, row);
         var triggers = custom ?? action.DefaultTriggers;
-        var (state, progress, cancellable) = executing.TryGetValue(action.JobKey, out var item)
-            ? (item.CancellationRequested ? ScheduledActionState.CancellationRequested : ScheduledActionState.Running, item.Progress, item.Cancellable)
-            : _scheduler.IsQueued(action.JobKey)
-                ? (ScheduledActionState.Waiting, null, true)
-                : (ScheduledActionState.Idle, null, false);
+        var (state, progress, cancellable) = GetRunState(action, executing);
         return new()
         {
             ID = action.ID,

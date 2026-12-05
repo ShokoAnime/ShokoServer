@@ -32,6 +32,7 @@ public class ActionEventEmitter : BaseEventEmitter, IDisposable
         _scheduledActions.RunStarted += OnRunStarted;
         _scheduledActions.RunCompleted += OnRunCompleted;
         _scheduledActions.ActionsChanged += OnActionsChanged;
+        _scheduledActions.StateChanged += OnStateChanged;
     }
 
     public void Dispose()
@@ -40,6 +41,7 @@ public class ActionEventEmitter : BaseEventEmitter, IDisposable
         _scheduledActions.RunStarted -= OnRunStarted;
         _scheduledActions.RunCompleted -= OnRunCompleted;
         _scheduledActions.ActionsChanged -= OnActionsChanged;
+        _scheduledActions.StateChanged -= OnStateChanged;
     }
 
     /// <inheritdoc/>
@@ -91,6 +93,18 @@ public class ActionEventEmitter : BaseEventEmitter, IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "An error occurred while sending the 'run.completed' event.");
+        }
+    }
+
+    private async void OnStateChanged(object? sender, ScheduledActionStateChangedEventArgs e)
+    {
+        try
+        {
+            await SendAsync("state.changed", new ScheduledActionStateChangedSignalRModel(e));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "An error occurred while sending the 'state.changed' event.");
         }
     }
 }

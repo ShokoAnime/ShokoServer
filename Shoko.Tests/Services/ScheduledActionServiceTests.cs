@@ -675,6 +675,38 @@ public sealed class ScheduledActionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task StateChanged_FollowsARun_ThroughTheQueue_AndOutOfIt_WithoutRunning()
+    {
+        var action = _source.Add([ActionTrigger.AtStartup]);
+        using var service = Service();
+        var changes = new List<(ScheduledActionState From, ScheduledActionState To)>();
+        service.StateChanged += (_, args) => changes.Add((args.PreviousState, args.Action.State));
+
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        await service.StartSchedulingAsync(TestContext.Current.CancellationToken);
+        await service.StateChecks;
+        var jobId = StartRun(service, action);
+        await service.StateChecks;
+        FinishRun(jobId);
+        await service.StateChecks;
+        Assert.Null(await service.InvokeAsync(action, token: TestContext.Current.CancellationToken));
+        await service.StateChecks;
+        await service.Cancel(action, TestContext.Current.CancellationToken);
+        await service.StateChecks;
+
+        Assert.Equal(
+            [
+                (ScheduledActionState.Idle, ScheduledActionState.Waiting),
+                (ScheduledActionState.Waiting, ScheduledActionState.Running),
+                (ScheduledActionState.Running, ScheduledActionState.Idle),
+                (ScheduledActionState.Idle, ScheduledActionState.Waiting),
+                (ScheduledActionState.Waiting, ScheduledActionState.Idle),
+            ],
+            changes
+        );
+    }
+
+    [Fact]
     public async Task CancellingAWaitingRun_RemovesIt_AndFreesItsKey()
     {
         var action = _source.Add([ActionTrigger.AtStartup]);

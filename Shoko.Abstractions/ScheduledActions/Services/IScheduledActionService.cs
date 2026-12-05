@@ -45,6 +45,15 @@ public interface IScheduledActionService
     event EventHandler<ScheduledActionsChangedEventArgs>? ActionsChanged;
 
     /// <summary>
+    ///   Dispatched when the <see cref="ScheduledActionInfo.State"/> of a
+    ///   scheduled action changes, as its run's queue job is queued, starts,
+    ///   is asked to stop or ends, or leaves the queue without running, removed,
+    ///   cleared or cancelled. Raised in order, off the thread that changed the
+    ///   queue.
+    /// </summary>
+    event EventHandler<ScheduledActionStateChangedEventArgs>? StateChanged;
+
+    /// <summary>
     ///   Gets a read-only list of the scheduled action providers registered
     ///   with the service.
     /// </summary>
