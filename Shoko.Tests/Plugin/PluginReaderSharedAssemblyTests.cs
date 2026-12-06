@@ -69,6 +69,53 @@ public class PluginReaderSharedAssemblyTests : IDisposable
         Assert.False(Read(alone, aloneDll, Path.Join(_root, "alone"))?.CanLoad);
     }
 
+    [Theory]
+    [InlineData("Provider-1", "Provider-2")]
+    [InlineData("Provider-2", "Provider-1")]
+    public void ReadsAPluginWithTheNewestInstalledVersionsContract_WhenEveryVersionGivesItOneVersion(string oldFolder, string newFolder)
+    {
+        var plugins = Directory.CreateDirectory(Path.Join(_root, "plugins")).FullName;
+        InstallProvider(Path.Join(plugins, oldFolder), "1.0.0.1", "namespace Provider.Contract; public enum Kind { One }");
+        var contract = InstallProvider(Path.Join(plugins, newFolder), "1.0.0.2", "namespace Provider.Contract; public enum Kind { One } public interface INewService { }");
+
+        var consumer = Directory.CreateDirectory(Path.Join(plugins, "Consumer")).FullName;
+        var id = Guid.NewGuid();
+        var dll = Compile(consumer, "Consumer", $$"""
+            using System;
+            using Shoko.Abstractions.Plugin;
+
+            [assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+            [assembly: System.Reflection.AssemblyMetadata("PackageID", "{{id}}")]
+
+            namespace Consumer;
+
+            public class Plugin : IPlugin
+            {
+                public Guid ID => new("{{id}}");
+
+                public string Name => "Consumer";
+            }
+
+            public class Service : Provider.Contract.INewService { }
+            """, contract);
+
+        Assert.True(Read(consumer, dll)?.CanLoad);
+    }
+
+    private static string InstallProvider(string directory, string version, string contractSource)
+    {
+        Directory.CreateDirectory(directory);
+        var contract = Compile(directory, "Provider.Contract", "[assembly: System.Reflection.AssemblyVersion(\"1.0.0.0\")]\n" + contractSource);
+        Compile(directory, "Provider", $"[assembly: System.Reflection.AssemblyVersion(\"{version}\")]\nnamespace Provider; public class Marker {{ }}");
+        File.WriteAllText(Path.Join(directory, "Provider.deps.json"), """
+            {
+              "targets": { ".NETCoreApp,Version=v10.0": { "Provider.Contract/1.0.0": { "runtime": { "Provider.Contract.dll": {} } } } },
+              "libraries": { "Provider.Contract/1.0.0": { "type": "project" } }
+            }
+            """);
+        return contract;
+    }
+
     private Server.Plugin.PluginManager.InternalPluginInfo? Read(string directory, string dll, string? root = null)
     {
         root ??= _root;

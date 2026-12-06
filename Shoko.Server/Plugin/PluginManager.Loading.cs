@@ -373,6 +373,7 @@ public partial class PluginManager
         var ownFullPath = ownDirectory is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(ownDirectory));
         string? best = null;
         Version? bestVersion = null;
+        Version? bestExporterVersion = null;
         foreach (var root in new[] { Path.Join(applicationPaths.ApplicationPath, "plugins"), applicationPaths.PluginsPath })
         {
             if (!Directory.Exists(root))
@@ -380,15 +381,30 @@ public partial class PluginManager
 
             foreach (var directory in Directory.EnumerateDirectories(root, "*", options))
             {
-                if (!TryReadExportedCandidate(directory, ownFullPath, assemblyName, name, options, out var candidate, out var version))
+                if (!TryReadExportedCandidate(directory, ownFullPath, assemblyName, name, options, out var candidate, out var version, out var exporterVersion))
                     continue;
 
-                if (best is null || (version is not null && (bestVersion is null || version > bestVersion)))
-                    (best, bestVersion) = (candidate, version);
+                if (best is null || IsNewerCandidate(version, exporterVersion, bestVersion, bestExporterVersion))
+                    (best, bestVersion, bestExporterVersion) = (candidate, version, exporterVersion);
             }
         }
 
         return best;
+    }
+
+    /// <summary>
+    ///   Tells whether a copy is newer than the best one so far: by its own
+    ///   version, then by the version of the plugin exporting it, since a
+    ///   plugin's builds may all give their contract one version.
+    /// </summary>
+    internal static bool IsNewerCandidate(Version? version, Version? exporterVersion, Version? bestVersion, Version? bestExporterVersion)
+    {
+        if (version is not null && (bestVersion is null || version > bestVersion))
+            return true;
+        if (version != bestVersion)
+            return false;
+
+        return exporterVersion is not null && (bestExporterVersion is null || exporterVersion > bestExporterVersion);
     }
 
     /// <summary>
@@ -403,11 +419,13 @@ public partial class PluginManager
         string name,
         EnumerationOptions options,
         out string candidate,
-        out Version? version
+        out Version? version,
+        out Version? exporterVersion
     )
     {
         candidate = string.Empty;
         version = null;
+        exporterVersion = null;
         if (string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)), ownFullPath, StringComparison.Ordinal))
             return false;
 
@@ -415,14 +433,18 @@ public partial class PluginManager
         if (!File.Exists(candidate))
             return false;
 
-        var isExported = Directory.EnumerateFiles(directory, "*.deps.json", options)
-            .Any(depsPath => PluginLoadContext.ReadExportedAssemblies(Path.ChangeExtension(Path.ChangeExtension(depsPath, null), ".dll"), depsPath).Contains(name));
-        if (!isExported)
+        var exporterPath = Directory.EnumerateFiles(directory, "*.deps.json", options)
+            .Select(depsPath => (DepsPath: depsPath, DllPath: Path.ChangeExtension(Path.ChangeExtension(depsPath, null), ".dll")))
+            .FirstOrDefault(pair => PluginLoadContext.ReadExportedAssemblies(pair.DllPath, pair.DepsPath).Contains(name))
+            .DllPath;
+        if (exporterPath is null)
             return false;
 
         try
         {
             version = AssemblyName.GetAssemblyName(candidate).Version;
+            if (File.Exists(exporterPath))
+                exporterVersion = AssemblyName.GetAssemblyName(exporterPath).Version;
         }
         catch (Exception ex) when (ex is IOException or BadImageFormatException or UnauthorizedAccessException or ArgumentException)
         {
