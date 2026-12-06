@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.9",
+      "tag": "v6.0.2-dev.9",
+      "commit": "04b695851c936b2dd8698ab263c540fd5685bd1c",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.9/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-06T14:22:18Z",
+      "releaseNotes": "\n`fix`: **Add Breton and AniDB's Brumese spelling to the title languages** ([#1486](https://github.com/ShokoAnime/ShokoServer/pull/1486)). (_Skip CI_)\n\n`fix` (`abstractions`): **Add `other` as known unknown language** ([#1485](https://github.com/ShokoAnime/ShokoServer/pull/1485)): (_Skip CI_)\n\n`other` can be returned in the AniDB UDP FILE response as an unnamed track language.\n\n`fix`: **Record an API token's use without saving the whole token**:\n\n- `RecordUse` patches `LastUsedAt` on the cached token and updates only that column in the background, keeping the repository save span, so a token removed meanwhile is never put back in the cache\n- The token lookup test no longer names a real client as its device\n- The API token integration test checks the use reaches the database and compares the listed times in UTC\n"
+    },
+    {
       "version": "6.0.2.8",
       "tag": "v6.0.2-dev.8",
       "commit": "2cbd50f8c20c159664a6d7833bf3ee3a4e8a2e41",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.620/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-23T03:31:30Z",
       "releaseNotes": "\n`feat` (`api`): **Give API tokens a stable ID, a creation time and a last-use time**:\n\n- `ApiToken` gained `ID`, `CreatedAt` and `LastUsedAt`, as init properties so its constructor is unchanged\n- A token's use is written at most once per five minutes, from the authentication handler\n- APIv3 lists the ID and times, and revokes a token by its ID at `DELETE /api/v3/Auth/Token/{tokenID}`\n- Added the `CreatedAt` and `LastUsedAt` columns to `AuthTokens`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.141**.\n"
-    },
-    {
-      "version": "6.0.0.619",
-      "tag": "v6.0.0-dev.619",
-      "commit": "7cc5cb9b1ad00b6b3559c65a9344bb4c6f79719f",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.619/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-23T00:47:05Z",
-      "releaseNotes": "\n`fix` (`api`): **Settle the served APIs only once the web UIs are known**:\n\n- Registering the controllers as services asked for them while the web host was built, which settled the APIs from the settings before any web UI could ask for one\n- Before they are settled, every core controller is found and nothing is settled; a plugin reading `RunningApis` meanwhile gets what the settings say\n\n`refactor` (`api`): **Turn the core APIs on and off without a restart**:\n\n- A saved change to `EnableAPIv2`/`EnableAPIv3` applies at once: `ServedApis.Change` raises `Changed`, and `ServedApisChangeProvider` has MVC rebuild its routes\n- The core's Swagger documents and the Swagger UI's list follow the APIs served\n- `SHOKO_API_V2_ENABLED`/`SHOKO_API_V3_ENABLED` set the APIs at each start but may be overridden while the server runs\n- Removed `ISystemService.ApisOnNextStart`, `CoreApiChangeRefusal.SetByEnvironment` and the web UI pick's refusal of an API an environment variable turned off\n\n`feat` (`abstractions`): **List directories without a stat per entry, and say when a listing fails**:\n\n- On Linux and macOS each entry's kind comes from `readdir_r`'s `d_type`, with a stat only through links and an lstat only where the file system gives no kind; no existence check before a listing\n- `FileSystemListingOptions.ThrowOnError` throws for a missing or unreadable directory instead of leaving it out\n- `IFileSystem.ReadSymbolicLink` reads a link's target as stored\n- `CreateSymbolicLink` takes the link's kind, and then looks nothing up and allows a missing target\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.140**.\n\n`fix` (`queue`): **Let a direct release search pass a queue held by hand**:\n\n- Added `IQueueScheduler.IsJobTypeBlockedByFilters`, the acquisition filters without the holds set by hand\n- A release search or preview run directly, which never touches the queue, only respects the filters, and a release search is queued while the queue is held, waiting with it\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.0-alpha.18`**.\n\n`fix` (`plugin`): **Name a changed interface member instead of missing dependencies**:\n\n- A plugin type that no longer implements a member of an interface it declares, as when the member's signature changed, is reported as built for another version, naming the type and the member\n\n`fix` (`release`): **Pass by a provider whose source is down in a direct search**:\n\n- A provider throwing `MetadataProviderUnavailableException` no longer fails the whole search: the next provider is asked, and the exception is answered only when none matched\n- Documented that a provider whose source is down throws it rather than returning no match\n\n`chore`: **Sort usings**.\n"
     }
   ]
 }
