@@ -30,8 +30,9 @@ public interface ISuspensionProvider
     /// <summary>
     ///   The types of the metadata, release, relocation and airing schedule
     ///   providers held back while this provider is suspended: their queued
-    ///   jobs wait, and the services refuse to use them directly. Read once,
-    ///   at registration.
+    ///   jobs wait, and the services refuse to use them directly. A scheduled
+    ///   action class or a scheduled action provider may be named too, so its
+    ///   runs wait. Read once, at registration.
     /// </summary>
     IReadOnlyList<Type> HeldProviderTypes { get; }
 

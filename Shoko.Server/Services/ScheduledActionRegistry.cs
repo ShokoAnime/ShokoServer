@@ -111,7 +111,7 @@ public sealed partial class ScheduledActionRegistry(
                 var minimumInterval = CheckDeclarations(label, probe.MinimumInterval, probe.DefaultTriggers, out var defaultTriggers);
                 var jobKey = probe is IQueueJobScheduledAction jobAction
                     ? jobAction.JobKey
-                    : JobKeyBuilder<ScheduledActionJob>.Create().UsingJobData(ConfigureJob(id)).Build();
+                    : BuildJobKey(id);
                 var definition = new ScheduledActionDefinition(
                     id,
                     probe.Name,
@@ -126,7 +126,7 @@ public sealed partial class ScheduledActionRegistry(
                     probe.ScheduleCountsManualRuns,
                     jobKey
                 );
-                _actions[id] = new(definition, actionType, null, null);
+                _actions[id] = new(definition, actionType, null, null, ScheduledActionJobs.GetJobType(actionType));
                 _idsByType[actionType] = id;
             }
 
@@ -273,9 +273,9 @@ public sealed partial class ScheduledActionRegistry(
             defaultTriggers,
             minimumInterval,
             descriptor.ScheduleCountsManualRuns,
-            JobKeyBuilder<ScheduledActionJob>.Create().UsingJobData(ConfigureJob(id)).Build()
+            BuildJobKey(id)
         );
-        return new(definition, null, provider, key);
+        return new(definition, null, provider, key, ScheduledActionJobs.GetJobType(providerType));
     }
 
     /// <summary>
@@ -412,19 +412,37 @@ public sealed partial class ScheduledActionRegistry(
             return null;
         }
 
-        var priority = QueuePriority.ScheduledFor(typeof(ScheduledActionJob), prioritize: false);
-        await scheduler.EnqueueWithPriority(ConfigureJob(actionId), priority, ct: token).ConfigureAwait(false);
+        // The run job of the action's class or provider, so what the class
+        // declares holds its runs back and sets their priority.
+        var jobType = GetJobType(actionId);
+        var priority = QueuePriority.ScheduledFor(jobType, prioritize: false);
+        token.ThrowIfCancellationRequested();
+        await scheduler.EnqueueWithPriority(jobType, job => ((ScheduledActionJob)job).ActionId = actionId, priority).ConfigureAwait(false);
         return null;
     }
 
     /// <summary>
-    /// Sets up the job that runs a scheduled action, which its dedup key is
-    /// taken from.
+    /// The job type that runs a scheduled action.
     /// </summary>
     /// <param name="actionId">The scheduled action ID.</param>
-    /// <returns>The job configurator.</returns>
-    private static Action<ScheduledActionJob> ConfigureJob(Guid actionId)
-        => job => job.ActionId = actionId;
+    /// <returns>The closed <see cref="ScheduledActionJob{TAction}"/> of its class or provider.</returns>
+    /// <exception cref="KeyNotFoundException">No scheduled action has the ID.</exception>
+    public Type GetJobType(Guid actionId)
+    {
+        lock (_lock)
+            return _actions.TryGetValue(actionId, out var entry)
+                ? entry.JobType
+                : throw new KeyNotFoundException($"No scheduled action has the ID {actionId}.");
+    }
+
+    /// <summary>
+    /// Builds the dedup key of a scheduled action's runs, the same for every
+    /// run job type, as the key members and group are the base class's.
+    /// </summary>
+    /// <param name="actionId">The scheduled action ID.</param>
+    /// <returns>The job key.</returns>
+    private static string BuildJobKey(Guid actionId)
+        => JobKeyBuilder<ScheduledActionJob<IScheduledAction>>.Create().UsingJobData(job => job.ActionId = actionId).Build();
 
     #endregion
 
@@ -437,7 +455,8 @@ public sealed partial class ScheduledActionRegistry(
     /// <param name="ActionType">Its class, or <c>null</c> for a provided one.</param>
     /// <param name="Provider">Its provider, or <c>null</c> for a class.</param>
     /// <param name="Key">Its key within the provider, or <c>null</c> for a class.</param>
-    private sealed record Entry(ScheduledActionDefinition Definition, Type? ActionType, IScheduledActionProvider? Provider, string? Key);
+    /// <param name="JobType">The job type that runs it.</param>
+    private sealed record Entry(ScheduledActionDefinition Definition, Type? ActionType, IScheduledActionProvider? Provider, string? Key, Type JobType);
 
     /// <summary>
     /// Runs a provided action as a scheduled action instance.

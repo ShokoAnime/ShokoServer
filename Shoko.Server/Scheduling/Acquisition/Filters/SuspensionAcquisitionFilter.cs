@@ -14,8 +14,9 @@ namespace Shoko.Server.Scheduling.Acquisition.Filters;
 ///   Holds back the jobs of every provider a suspended
 ///   <see cref="ISuspensionProvider"/> names in its
 ///   <see cref="SuspensionProviderInfo.HeldProviderTypes"/>: a metadata
-///   provider's jobs, a release provider's own job and an airing schedule
-///   provider's refreshes and sweeps.
+///   provider's jobs, a release provider's own job, an airing schedule
+///   provider's refreshes and sweeps, and the runs of a scheduled action
+///   class or provider.
 /// </summary>
 /// <remarks>
 ///   The held jobs carry <see cref="ProviderJobAttribute"/>, which attaches the

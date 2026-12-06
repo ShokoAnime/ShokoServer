@@ -35,6 +35,7 @@ using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Builder;
 using Shoko.Server.API.Swagger;
 using Shoko.Server.Plugin.Databases;
+using Shoko.Server.Scheduling.Jobs.Actions;
 using Shoko.Server.Scheduling.Jobs.Airing;
 using Shoko.Server.Scheduling.Jobs.Metadata;
 using Shoko.Server.Scheduling.Jobs.Shoko;
@@ -482,15 +483,23 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
                     JobTypeNames.Short(overlong), providerType.FullName
                 );
 
+        // And one per scheduled action class and provider, so an action's runs are held back and limited by what it declares.
+        foreach (var overlong in ScheduledActionJobs.GetOverlongJobTypes(providerTypes))
+            logger.LogWarning(
+                "Not registering {JobType}: its stored name is longer than the queue keeps, so its runs share the job type of such actions.",
+                JobTypeNames.Short(overlong)
+            );
+
         var providerJobTypes = providerTypes
             .SelectMany(MetadataProviderJobs.GetJobTypes)
             .Concat(providerTypes.Select(MetadataImageContributorJobs.GetJobType).OfType<Type>())
             .Concat(ReleaseProviderJobs.GetJobTypes(providerTypes))
             .Concat(providerTypes.SelectMany(AiringScheduleProviderJobs.GetJobTypes))
+            .Concat(ScheduledActionJobs.GetJobTypes(providerTypes))
             .ToList();
         if (providerJobTypes.Count > 0)
         {
-            logger.LogTrace("Registering {Count} metadata, release and airing schedule provider and image contributor job types.", providerJobTypes.Count);
+            logger.LogTrace("Registering {Count} metadata, release and airing schedule provider, image contributor and scheduled action job types.", providerJobTypes.Count);
             serviceCollection.AddQueueJobTypes(providerJobTypes);
         }
 

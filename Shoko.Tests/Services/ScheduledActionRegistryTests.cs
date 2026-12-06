@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,23 +207,25 @@ public class ScheduledActionRegistryTests
     #region Running
 
     [Fact]
-    public async Task ARun_QueuesTheScheduledActionJob_UnderTheRunKey()
+    public async Task ARun_QueuesTheRunJobOfTheActionsClass_UnderTheRunKey()
     {
         var harness = new Harness(typeof(PlainAction));
         var id = harness.IDOf<PlainAction>();
-        Action<ScheduledActionJob>? configure = null;
+        Type? jobType = null;
+        Action<IQueueJob>? configure = null;
         int? priority = null;
         harness.Scheduler
-            .Setup(scheduler => scheduler.EnqueueWithPriority(It.IsAny<Action<ScheduledActionJob>?>(), It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
-            .Callback<Action<ScheduledActionJob>?, int, DateTimeOffset?, CancellationToken>((job, jobPriority, _, _) => (configure, priority) = (job, jobPriority))
+            .Setup(scheduler => scheduler.EnqueueWithPriority(It.IsAny<Type>(), It.IsAny<Action<IQueueJob>?>(), It.IsAny<int>()))
+            .Callback<Type, Action<IQueueJob>?, int>((type, job, jobPriority) => (jobType, configure, priority) = (type, job, jobPriority))
             .Returns(Task.CompletedTask);
 
         Assert.Null(await harness.Registry.InvokeAsync(id, TestContext.Current.CancellationToken));
 
-        Assert.NotNull(configure);
-        Assert.Equal(QueuePriority.ScheduledFor(typeof(ScheduledActionJob), false), priority);
-        var key = JobKeyBuilder<ScheduledActionJob>.Create().UsingJobData(configure).Build();
-        Assert.Equal(harness.Registry.GetAction(id)!.JobKey, key);
+        Assert.Equal(typeof(ScheduledActionJob<PlainAction>), jobType);
+        Assert.Equal(QueuePriority.ScheduledFor(typeof(ScheduledActionJob<PlainAction>), false), priority);
+        var job = (ScheduledActionJob<PlainAction>)RuntimeHelpers.GetUninitializedObject(typeof(ScheduledActionJob<PlainAction>));
+        configure!(job);
+        Assert.Equal(harness.Registry.GetAction(id)!.JobKey, JobKeyBuilder.BuildFor(job));
     }
 
     [Fact]
@@ -246,12 +249,7 @@ public class ScheduledActionRegistryTests
             Times.Once
         );
         harness.Scheduler.Verify(
-            scheduler => scheduler.EnqueueWithPriority(
-                It.IsAny<Action<ScheduledActionJob>?>(),
-                It.IsAny<int>(),
-                It.IsAny<DateTimeOffset?>(),
-                It.IsAny<CancellationToken>()
-            ),
+            scheduler => scheduler.EnqueueWithPriority(It.IsAny<Type>(), It.IsAny<Action<IQueueJob>?>(), It.IsAny<int>()),
             Times.Never
         );
         Assert.Equal(JobKeyBuilder<CheckNetworkAvailabilityJob>.Create().Build(), harness.Registry.GetAction(id)!.JobKey);

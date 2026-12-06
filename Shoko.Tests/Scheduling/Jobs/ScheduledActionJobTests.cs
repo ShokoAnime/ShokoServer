@@ -114,7 +114,7 @@ public sealed class ScheduledActionJobTests : IDisposable
 
     private ScheduledActionJob Job(IServiceProvider? jobServices = null)
     {
-        var job = new ScheduledActionJob(
+        var job = new ScheduledActionJob<ReportingAction>(
             jobServices ?? _services,
             _registry,
             _runs.Object,

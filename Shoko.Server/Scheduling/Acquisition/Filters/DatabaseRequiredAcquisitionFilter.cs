@@ -1,11 +1,9 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Shoko.Abstractions.Core.Services;
 using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Acquisition.Attributes;
-using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Scheduling.Acquisition.Filters;
 
@@ -18,12 +16,7 @@ public class DatabaseRequiredAcquisitionFilter : IAcquisitionFilter
     {
         _systemService = systemService;
         _systemService.DatabaseBlockedChanged += ServerOnDBSetupCompleted;
-        _types = ReflectionUtils.ScannableTypes()
-            .Concat(jobTypeRegistry.JobTypes.Where(type => type.IsConstructedGenericType))
-            .Where(a => typeof(IQueueJob).IsAssignableFrom(a) && !a.IsAbstract && !a.ContainsGenericParameters &&
-                        a.IsDefined(typeof(DatabaseRequiredAttribute), true))
-            .Distinct()
-            .ToArray();
+        _types = MarkedJobTypes.Find<DatabaseRequiredAttribute>(jobTypeRegistry);
     }
 
     ~DatabaseRequiredAcquisitionFilter() => _systemService.DatabaseBlockedChanged -= ServerOnDBSetupCompleted;

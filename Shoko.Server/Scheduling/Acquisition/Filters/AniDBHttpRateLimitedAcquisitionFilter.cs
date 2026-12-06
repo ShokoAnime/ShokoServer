@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Shoko.Abstractions.Metadata.Anidb.Events;
+using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Scheduling.Acquisition.Attributes;
-using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Scheduling.Acquisition.Filters;
 
@@ -14,15 +13,12 @@ public class AniDBHttpRateLimitedAcquisitionFilter : IAcquisitionFilter
     private readonly Type[] _types;
     private readonly AniDbBanState _banState;
 
-    public AniDBHttpRateLimitedAcquisitionFilter(AniDbBanStateService banStateService)
+    public AniDBHttpRateLimitedAcquisitionFilter(AniDbBanStateService banStateService, QueueJobTypeRegistry jobTypeRegistry)
     {
         _banState = banStateService.Http;
         _banState.BanOccurred += OnBanChanged;
         _banState.BanExpired += OnBanChanged;
-        _types = ReflectionUtils.ScannableTypes()
-            .Where(a => typeof(IQueueJob).IsAssignableFrom(a) && !a.IsAbstract &&
-                        a.GetCustomAttributes(inherit: true).OfType<AniDBHttpRateLimitedAttribute>().Any())
-            .ToArray();
+        _types = MarkedJobTypes.Find<AniDBHttpRateLimitedAttribute>(jobTypeRegistry);
     }
 
     ~AniDBHttpRateLimitedAcquisitionFilter()

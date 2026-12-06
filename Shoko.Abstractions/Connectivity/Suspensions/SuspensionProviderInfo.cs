@@ -39,8 +39,9 @@ public sealed record SuspensionProviderInfo
     public string? Description { get; init; }
 
     /// <summary>
-    ///   The types of the providers whose queued jobs wait while this
-    ///   provider is suspended, read once at registration.
+    ///   The types of the providers, and of the scheduled action classes and
+    ///   providers, whose queued jobs wait while this provider is suspended,
+    ///   read once at registration.
     /// </summary>
     public required IReadOnlyList<Type> HeldProviderTypes { get; init; }
 }

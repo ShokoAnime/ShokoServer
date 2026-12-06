@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Shoko.Abstractions.Connectivity.Services;
+using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.Server.Providers.AniDB.Suspensions;
 using Shoko.Server.Scheduling.Acquisition.Attributes;
-using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Scheduling.Acquisition.Filters;
 
@@ -25,15 +24,23 @@ public sealed class AniDBMylistExportAcquisitionFilter : IAcquisitionFilter, IDi
     private bool _isSuspended;
 
     /// <summary>
-    /// Creates the filter.
+    /// Creates the filter over the scanned job types.
     /// </summary>
     /// <param name="suspensionService">Tells whether the MyList export is suspended.</param>
     public AniDBMylistExportAcquisitionFilter(ISuspensionService suspensionService)
+        : this(suspensionService, null) { }
+
+    /// <summary>
+    /// Creates the filter.
+    /// </summary>
+    /// <param name="suspensionService">Tells whether the MyList export is suspended.</param>
+    /// <param name="jobTypeRegistry">
+    /// The registered job types, which add the closed generic job types no assembly scan finds.
+    /// </param>
+    public AniDBMylistExportAcquisitionFilter(ISuspensionService suspensionService, QueueJobTypeRegistry? jobTypeRegistry)
     {
         _suspensionService = suspensionService;
-        _types = ReflectionUtils.ScannableTypes()
-            .Where(type => typeof(IQueueJob).IsAssignableFrom(type) && !type.IsAbstract && type.GetCustomAttribute<AniDBMylistExportAttribute>(inherit: true) is not null)
-            .ToArray();
+        _types = MarkedJobTypes.Find<AniDBMylistExportAttribute>(jobTypeRegistry);
         _suspensionService.SuspensionChanged += OnSuspensionChanged;
         _isSuspended = IsSuspended();
     }

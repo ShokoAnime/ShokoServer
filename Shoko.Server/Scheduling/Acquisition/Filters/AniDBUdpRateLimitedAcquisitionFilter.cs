@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Shoko.Abstractions.Core.Services;
+using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.Server.Providers.AniDB;
 using Shoko.Server.Providers.AniDB.Interfaces;
 using Shoko.Server.Scheduling.Acquisition.Attributes;
-using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Scheduling.Acquisition.Filters;
 
@@ -16,16 +15,13 @@ public class AniDBUdpRateLimitedAcquisitionFilter : IAcquisitionFilter
     private readonly IUDPConnectionHandler _connectionHandler;
     private readonly ISystemService _systemService;
 
-    public AniDBUdpRateLimitedAcquisitionFilter(IUDPConnectionHandler connectionHandler, ISystemService systemService)
+    public AniDBUdpRateLimitedAcquisitionFilter(IUDPConnectionHandler connectionHandler, ISystemService systemService, QueueJobTypeRegistry jobTypeRegistry)
     {
         _connectionHandler = connectionHandler;
         _systemService = systemService;
         _connectionHandler.AniDBStateUpdate += OnAniDBStateUpdate;
         _systemService.AboutToStart += OnProvidersReady;
-        _types = ReflectionUtils.ScannableTypes()
-            .Where(a => typeof(IQueueJob).IsAssignableFrom(a) && !a.IsAbstract &&
-                        a.GetCustomAttributes(inherit: true).OfType<AniDBUdpRateLimitedAttribute>().Any())
-            .ToArray();
+        _types = MarkedJobTypes.Find<AniDBUdpRateLimitedAttribute>(jobTypeRegistry);
     }
 
     ~AniDBUdpRateLimitedAcquisitionFilter()
