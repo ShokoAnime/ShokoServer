@@ -281,6 +281,7 @@ public class HashFileJob : IQueueJob
 | `[NetworkRequired]` | Job won't run while the network is offline. Subclass to make custom gates (e.g. AniDB rate limit). |
 | `[JobKeyGroup("name")]` | Namespaces the dedup key (`Import/<full type name>_path:"…"`). |
 | `[JobKeyMember(id, index)]` | Explicit field in the dedup key. Falls back to all primitive props if absent. |
+| `[JobAttributesFromTypeArgument]` | On a generic job definition: each closed type also carries its type argument's attributes (see [How job registration works](#how-job-registration-works)). |
 
 ### How dedup keys work
 
@@ -300,7 +301,7 @@ The interface is used *only* for discovery — DI never resolves `IEnumerable<IQ
 
 An open generic job class, such as one job type per provider, is skipped by the scan: it is not a job type until its type arguments are known. Whoever knows them registers the closed types with `services.AddQueueJobTypes([...])` during service registration, and enqueues them through the `Type` overloads of `IQueueScheduler`. A closed type is stored under its definition's full name and its type arguments' names without assembly versions (`JobTypeNames.Stored`), so a queued job still finds its type after a plugin update, and one whose type argument's assembly is not loaded is kept for when it is back. Pools, concurrency overrides and metrics key it as `Job<Namespace.Argument>` (`JobTypeNames.Key`), with each type argument's full name, so two plugins' providers of the same simple name never share a pool; logs and display use the shorter `Job<Argument>` (`JobTypeNames.Short`). A closed type whose stored name is longer than the queue's job type column (`QueuedJob.JobTypeMaxLength`, 256 characters) is refused by `AddQueueJobTypes`; check it first with `QueueProcessorExtensions.FitsQueue`.
 
-Attributes are fixed per class, so a closed type cannot carry a limit of its own. An `IJobConcurrencyProvider` registered in DI supplies one instead: it is asked for any type without a concurrency attribute, when the pools are built and each time a job of the type is about to start, and a type it limits stays in the pool it would be in, the default one, capped at that limit.
+Attributes are fixed per class, so a closed type cannot carry a limit of its own, unless its generic definition is marked `[JobAttributesFromTypeArgument]`: then its single type argument's attributes count as its own, read through `JobTypeAttributes` by the pools, the concurrency limits, the priorities and the retry policy, and by any acquisition filter that reads them the same way. A job running work of many kinds, one closed type per kind, lets each kind declare its own pool, filters and priority on itself. An attribute a type carries once is the type argument's when it has one, else the job's own. Otherwise, an `IJobConcurrencyProvider` registered in DI supplies one instead: it is asked for any type without a concurrency attribute, when the pools are built and each time a job of the type is about to start, and a type it limits stays in the pool it would be in, the default one, capped at that limit.
 
 ---
 

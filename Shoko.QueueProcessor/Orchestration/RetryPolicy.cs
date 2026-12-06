@@ -1,5 +1,5 @@
 using System;
-using System.Reflection;
+using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Concurrency;
 
 namespace Shoko.QueueProcessor.Orchestration;
@@ -43,7 +43,7 @@ public class RetryPolicyResolver
     /// <summary>Returns the retry policy applicable to <paramref name="jobType"/>.</summary>
     public RetryPolicy For(Type jobType)
     {
-        var attr = jobType.GetCustomAttribute<RetryPolicyAttribute>();
+        var attr = JobTypeAttributes.Get<RetryPolicyAttribute>(jobType);
         if (attr == null) return _global;
 
         return new RetryPolicy

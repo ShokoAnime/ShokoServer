@@ -9,9 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.QueueProcessor.Abstractions;
+using Shoko.QueueProcessor.Acquisition.Attributes;
 using Shoko.QueueProcessor.Analytics;
 using Shoko.QueueProcessor.Builder;
 using Shoko.QueueProcessor.Chain;
+using Shoko.QueueProcessor.Concurrency;
 using Shoko.QueueProcessor.Events;
 using Shoko.QueueProcessor.Orchestration;
 using Shoko.QueueProcessor.Scheduling;
@@ -47,6 +49,34 @@ public class GenericJobTypeTests
         public int AnimeID { get; set; }
 
         public string TypeName => "Per Provider";
+
+        public string Title => "";
+
+        public Dictionary<string, object> Details => [];
+
+        public void PostInit() { }
+
+        public Task Process() => Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Work that declares what holds its runs back, for <see cref="RunJob{TWork}"/>.
+    /// </summary>
+    [DisallowConcurrencyGroup("Work")]
+    [NetworkRequired]
+    [JobPriority(Default = 7, Prioritized = 9)]
+    public class DeclaringWork;
+
+    /// <summary>
+    /// Work that declares nothing.
+    /// </summary>
+    public class PlainWork;
+
+    [JobAttributesFromTypeArgument]
+    [JobPriority(Default = 3, Prioritized = 4)]
+    public class RunJob<TWork> : IQueueJob where TWork : class
+    {
+        public string TypeName => "Run";
 
         public string Title => "";
 
@@ -194,6 +224,26 @@ public class GenericJobTypeTests
         Assert.Contains(other, pool.HandledTypes);
         Assert.Equal(4, registry.GetTypeLimit(own));
         Assert.Equal(1, registry.GetTypeLimit(other));
+    }
+
+    [Fact]
+    public void AClosedTypeTakingItsArgumentsAttributes_IsPooledFilteredAndRankedByThem()
+    {
+        var declaring = typeof(RunJob<DeclaringWork>);
+        var plain = typeof(RunJob<PlainWork>);
+        var network = new Mock<IAcquisitionFilter>();
+        network.Setup(filter => filter.WatchedAttributeType).Returns(typeof(NetworkRequiredAttribute));
+        network.Setup(filter => filter.GetTypesToExclude()).Returns([]);
+
+        var pools = new PoolDiscovery(NullLogger<PoolDiscovery>.Instance, 10, 4).Discover([declaring, plain], [network.Object]);
+
+        var work = pools.Single(pool => pool.Name == "Work");
+        Assert.Equal([declaring], work.HandledTypes);
+        Assert.Equal(1, work.MaxWorkers);
+        Assert.Contains(network.Object, work.AcquisitionFilters);
+        Assert.Contains(plain, pools.Single(pool => pool.Name == "Default").HandledTypes);
+        Assert.Equal(7, QueuePriority.For(declaring, prioritize: false));
+        Assert.Equal(3, QueuePriority.For(plain, prioritize: false));
     }
 
     [Fact]

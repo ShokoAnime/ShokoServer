@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 using Microsoft.Extensions.Logging;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Acquisition.Attributes;
@@ -37,7 +36,10 @@ namespace Shoko.QueueProcessor.Orchestration;
 /// </para>
 /// Acquisition filters are linked automatically: each <see cref="IAcquisitionFilter"/> with a
 /// non-null <see cref="IAcquisitionFilter.WatchedAttributeType"/> is attached to the pool that
-/// handles types carrying that attribute.
+/// handles types carrying that attribute. Every attribute is read through
+/// <see cref="JobTypeAttributes"/>, so a closed job type marked
+/// <see cref="JobAttributesFromTypeArgumentAttribute"/> is pooled and filtered by its type
+/// argument's attributes too.
 /// </summary>
 public class PoolDiscovery
 {
@@ -79,9 +81,9 @@ public class PoolDiscovery
             // Throws for an invalid attribute now, rather than on the type's first enqueue.
             QueuePriority.For(type, prioritize: false);
 
-            var groupAttr = type.GetCustomAttribute<DisallowConcurrencyGroupAttribute>();
-            var limitAttr = type.GetCustomAttribute<LimitConcurrencyAttribute>();
-            var disallowAttr = type.GetCustomAttribute<DisallowConcurrentExecutionAttribute>();
+            var groupAttr = JobTypeAttributes.Get<DisallowConcurrencyGroupAttribute>(type);
+            var limitAttr = JobTypeAttributes.Get<LimitConcurrencyAttribute>(type);
+            var disallowAttr = JobTypeAttributes.Get<DisallowConcurrentExecutionAttribute>(type);
 
             var limit = disallowAttr != null ? 1 : limitAttr?.MaxConcurrentJobs ?? 0;
 
@@ -136,7 +138,7 @@ public class PoolDiscovery
             var poolPriority = types.Count == 0
                 ? AcquisitionAttribute.LowestPriority
                 : types.Min(t =>
-                    t.GetCustomAttributes<AcquisitionAttribute>(inherit: true)
+                    JobTypeAttributes.GetAll<AcquisitionAttribute>(t)
                         .Select(a => a.WorkerPriority)
                         .DefaultIfEmpty(AcquisitionAttribute.LowestPriority)
                         .Min());
@@ -154,8 +156,7 @@ public class PoolDiscovery
                     // IsInstanceOfType matches the exact attribute type AND any subclass,
                     // so filters with a base-class WatchedAttributeType attach to pools that
                     // contain types decorated with derived attributes too.
-                    return types.Any(t => t.GetCustomAttributes(inherit: true)
-                        .Any(a => watchedAttr.IsInstanceOfType(a)));
+                    return types.Any(t => JobTypeAttributes.GetAll(t).Any(watchedAttr.IsInstanceOfType));
                 })
                 .ToList();
 

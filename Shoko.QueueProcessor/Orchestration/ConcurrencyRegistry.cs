@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Builder;
 using Shoko.QueueProcessor.Concurrency;
@@ -126,9 +125,9 @@ public class ConcurrencyRegistry
 
         foreach (var type in jobTypes)
         {
-            var limitAttr = type.GetCustomAttribute<LimitConcurrencyAttribute>();
-            var groupAttr = type.GetCustomAttribute<DisallowConcurrencyGroupAttribute>();
-            var disallowAttr = type.GetCustomAttribute<DisallowConcurrentExecutionAttribute>();
+            var limitAttr = JobTypeAttributes.Get<LimitConcurrencyAttribute>(type);
+            var groupAttr = JobTypeAttributes.Get<DisallowConcurrencyGroupAttribute>(type);
+            var disallowAttr = JobTypeAttributes.Get<DisallowConcurrentExecutionAttribute>(type);
 
             var limit = disallowAttr != null ? 1
                 : limitAttr?.MaxConcurrentJobs ?? 0;

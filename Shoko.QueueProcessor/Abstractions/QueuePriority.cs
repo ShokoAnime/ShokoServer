@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Concurrent;
-using System.Reflection;
 
 namespace Shoko.QueueProcessor.Abstractions;
 
@@ -76,7 +75,7 @@ public static class QueuePriority
     /// <exception cref="InvalidOperationException">The type's <see cref="JobPriorityAttribute"/> is invalid.</exception>
     private static (int Default, int Prioritized) Resolve(Type jobType)
     {
-        if (jobType.GetCustomAttribute<JobPriorityAttribute>(inherit: true) is not { } attribute)
+        if (JobTypeAttributes.Get<JobPriorityAttribute>(jobType) is not { } attribute)
             return (Default, Prioritized);
 
         if (attribute.Prioritized < attribute.Default)
