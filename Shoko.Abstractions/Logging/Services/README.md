@@ -70,6 +70,26 @@ if (string.IsNullOrWhiteSpace(token))
 The flag needs a long-lived instance: a provider the core holds, not an action,
 which is resolved fresh per execution.
 
+### What reaches the Shoko team's error reports
+
+With error reporting on, the default for stable and dev builds, the server
+sends its errors to the Shoko team's Sentry. Only the core's failures and
+those of the first-party plugins are sent; an admin reporting to a Sentry of
+their own can name more plugins with `SHOKO_SENTRY_PLUGINS`. A failure is a
+plugin's when its exception was thrown by the plugin's code, or, when its
+stack names no plugin (a failure thrown inside reflection, say), when the
+plugin's logger wrote it. An error the plugin's logger wrote is the plugin's
+even when the core threw it.
+
+Every logger's lines at `Information` and above, a plugin's included, can still
+travel as context on a report that is sent. Nothing needs to change for that:
+log as above, and keep secrets (API keys, tokens, passwords) out of those
+levels, as you would for the log files. User names, titles and paths are
+fine; the core's own lines carry them too.
+
+Shoko Server 6.0.1 and earlier tell a plugin's failures by the stack alone, so
+an error a plugin logs from a stack without its frames is sent as the core's.
+
 ---
 
 ## Reading: `ILogService`
