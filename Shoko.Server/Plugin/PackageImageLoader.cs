@@ -17,8 +17,8 @@ namespace Shoko.Server.Plugin;
 /// <remarks>
 ///   An image is a file beside the plugin, <c>&lt;kind&gt;.&lt;ext&gt;</c> in
 ///   its directory or <c>&lt;dll&gt;.&lt;kind&gt;.&lt;ext&gt;</c> beside a
-///   loose dll, or the bytes it embedded, written out under that name so both
-///   are served from a path. A file already there wins over embedded bytes.
+///   loose dll, or the bytes it embedded, kept in memory under the name such a
+///   file would have. A file already there wins over embedded bytes.
 /// </remarks>
 internal static class PackageImageLoader
 {
@@ -142,7 +142,7 @@ internal static class PackageImageLoader
 
     /// <summary>
     ///   Loads an icon one of a plugin's parts names: a file beside the
-    ///   plugin, or the embedded image extracted there, in any format the
+    ///   plugin, or the embedded image served from memory, in any format the
     ///   image system takes.
     /// </summary>
     /// <param name="pluginInfo">The plugin the icon ships with.</param>
