@@ -5,7 +5,7 @@ using Shoko.BuildTools;
 //           --url <download-url>, --output <zip-path>, --channel <stable|dev|debug>,
 //           --tag|-t <tag>, --release-notes <text>, --release-notes-path <path>,
 //           --id <guid>, --name <name>, --overview <text>, --namespace <name>,
-//           --tags <list>, --dependencies <list>
+//           --docs-url <url>, --issues-url <url>, --tags <list>, --dependencies <list>
 // Everything else is forwarded to dotnet build.
 
 var argsList = args.ToList();
@@ -22,6 +22,8 @@ var pluginId = (string?)null;
 var pluginName = (string?)null;
 var pluginOverview = (string?)null;
 var pluginNamespace = (string?)null;
+var pluginDocsUrl = (string?)null;
+var pluginIssuesUrl = (string?)null;
 var pluginTags = (string?)null;
 var pluginDependencies = (string?)null;
 var forwardArgs = new List<string>();
@@ -90,6 +92,14 @@ for (var i = 0; i < argsList.Count; i++)
     else if (arg is "--namespace" && i + 1 < argsList.Count)
     {
         pluginNamespace = argsList[++i];
+    }
+    else if (arg is "--docs-url" && i + 1 < argsList.Count)
+    {
+        pluginDocsUrl = argsList[++i];
+    }
+    else if (arg is "--issues-url" && i + 1 < argsList.Count)
+    {
+        pluginIssuesUrl = argsList[++i];
     }
     else if (arg is "--tags" && i + 1 < argsList.Count)
     {
@@ -166,7 +176,11 @@ var exitCode = await BuildCommand.RunAsync(
     channel,
     releaseTag,
     releaseNotes,
-    new PluginMetadataInput(pluginId, pluginName, pluginOverview, pluginNamespace, pluginTags, pluginDependencies),
+    new PluginMetadataInput(pluginId, pluginName, pluginOverview, pluginNamespace, pluginTags, pluginDependencies)
+    {
+        DocsUrl = pluginDocsUrl,
+        IssuesUrl = pluginIssuesUrl,
+    },
     [.. forwardArgs]
 );
 

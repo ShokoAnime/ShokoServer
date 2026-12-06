@@ -542,7 +542,8 @@ active version (or the highest, when none is active):
 | `RestartPending` | A restart would change whether it is loaded: enabled, not loaded and loadable, or disabled but still loaded. An enabled plugin that cannot load is not waiting on a restart. The server-wide view is the single `PluginState` reason in `ISystemService.RestartReasons`, which follows the same rule. |
 | `CanUninstall` | Removable by the user. |
 
-It also carries `Version`, `Authors`, `RepositoryUrl`, `HomepageUrl`, `Tags`,
+It also carries `Version`, `Authors`, `RepositoryUrl`, `HomepageUrl`,
+`DocsUrl`, `IssuesUrl`, `Tags`,
 `Thumbnail` and `Icon`, `InstalledAt`/`UninstalledAt`, `LoadOrder`
 (dependencies always ahead of their dependents), the `ContainingDirectory`
 (`null` for a loose dll), the `DLLs` and `Types` of the assembly, the declared

@@ -2,10 +2,10 @@
   <!--
     Shoko.BuildTools.Targets — Auto-imported targets for Shoko plugins.
     Injects assembly metadata from manifest.json and git at build time.
-    PluginID, PluginName, PluginOverview, PluginNamespace and PluginTags
-    override what the manifest or the source says. The dependencies come from the project alone,
-    as PluginDependency items or the PluginDependencies property, which wins
-    when both are set:
+    PluginID, PluginName, PluginOverview, PluginNamespace, PluginDocsUrl,
+    PluginIssuesUrl and PluginTags override what the manifest or the source
+    says. The dependencies come from the project alone, as PluginDependency
+    items or the PluginDependencies property, which wins when both are set:
 
       <PluginDependency Include="<plugin id>" Version=">=1.0.0" Optional="true" />
 
@@ -81,6 +81,8 @@
                         PluginOverview="$(PluginOverview)"
                         PluginNamespace="$(PluginNamespace)"
                         PluginTags="$(PluginTags)"
+                        PluginDocsUrl="$(PluginDocsUrl)"
+                        PluginIssuesUrl="$(PluginIssuesUrl)"
                         PluginDependencies="$(PluginDependencies)"
                         PluginDependencyItems="@(PluginDependency)" />
     <ItemGroup>
@@ -100,6 +102,8 @@
                                   PluginOverview="$(PluginOverview)"
                                   PluginNamespace="$(PluginNamespace)"
                                   PluginTags="$(PluginTags)"
+                                  PluginDocsUrl="$(PluginDocsUrl)"
+                                  PluginIssuesUrl="$(PluginIssuesUrl)"
                                   PluginDependencies="$(PluginDependencies)"
                         PluginDependencyItems="@(PluginDependency)" />
     <ItemGroup>

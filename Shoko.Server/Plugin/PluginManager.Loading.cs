@@ -471,6 +471,8 @@ public partial class PluginManager
                         : null;
                     var repositoryUrl = metadataAttributeDict.ContainsKey(RepositoryUrl) && metadataAttributeDict[RepositoryUrl] is { Length: > 0 } ? metadataAttributeDict[RepositoryUrl] : null;
                     var homepageUrl = metadataAttributeDict.ContainsKey(PackageProjectUrl) && metadataAttributeDict[PackageProjectUrl] is { Length: > 0 } ? metadataAttributeDict[PackageProjectUrl] : null;
+                    var docsUrl = metadataAttributeDict.GetValueOrDefault(PackageDocsUrl) is { Length: > 0 } stampedDocsUrl ? stampedDocsUrl : null;
+                    var issuesUrl = metadataAttributeDict.GetValueOrDefault(PackageIssuesUrl) is { Length: > 0 } stampedIssuesUrl ? stampedIssuesUrl : null;
                     var tags = metadataAttributeDict.ContainsKey(PackageTags) &&
                         metadataAttributeDict[PackageTags]?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is { Length: > 0 } packageTags
                         ? packageTags.Select(tag => tag.ToLowerInvariant()).Distinct().ToArray()
@@ -512,6 +514,8 @@ public partial class PluginManager
                             Authors = authors,
                             RepositoryUrl = repositoryUrl,
                             HomepageUrl = homepageUrl,
+                            DocsUrl = docsUrl,
+                            IssuesUrl = issuesUrl,
                             Tags = tags,
                             InstalledAt = GetInstalledAt(dllPath),
                             IsPinned = string.IsNullOrEmpty(dirPath)
@@ -581,6 +585,8 @@ public partial class PluginManager
                             Authors = authors,
                             RepositoryUrl = repositoryUrl,
                             HomepageUrl = homepageUrl,
+                            DocsUrl = docsUrl,
+                            IssuesUrl = issuesUrl,
                             Tags = tags,
                             InstalledAt = GetInstalledAt(dllPath),
                             IsPinned = string.IsNullOrEmpty(dirPath)
@@ -633,6 +639,8 @@ public partial class PluginManager
                             Authors = authors,
                             RepositoryUrl = repositoryUrl,
                             HomepageUrl = homepageUrl,
+                            DocsUrl = docsUrl,
+                            IssuesUrl = issuesUrl,
                             Tags = tags,
                             InstalledAt = GetInstalledAt(dllPath),
                             IsPinned = string.IsNullOrEmpty(dirPath)
@@ -684,6 +692,8 @@ public partial class PluginManager
                             Authors = authors,
                             RepositoryUrl = repositoryUrl,
                             HomepageUrl = homepageUrl,
+                            DocsUrl = docsUrl,
+                            IssuesUrl = issuesUrl,
                             Tags = tags,
                             InstalledAt = GetInstalledAt(dllPath),
                             IsPinned = string.IsNullOrEmpty(dirPath)
@@ -767,6 +777,8 @@ public partial class PluginManager
                             Authors = authors,
                             RepositoryUrl = repositoryUrl,
                             HomepageUrl = homepageUrl,
+                            DocsUrl = docsUrl,
+                            IssuesUrl = issuesUrl,
                             Tags = tags,
                             InstalledAt = GetInstalledAt(dllPath),
                             IsPinned = string.IsNullOrEmpty(dirPath)
@@ -826,6 +838,8 @@ public partial class PluginManager
                         Authors = authors,
                         RepositoryUrl = repositoryUrl,
                         HomepageUrl = homepageUrl,
+                        DocsUrl = docsUrl,
+                        IssuesUrl = issuesUrl,
                         Tags = tags,
                         InstalledAt = GetInstalledAt(dllPath),
                         IsPinned = string.IsNullOrEmpty(dirPath)
@@ -889,6 +903,10 @@ public partial class PluginManager
     private const string PackageDependencies = "PackageDependencies";
 
     private const string PackageProjectUrl = "PackageProjectUrl";
+
+    private const string PackageDocsUrl = "PackageDocsUrl";
+
+    private const string PackageIssuesUrl = "PackageIssuesUrl";
 
     private const string PackageTags = "PackageTags";
 

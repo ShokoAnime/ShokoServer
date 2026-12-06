@@ -37,6 +37,19 @@ public class ManifestIdentitySyncTests
     }
 
     [Fact]
+    public void StatedLinks_ReplaceTheManifestsAndUnstatedOnesAreLeftAlone()
+    {
+        var manifest = Manifest();
+        manifest.DocsUrl = "https://old.test/docs";
+        manifest.IssuesUrl = "https://old.test/issues";
+
+        BuildCommand.SyncLinks(manifest, ("https://new.test/docs", "PluginDocsUrl"), "https://new.test/docs", null, "https://old.test/issues");
+
+        Assert.Equal("https://new.test/docs", manifest.DocsUrl);
+        Assert.Equal("https://old.test/issues", manifest.IssuesUrl);
+    }
+
+    [Fact]
     public void UnstatedIdentity_IsLeftAlone()
     {
         var manifest = Manifest();

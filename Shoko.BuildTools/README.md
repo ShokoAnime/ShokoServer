@@ -64,6 +64,8 @@ shoko-build [options] [-- <msbuild-args>]
 | `--name <name>` | | Plugin name, replacing the manifest's. |
 | `--overview <text>` | | Plugin overview, replacing the manifest's. |
 | `--namespace <name>` | | Plugin namespace, replacing the manifest's. See [Plugin namespace](#plugin-namespace). |
+| `--docs-url <url>` | | Documentation URL, replacing the manifest's `docs_url`. |
+| `--issues-url <url>` | | Issue tracker URL, replacing the manifest's `issues_url`. |
 | `--tags <list>` | | Comma-separated tags, replacing the manifest's. Auto-detected tags are still added. |
 | `--dependencies <list>` | | Plugin dependencies, replacing the project's. See [Dependencies](#dependencies). |
 
@@ -123,7 +125,7 @@ revision, as this tool infers it.
 
 ### Plugin metadata
 
-The plugin's identity and tags come from the manifest unless stated, and its
+The plugin's identity, links and tags come from the manifest unless stated, and its
 dependencies only ever from the project or the command line, highest
 precedence first:
 
@@ -133,11 +135,13 @@ precedence first:
 | `--name` | `PluginName` | `name` |
 | `--overview` | `PluginOverview` | `overview` |
 | `--namespace` | `PluginNamespace` | `namespace` |
+| `--docs-url` | `PluginDocsUrl` | `docs_url` |
+| `--issues-url` | `PluginIssuesUrl` | `issues_url` |
 | `--tags` | `PluginTags` | `tags` |
 | `--dependencies` | `PluginDependencies`, then `PluginDependency` items | |
 
 A stated value replaces the manifest's, and lists are never merged. The
-project is the truth: the name, overview, namespace and tags it states are also written
+project is the truth: the name, overview, namespace, links and tags it states are also written
 into the manifest the build updates, the discovered tags included, so a
 release manifest always matches what the plugin says about itself. Change
 them in the project, not in the manifest. The dependencies stated are what
@@ -496,7 +500,8 @@ The dependencies are per release: each entry records those its build stated
 (see [Dependencies](#dependencies)), and the server resolves them when it
 installs that release.
 
-Besides the fields above, a manifest may give `homepage_url`, a wide
+Besides the fields above, a manifest may give `homepage_url`, `docs_url` for
+the plugin's documentation, `issues_url` for where to report its issues, a wide
 `thumbnail_url` and a square `icon_url` (readable at 24 pixels). The
 deprecated `image_url` is read as the thumbnail when there is no
 `thumbnail_url`. A package repository serves one such manifest, or a list
@@ -595,13 +600,14 @@ dependency:
 Its targets run before `CoreGenerateAssemblyInfo` and stamp the assembly with:
 
 - `RuntimeIdentifier`: the build's runtime identifier, or `any` without one.
-- The plugin's identity and tags (`PackageID`, `PackageName`,
-  `PackageOverview`, `PackageNamespace`, `PackageTags`). They come from
+- The plugin's identity, links and tags (`PackageID`, `PackageName`,
+  `PackageOverview`, `PackageNamespace`, `PackageDocsUrl`,
+  `PackageIssuesUrl`, `PackageTags`). They come from
   `manifest.json` in the project's directory or its parent. Without a manifest, the ID, name and
   description are read from the plugin class's source with Roslyn, following
   an ID derived from a type name through `UuidUtility.GetV5`. Either way, the
-  `PluginID`, `PluginName`, `PluginOverview`, `PluginNamespace` and
-  `PluginTags` properties win,
+  `PluginID`, `PluginName`, `PluginOverview`, `PluginNamespace`,
+  `PluginDocsUrl`, `PluginIssuesUrl` and `PluginTags` properties win,
   as described in [Plugin metadata](#plugin-metadata).
 - The plugin's dependencies (`PackageDependencies`), from the project's
   `PluginDependency` items or its `PluginDependencies` property, as described

@@ -4,7 +4,7 @@ using Microsoft.Build.Framework;
 namespace Shoko.BuildTools.Tasks;
 
 /// <summary>
-///   Base for the tasks that stamp the plugin's identity, tags and
+///   Base for the tasks that stamp the plugin's identity, links, tags and
 ///   dependencies. Whatever a task finds on its own is replaced by the
 ///   matching <c>Plugin*</c> property when that is set. The dependencies come
 ///   from the project alone: <c>$(PluginDependencies)</c>, else its
@@ -44,6 +44,16 @@ public abstract class PluginMetadataTask : Microsoft.Build.Utilities.Task
     public string? PluginTags { get; set; }
 
     /// <summary>
+    ///   <c>$(PluginDocsUrl)</c>, the plugin's documentation.
+    /// </summary>
+    public string? PluginDocsUrl { get; set; }
+
+    /// <summary>
+    ///   <c>$(PluginIssuesUrl)</c>, where to report the plugin's issues.
+    /// </summary>
+    public string? PluginIssuesUrl { get; set; }
+
+    /// <summary>
     ///   <c>$(PluginDependencies)</c>, in the format
     ///   <see cref="PluginDependencyList" /> reads.
     /// </summary>
@@ -71,7 +81,9 @@ public abstract class PluginMetadataTask : Microsoft.Build.Utilities.Task
         string namespaceSource,
         IReadOnlyList<string>? tags,
         IReadOnlyList<PluginDependencyEntry>? dependencies,
-        string dependencySource)
+        string dependencySource,
+        string? docsUrl = null,
+        string? issuesUrl = null)
     {
         if (!string.IsNullOrWhiteSpace(PluginID))
         {
@@ -101,6 +113,12 @@ public abstract class PluginMetadataTask : Microsoft.Build.Utilities.Task
             Log.LogError("The plugin namespace '{0}' from {1} is not valid: {2}.", pluginNamespace, namespaceSource, namespaceError);
             return false;
         }
+
+        if (!string.IsNullOrWhiteSpace(PluginDocsUrl))
+            docsUrl = PluginDocsUrl.Trim();
+
+        if (!string.IsNullOrWhiteSpace(PluginIssuesUrl))
+            issuesUrl = PluginIssuesUrl.Trim();
 
         if (!string.IsNullOrWhiteSpace(PluginTags))
             tags = PluginTags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -162,6 +180,12 @@ public abstract class PluginMetadataTask : Microsoft.Build.Utilities.Task
 
         if (tags is { Count: > 0 })
             sb.AppendLine($"[assembly: AssemblyMetadata(\"PackageTags\", \"{Escape(string.Join(",", tags))}\")]");
+
+        if (!string.IsNullOrWhiteSpace(docsUrl))
+            sb.AppendLine($"[assembly: AssemblyMetadata(\"PackageDocsUrl\", \"{Escape(docsUrl)}\")]");
+
+        if (!string.IsNullOrWhiteSpace(issuesUrl))
+            sb.AppendLine($"[assembly: AssemblyMetadata(\"PackageIssuesUrl\", \"{Escape(issuesUrl)}\")]");
 
         if (dependencies is { Count: > 0 })
             sb.AppendLine($"[assembly: AssemblyMetadata(\"PackageDependencies\", \"{Escape(PluginDependencyList.Format(dependencies))}\")]");

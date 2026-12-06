@@ -59,6 +59,16 @@ public class AssemblyInfoGeneratorTests : IDisposable
     }
 
     [Fact]
+    public void StampsTheDocsAndIssuesUrls()
+    {
+        AssemblyInfoGenerator.WriteAssemblyInfo(_path, "any", "", "", "", [], null, docsUrl: "https://example.test/docs", issuesUrl: "https://example.test/issues");
+
+        var output = File.ReadAllText(_path);
+        Assert.Contains("[assembly: AssemblyMetadata(\"PackageDocsUrl\", \"https://example.test/docs\")]", output);
+        Assert.Contains("[assembly: AssemblyMetadata(\"PackageIssuesUrl\", \"https://example.test/issues\")]", output);
+    }
+
+    [Fact]
     public void StampsNoNamespaceWithoutOne()
     {
         AssemblyInfoGenerator.WriteAssemblyInfo(_path, "any", "", "", "", [], null);

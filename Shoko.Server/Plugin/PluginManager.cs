@@ -206,6 +206,16 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
         public required string? HomepageUrl { get; init; }
 
         /// <summary>
+        ///   The URL of the plugin's documentation, if provided.
+        /// </summary>
+        public string? DocsUrl { get; init; }
+
+        /// <summary>
+        ///   The URL to report the plugin's issues at, if provided.
+        /// </summary>
+        public string? IssuesUrl { get; init; }
+
+        /// <summary>
         ///   The search tags for the plugin. A maximum of 10 tags will be
         ///   loaded if provided.
         /// </summary>
@@ -705,6 +715,8 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
                 Authors = localPluginInfo.Authors,
                 RepositoryUrl = localPluginInfo.RepositoryUrl,
                 HomepageUrl = localPluginInfo.HomepageUrl,
+                DocsUrl = localPluginInfo.DocsUrl,
+                IssuesUrl = localPluginInfo.IssuesUrl,
                 Tags = localPluginInfo.Tags,
                 LoadOrder = localPluginInfo.LoadOrder,
                 InstalledAt = localPluginInfo.InstalledAt,

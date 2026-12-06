@@ -383,6 +383,8 @@ public partial class PluginPackageManager(
                         Authors = plugin.Authors ?? "Unknown",
                         RepositoryUrl = plugin.RepositoryUrl,
                         HomepageUrl = plugin.HomepageUrl,
+                        DocsUrl = plugin.DocsUrl,
+                        IssuesUrl = plugin.IssuesUrl,
                         Tags = plugin.Tags,
                         IsMeta = plugin.IsMeta,
                         Thumbnail = plugin.Thumbnail,
@@ -1468,6 +1470,8 @@ public partial class PluginPackageManager(
                 Authors = list[0].Authors,
                 RepositoryUrl = list[0].RepositoryUrl,
                 HomepageUrl = list[0].HomepageUrl,
+                DocsUrl = list[0].DocsUrl,
+                IssuesUrl = list[0].IssuesUrl,
                 Thumbnail = list.FirstOrDefault(m => m.Thumbnail is not null)?.Thumbnail,
                 Icon = list.FirstOrDefault(m => m.Icon is not null)?.Icon,
                 Extensions = list.FirstOrDefault(m => m.Extensions is not null)?.Extensions,
@@ -2115,6 +2119,8 @@ public partial class PluginPackageManager(
             Authors = manifestInfo.Authors,
             RepositoryUrl = manifestInfo.RepositoryUrl,
             HomepageUrl = manifestInfo.HomepageUrl,
+            DocsUrl = manifestInfo.DocsUrl,
+            IssuesUrl = manifestInfo.IssuesUrl,
             IsMeta = manifestInfo.IsMeta,
             Tags = manifestInfo.Tags
                 .Select(tag => tag.ToLowerInvariant())

@@ -136,6 +136,11 @@ internal static class BuildCommand
                 return 1;
             }
 
+            var statedDocsUrl = Stated(metadataInput.DocsUrl, "--docs-url", project, "PluginDocsUrl");
+            var docsUrl = statedDocsUrl?.Value ?? (string.IsNullOrWhiteSpace(manifest?.DocsUrl) ? null : manifest.DocsUrl);
+            var statedIssuesUrl = Stated(metadataInput.IssuesUrl, "--issues-url", project, "PluginIssuesUrl");
+            var issuesUrl = statedIssuesUrl?.Value ?? (string.IsNullOrWhiteSpace(manifest?.IssuesUrl) ? null : manifest.IssuesUrl);
+
             var statedTags = Stated(metadataInput.Tags, "--tags", project, "PluginTags");
             var tags = statedTags is { } stated
                 ? stated.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
@@ -300,7 +305,9 @@ internal static class BuildCommand
                     pluginId,
                     pluginName,
                     pluginOverview,
-                    pluginNamespace);
+                    pluginNamespace,
+                    docsUrl,
+                    issuesUrl);
 
                 ridProject.SetProperty("ShokoBuildAssemblyInfoFile", assemblyInfoFile);
                 ridProject.Xml.AddImport(targetsFile);
@@ -487,6 +494,7 @@ internal static class BuildCommand
             {
                 // The project is the truth for the plugin's identity: what it states replaces the manifest's.
                 SyncIdentity(manifest, statedName, pluginName, statedOverview, pluginOverview, statedNamespace, pluginNamespace, statedTags, tags);
+                SyncLinks(manifest, statedDocsUrl, docsUrl, statedIssuesUrl, issuesUrl);
 
                 if (pruneCount.HasValue)
                 {
@@ -762,6 +770,37 @@ internal static class BuildCommand
         }
     }
 
+    /// <summary>
+    ///   Writes the documentation and issues URLs the project or the flags
+    ///   state into the manifest, as <see cref="SyncIdentity" /> does for the
+    ///   identity. What nothing states is left as the manifest has it.
+    /// </summary>
+    /// <param name="manifest">The manifest to update.</param>
+    /// <param name="statedDocsUrl">The stated documentation URL, if any.</param>
+    /// <param name="docsUrl">The documentation URL stamped.</param>
+    /// <param name="statedIssuesUrl">The stated issues URL, if any.</param>
+    /// <param name="issuesUrl">The issues URL stamped.</param>
+    internal static void SyncLinks(
+        Manifest manifest,
+        (string Value, string Source)? statedDocsUrl,
+        string? docsUrl,
+        (string Value, string Source)? statedIssuesUrl,
+        string? issuesUrl
+    )
+    {
+        if (statedDocsUrl is { } docsSource && manifest.DocsUrl != docsUrl)
+        {
+            Console.WriteLine($"Manifest docs URL: '{manifest.DocsUrl}' to '{docsUrl}' (from {docsSource.Source}).");
+            manifest.DocsUrl = docsUrl;
+        }
+
+        if (statedIssuesUrl is { } issuesSource && manifest.IssuesUrl != issuesUrl)
+        {
+            Console.WriteLine($"Manifest issues URL: '{manifest.IssuesUrl}' to '{issuesUrl}' (from {issuesSource.Source}).");
+            manifest.IssuesUrl = issuesUrl;
+        }
+    }
+
     private static (string Value, string Source)? Stated(string? flagValue, string flagName, Project project, string propertyName)
     {
         if (!string.IsNullOrWhiteSpace(flagValue))
@@ -1002,4 +1041,15 @@ internal static class BuildCommand
 ///   Plugin metadata from the command line, as typed. Each value replaces
 ///   the matching MSBuild property and manifest field.
 /// </summary>
-internal sealed record PluginMetadataInput(string? ID, string? Name, string? Overview, string? Namespace, string? Tags, string? Dependencies);
+internal sealed record PluginMetadataInput(string? ID, string? Name, string? Overview, string? Namespace, string? Tags, string? Dependencies)
+{
+    /// <summary>
+    ///   <c>--docs-url</c>, where the plugin's documentation is.
+    /// </summary>
+    public string? DocsUrl { get; init; }
+
+    /// <summary>
+    ///   <c>--issues-url</c>, where to report the plugin's issues.
+    /// </summary>
+    public string? IssuesUrl { get; init; }
+}

@@ -57,6 +57,20 @@ public sealed class RemotePackageManifestInfo
     public string? HomepageUrl { get; set; }
 
     /// <summary>
+    ///   The URL of the plugin's documentation, if provided.
+    /// </summary>
+    [JsonPropertyName("docs_url")]
+    [JsonProperty("docs_url")]
+    public string? DocsUrl { get; set; }
+
+    /// <summary>
+    ///   The URL to report the plugin's issues at, if provided.
+    /// </summary>
+    [JsonPropertyName("issues_url")]
+    [JsonProperty("issues_url")]
+    public string? IssuesUrl { get; set; }
+
+    /// <summary>
     /// Search tags.
     /// </summary>
     [MaxLength(20)]

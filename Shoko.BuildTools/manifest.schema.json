@@ -51,6 +51,16 @@
       "type": "string",
       "format": "uri"
     },
+    "docs_url": {
+      "description": "The URL of the plugin's documentation, if provided.",
+      "type": "string",
+      "format": "uri"
+    },
+    "issues_url": {
+      "description": "The URL to report the plugin's issues at, if provided.",
+      "type": "string",
+      "format": "uri"
+    },
     "image_url": {
       "description": "Deprecated: use thumbnail_url for the wide image, icon_url for the square one, or both. One field could not say which of the two it was, so it was read as a thumbnail while authors supplied logos to it. Still honoured as a fallback for thumbnail_url, so an existing manifest keeps working unchanged.",
       "deprecated": true,

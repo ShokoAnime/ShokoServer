@@ -77,6 +77,16 @@ public sealed class LocalPluginInfo
     public required string? HomepageUrl { get; init; }
 
     /// <summary>
+    ///   The URL of the plugin's documentation, if provided.
+    /// </summary>
+    public string? DocsUrl { get; init; }
+
+    /// <summary>
+    ///   The URL to report the plugin's issues at, if provided.
+    /// </summary>
+    public string? IssuesUrl { get; init; }
+
+    /// <summary>
     ///   The search tags for the plugin. A maximum of 10 tags will be loaded if
     ///   provided.
     /// </summary>

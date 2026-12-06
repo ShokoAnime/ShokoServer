@@ -154,6 +154,24 @@ public class PackageRepositorySyncTests : IDisposable
     }
 
     [Fact]
+    public async Task TheDocsAndIssuesUrlsAreRead()
+    {
+        Serve($$"""
+            {
+              "id": "{{_firstId}}", "name": "First", "overview": "Overview.", "authors": "Author", "tags": [], "releases": [],
+              "docs_url": "https://first.test/docs", "issues_url": "https://first.test/issues"
+            }
+            """);
+
+        await SyncAndListPackageNames();
+        var manifests = await _manager.GetAvailablePackageManifests(allowSync: false, cancellationToken: TestContext.Current.CancellationToken);
+        var manifest = manifests.Single(manifest => manifest.PackageID == _firstId);
+
+        Assert.Equal("https://first.test/docs", manifest.DocsUrl);
+        Assert.Equal("https://first.test/issues", manifest.IssuesUrl);
+    }
+
+    [Fact]
     public async Task ExtensionsArePassedThroughAtEveryLevel()
     {
         Serve($$"""

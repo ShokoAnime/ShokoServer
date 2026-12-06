@@ -105,6 +105,16 @@ public class PluginInfo(AbstractPluginInfo pluginInfo)
     public string? HomepageUrl { get; init; } = pluginInfo.HomepageUrl;
 
     /// <summary>
+    ///   The URL of the plugin's documentation, if provided.
+    /// </summary>
+    public string? DocsUrl { get; init; } = pluginInfo.DocsUrl;
+
+    /// <summary>
+    ///   The URL to report the plugin's issues at, if provided.
+    /// </summary>
+    public string? IssuesUrl { get; init; } = pluginInfo.IssuesUrl;
+
+    /// <summary>
     ///   The order in which the plugin was loaded.
     /// </summary>
     [Required]

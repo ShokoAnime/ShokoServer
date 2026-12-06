@@ -42,6 +42,18 @@ internal sealed class Manifest
     [JsonPropertyName("homepage_url")]
     public string? HomepageUrl { get; set; }
 
+    /// <summary>
+    ///   Where the plugin's documentation is.
+    /// </summary>
+    [JsonPropertyName("docs_url")]
+    public string? DocsUrl { get; set; }
+
+    /// <summary>
+    ///   Where to report the plugin's issues.
+    /// </summary>
+    [JsonPropertyName("issues_url")]
+    public string? IssuesUrl { get; set; }
+
     [JsonPropertyName("tags")]
     public List<string>? Tags { get; set; }
 

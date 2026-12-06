@@ -386,7 +386,7 @@ The targets package injects the metadata at build time:
 
 The metadata is a set of `AssemblyMetadataAttribute` entries (`PackageID`,
 `PackageName`, `PackageOverview`, `PackageNamespace`, `PackageIsMeta`, `PackageDependencies`,
-`RepositoryUrl`, `PackageProjectUrl`, `PackageTags`, `RuntimeIdentifier`,
+`RepositoryUrl`, `PackageProjectUrl`, `PackageDocsUrl`, `PackageIssuesUrl`, `PackageTags`, `RuntimeIdentifier`,
 `ReleaseChannel`, `ReleaseTag`, `ReleaseDate`, `SourceRevision`) read during
 discovery.
 

@@ -422,6 +422,8 @@ public partial class PluginManager
             Authors = internalPluginInfo.Authors,
             RepositoryUrl = internalPluginInfo.RepositoryUrl,
             HomepageUrl = internalPluginInfo.HomepageUrl,
+            DocsUrl = internalPluginInfo.DocsUrl,
+            IssuesUrl = internalPluginInfo.IssuesUrl,
             Tags = internalPluginInfo.Tags,
             LoadOrder = _pluginTypes.Count,
             InstalledAt = internalPluginInfo.InstalledAt,
