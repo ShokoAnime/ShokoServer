@@ -467,6 +467,22 @@ public class VideoService : IVideoService
             return;
         }
 
+        // A known location whose file changed size holds another file now. Hashing it again finds or makes its video,
+        // before the duplicate check could take it for a copy of the video it held.
+        if (locationAvailable && videoLocation.ID is not 0 && video.FileSize > 0 && GetFileSizeOnDisk(absolutePath) is var sizeOnDisk and > 0 && sizeOnDisk != video.FileSize)
+        {
+            _logger.LogInformation("File size changed, hashing it again: {Path} (Size={OldSize}→{NewSize})", absolutePath, video.FileSize, sizeOnDisk);
+            try
+            {
+                await _videoHashingService.ScheduleGetHashesForPath(absolutePath, skipEvents: !updateMylist);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or FileNotFoundException)
+            {
+                _logger.LogWarning(ex, "{Message}", ex.Message);
+            }
+            return;
+        }
+
         // A known location may have become, or stopped being, a link of another: its file group is stored again before
         // the duplicate check reads it.
         if (repairGroups && locationAvailable && videoLocation.ID is not 0 && video.VideoLocalID is not 0)
@@ -577,6 +593,24 @@ public class VideoService : IVideoService
 
         _logger.LogTrace("Found existing video file with hashes but without release info: {Path} (ED2K={Hash})", absolutePath, video.Hash);
         await _videoReleaseService.ScheduleFindReleaseForVideo(video, skipEvents: !updateMylist);
+    }
+
+    /// <summary>
+    ///   Reads the size of the file at the path, through a symbolic link to
+    ///   its target, or <c>-1</c> when it cannot be read.
+    /// </summary>
+    private long GetFileSizeOnDisk(string absolutePath)
+    {
+        try
+        {
+            var resolvedPath = _fileSystem.ResolveSymbolicLink(absolutePath);
+            return _fileSystem.GetFileSize(string.IsNullOrEmpty(resolvedPath) ? absolutePath : resolvedPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogTrace(ex, "Could not read the file size: {Path}", absolutePath);
+            return -1;
+        }
     }
 
     private bool TryGetVideoAndLocation(IManagedFolder managedFolder, string relativePath, [NotNullWhen(true)] out VideoLocal? video, [NotNullWhen(true)] out VideoLocal_Place? videoLocation)
