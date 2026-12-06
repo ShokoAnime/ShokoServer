@@ -952,4 +952,9 @@ public enum TitleLanguage : int
     /// Acehnese.
     /// </summary>
     Acehnese,
+
+    /// <summary>
+    /// Breton.
+    /// </summary>
+    Breton,
 }

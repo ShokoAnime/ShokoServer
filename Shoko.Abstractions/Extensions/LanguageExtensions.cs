@@ -231,6 +231,7 @@ public static partial class LanguageExtensions
             "CV" or "CHV" => TitleLanguage.Chuvash,
             "AN" or "ARG" => TitleLanguage.Aragonese,
             "BO" or "BOD" or "TIB" => TitleLanguage.Tibetan,
+            "BR" or "BRE" => TitleLanguage.Breton,
             "IO" or "IDO" => TitleLanguage.Ido,
             "KL" or "KAL" => TitleLanguage.Kalaallisut,
             "LI" or "LIM" => TitleLanguage.Limburgish,
@@ -327,6 +328,8 @@ public static partial class LanguageExtensions
             "SICHUAN YI" => TitleLanguage.SichuanYi,
             "EAST FRISIAN" => TitleLanguage.EastFrisian,
             "KARA-KALPAK" => TitleLanguage.KaraKalpak,
+
+            "BURMESE" => TitleLanguage.MyanmarBurmese,
 
             "JAP" => TitleLanguage.Japanese,
             "DEUTSCH" => TitleLanguage.German,
@@ -619,6 +622,7 @@ public static partial class LanguageExtensions
             TitleLanguage.KaraKalpak => "kaa",
             TitleLanguage.Romany => "rom",
             TitleLanguage.Acehnese => "ace",
+            TitleLanguage.Breton => "br",
             _ => "unk",
         };
 
