@@ -200,7 +200,10 @@ public partial class App : Application
             return;
         }
 
-        await queue.StopAsync(CancellationToken.None);
+        // Bounded, so a long-running job (hashing a large file, say) cannot keep the process alive past what
+        // an installer or the OS will wait for. The queue flushes what it has once the token is cancelled.
+        using var cts = new CancellationTokenSource(_queueShutdownTimeout);
+        await queue.StopAsync(cts.Token);
     }
 
     private void OnConsoleOnCancelKeyPress(object? sender, ConsoleCancelEventArgs args)
@@ -208,6 +211,8 @@ public partial class App : Application
         args.Cancel = true;
         _ = DispatchShutdown();
     }
+
+    private static readonly TimeSpan _queueShutdownTimeout = TimeSpan.FromSeconds(10);
 
     private int _shutdownDispatched;
 
