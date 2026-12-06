@@ -39,7 +39,20 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            // Needed for the Windows installer (Installer/ShokoServer.iss) to shut the server down and free
+            // the files it has in use: Inno Setup's Restart Manager asks the app to close through the OS
+            // session-end request. Without handling it, only the tray icon went away and ShokoServer.exe
+            // kept running and locking files. Do what the tray's Exit does, so the queue is flushed too.
+            // Logoff and system shutdown take the same path.
+            desktop.ShutdownRequested += (_, args) =>
+            {
+                args.Cancel = true;
+                _ = DispatchShutdown();
+            };
+        }
 
         Console.CancelKeyPress += OnConsoleOnCancelKeyPress;
         InitialiseTrayIcon();
@@ -196,8 +209,13 @@ public partial class App : Application
         _ = DispatchShutdown();
     }
 
+    private int _shutdownDispatched;
+
     private async Task DispatchShutdown()
     {
+        if (Interlocked.Exchange(ref _shutdownDispatched, 1) != 0)
+            return;
+
         try
         {
             // Await queue teardown before the UI exits. WorkerPoolManager.StopAsync cancels
