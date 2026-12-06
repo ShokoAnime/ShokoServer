@@ -72,7 +72,7 @@ begin
   WinHttpReq := CreateOleObject('WinHttp.WinHttpRequest.5.1');
   WinHttpReq.Open('GET', 'https://shokoanime.com/blog/shoko-version-{#AppSlug}-released/', False);
   WinHttpReq.Send('');
-  if WinHttpReq.Status := 200 then Result := True;
+  if WinHttpReq.Status = 200 then Result := True;
   if WinHttpReq.Status <> 200 then Result := False;
 end;
 
