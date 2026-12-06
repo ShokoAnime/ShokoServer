@@ -12,7 +12,8 @@
         <Platforms>x64;AnyCPU</Platforms>
         <Deterministic>false</Deterministic>
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-        <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+        <!-- The exe's file description, which the installer's Restart Manager popup lists the running app by. -->
+        <AssemblyTitle>Shoko Server</AssemblyTitle>
         <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
         <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
         <AssemblyName>ShokoServer</AssemblyName>
