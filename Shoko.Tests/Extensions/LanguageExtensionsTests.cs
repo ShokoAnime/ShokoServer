@@ -30,6 +30,8 @@ public class LanguageExtensionsTests
     [InlineData("cv", TitleLanguage.Chuvash)]
     [InlineData("an", TitleLanguage.Aragonese)]
     [InlineData("bo", TitleLanguage.Tibetan)]
+    [InlineData("br", TitleLanguage.Breton)]
+    [InlineData("bre", TitleLanguage.Breton)]
     [InlineData("io", TitleLanguage.Ido)]
     [InlineData("kl", TitleLanguage.Kalaallisut)]
     [InlineData("li", TitleLanguage.Limburgish)]
@@ -146,6 +148,7 @@ public class LanguageExtensionsTests
     [InlineData("Brazilian Portuguese", TitleLanguage.BrazilianPortuguese)]
     [InlineData("Chinese", TitleLanguage.Chinese)]
     [InlineData("Mandarin", TitleLanguage.Chinese)]
+    [InlineData("Burmese", TitleLanguage.MyanmarBurmese)]
     [InlineData("Tagalog", TitleLanguage.Filipino)]
     [InlineData("Malaysian", TitleLanguage.Malaysian)]
     // Unknown and empty.
@@ -207,6 +210,7 @@ public class LanguageExtensionsTests
     [InlineData(TitleLanguage.KaraKalpak, "kaa", "Kara-Kalpak")]
     [InlineData(TitleLanguage.Romany, "rom", "Romany")]
     [InlineData(TitleLanguage.Acehnese, "ace", "Acehnese")]
+    [InlineData(TitleLanguage.Breton, "br", "Breton")]
     public void NewLanguages_RoundTripCodeAndDescription(TitleLanguage language, string code, string description)
     {
         Assert.Equal(code, language.GetString());
