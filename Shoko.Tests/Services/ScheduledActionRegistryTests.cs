@@ -16,6 +16,7 @@ using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Builder;
 using Shoko.Server.Actions;
 using Shoko.Server.Scheduling;
+using Shoko.Server.Scheduling.Jobs;
 using Shoko.Server.Scheduling.Jobs.Actions;
 using Shoko.Server.Services;
 using Xunit;
@@ -140,6 +141,22 @@ public class ScheduledActionRegistryTests
         public override string Name => "Ranked Job";
     }
 
+    [JobKeyMember("TestJob")]
+    [JobKeyGroup(JobKeyGroup.System)]
+    public sealed class TestJob : BaseJob
+    {
+        public override string TypeName => "Test Job";
+
+        public override string Title => "Testing";
+
+        public override Task Execute() => Task.CompletedTask;
+    }
+
+    public sealed class TestJobAction(IQueueScheduler scheduler) : QueueJobScheduledAction<TestJob>(scheduler)
+    {
+        public override string Name => "Test Job";
+    }
+
     #endregion
 
     #region Fixture
@@ -173,10 +190,10 @@ public class ScheduledActionRegistryTests
     [Fact]
     public void RegisteredScheduledActions_AreListed_UnderTheirPlugin()
     {
-        var harness = new Harness(typeof(PlainAction), typeof(CheckNetworkAvailabilityAction));
+        var harness = new Harness(typeof(PlainAction), typeof(TestJobAction));
 
         Assert.Equal(
-            new[] { harness.IDOf<CheckNetworkAvailabilityAction>(), harness.IDOf<PlainAction>() }.Order(),
+            new[] { harness.IDOf<TestJobAction>(), harness.IDOf<PlainAction>() }.Order(),
             harness.Registry.GetActions().Select(action => action.ID).Order()
         );
         Assert.Equal(PluginID, harness.Registry.GetAction(harness.IDOf<PlainAction>())!.PluginID);
@@ -231,17 +248,17 @@ public class ScheduledActionRegistryTests
     [Fact]
     public async Task ARun_OfAJobAction_QueuesTheJobItself_UnderItsOwnKey()
     {
-        var harness = new Harness(typeof(CheckNetworkAvailabilityAction));
-        var id = harness.IDOf<CheckNetworkAvailabilityAction>();
+        var harness = new Harness(typeof(TestJobAction));
+        var id = harness.IDOf<TestJobAction>();
         harness.Scheduler
-            .Setup(scheduler => scheduler.EnqueueWithPriority(It.IsAny<Action<CheckNetworkAvailabilityJob>?>(), It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
+            .Setup(scheduler => scheduler.EnqueueWithPriority(It.IsAny<Action<TestJob>?>(), It.IsAny<int>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         Assert.Null(await harness.Registry.InvokeAsync(id, TestContext.Current.CancellationToken));
 
         harness.Scheduler.Verify(
             scheduler => scheduler.EnqueueWithPriority(
-                It.IsAny<Action<CheckNetworkAvailabilityJob>?>(),
+                It.IsAny<Action<TestJob>?>(),
                 QueuePriority.Scheduled,
                 It.IsAny<DateTimeOffset?>(),
                 It.IsAny<CancellationToken>()
@@ -252,7 +269,7 @@ public class ScheduledActionRegistryTests
             scheduler => scheduler.EnqueueWithPriority(It.IsAny<Type>(), It.IsAny<Action<IQueueJob>?>(), It.IsAny<int>()),
             Times.Never
         );
-        Assert.Equal(JobKeyBuilder<CheckNetworkAvailabilityJob>.Create().Build(), harness.Registry.GetAction(id)!.JobKey);
+        Assert.Equal(JobKeyBuilder<TestJob>.Create().Build(), harness.Registry.GetAction(id)!.JobKey);
     }
 
     [Fact]
