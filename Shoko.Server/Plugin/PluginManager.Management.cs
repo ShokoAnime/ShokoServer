@@ -532,6 +532,11 @@ public partial class PluginManager
 
     private LocalPluginInfo TogglePluginPin(LocalPluginInfo pluginInfo, bool pinned)
     {
+        // A bundled plugin lives in the application folder, which the server only reads from, so it
+        // cannot be pinned. Like keeping, it is left as it is.
+        if (pinned && !pluginInfo.CanUninstall)
+            return pluginInfo;
+
         var pluginInfos = _pluginTypes.Where(p => p.ID == pluginInfo.ID).ToList();
         if (pinned && pluginInfo.IsEnabled)
         {
