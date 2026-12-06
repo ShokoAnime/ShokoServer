@@ -104,7 +104,60 @@ public static partial class SettingsMigrations
         { 35, (settings, _) => MigrateSentryOptOutEnvironmentVariable(settings, Environment.GetEnvironmentVariable("SENTRY_OPT_OUT")) },
         { 36, (settings, _) => MigrateAddWebmToDefaultVideoExtensions(settings) },
         { 37, (settings, paths) => MigrateImageMaintenanceToScheduledActions(settings, paths.DataPath) },
+        { 38, (settings, _) => MigrateDropBundledConnectivityMonitors(settings) },
     };
+
+    #region Connectivity Monitors
+
+    /// <summary>
+    ///   The monitors the server used to bundle for its WAN check, as
+    ///   migration 38 knew them: their names and addresses, compared ignoring
+    ///   case for the name, as the service matches names.
+    /// </summary>
+    private static readonly List<(string Name, string Address)> _bundledConnectivityMonitors =
+    [
+        ("CloudFlare", "https://1.1.1.1/"),
+        ("Mozilla", "https://detectportal.firefox.com/success.txt"),
+        ("WeChat", "https://www.wechat.com/"),
+    ];
+
+    /// <summary>
+    ///   Drops the monitors the server used to bundle out of the connectivity
+    ///   settings, as migration 38: the server no longer probes third-party
+    ///   endpoints for its network verdict by default, and a list the admin
+    ///   never touched should not keep the bundled three. Monitors of the
+    ///   admin's own, including any with one of the old names at another
+    ///   address, are kept.
+    /// </summary>
+    /// <param name="settings">The settings JSON being migrated.</param>
+    /// <returns>The settings JSON without the bundled monitors.</returns>
+    private static string MigrateDropBundledConnectivityMonitors(string settings)
+    {
+        var currentSettings = JObject.Parse(settings);
+        if (currentSettings["Connectivity"]?["MonitorDefinitions"] is not JArray monitors)
+            return settings;
+
+        var removed = false;
+        foreach (var monitor in monitors.OfType<JObject>().ToList())
+        {
+            var name = monitor["Name"]?.Type is JTokenType.String ? monitor["Name"]!.Value<string>() : null;
+            var address = monitor["Address"]?.Type is JTokenType.String ? monitor["Address"]!.Value<string>() : null;
+            if (name is null || address is null)
+                continue;
+
+            if (_bundledConnectivityMonitors.Any(bundled =>
+                    string.Equals(bundled.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(bundled.Address, address, StringComparison.Ordinal)))
+            {
+                monitor.Remove();
+                removed = true;
+            }
+        }
+
+        return removed ? currentSettings.ToString() : settings;
+    }
+
+    #endregion
 
     /// <summary>
     /// Legacy default relocation preset name, captured from settings JSON before

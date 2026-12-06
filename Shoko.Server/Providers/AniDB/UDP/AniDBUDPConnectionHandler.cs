@@ -367,9 +367,9 @@ public class AniDBUDPConnectionHandler : ConnectionHandler, IUDPConnectionHandle
     {
         return await _rateLimiter.EnsureRate(async () =>
         {
-            if (_connectivityService.NetworkAvailability < NetworkAvailability.PartialInternet)
+            if (_connectivityService.NetworkAvailability < NetworkAvailability.LocalOnly)
             {
-                Logger.LogError("No internet, so not sending AniDB request");
+                Logger.LogError("No local network, so not sending AniDB request");
                 throw new SocketException((int)SocketError.HostUnreachable);
             }
 

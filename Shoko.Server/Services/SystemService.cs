@@ -497,8 +497,8 @@ public class SystemService : ISystemService
                 return _webHost;
             }
 
-            // Checked once now, as the scheduled check only starts with the server and until
-            // then network jobs wait and the first-run AniDB login test fails.
+            // Checked once now, as the network-change re-checks only start with the server
+            // and until then network jobs wait and the first-run AniDB login test fails.
             _ = Task.Run(_webHost.Services.GetRequiredService<IConnectivityService>().CheckAvailability, CancellationToken.None);
 
             if (InSetupMode)

@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
 using System.Net.NetworkInformation;
-using System.Net.Security;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -21,13 +20,6 @@ namespace Shoko.Server.Services.Connectivity;
 
 public class ConnectivityService : IConnectivityService
 {
-    private static readonly List<ConnectivityMonitorDefinition> _defaultDefinitions =
-    [
-        new() { Name = "CloudFlare", Type = ConnectivityCheckType.Head, Address = "https://1.1.1.1/" },
-        new() { Name = "Mozilla", Type = ConnectivityCheckType.Head, Address = "https://detectportal.firefox.com/success.txt" },
-        new() { Name = "WeChat", Type = ConnectivityCheckType.Get, Address = "https://www.wechat.com/" },
-    ];
-
     private readonly ILogger<ConnectivityService> _logger;
 
     private readonly ISettingsProvider _settingsProvider;
@@ -67,21 +59,34 @@ public class ConnectivityService : IConnectivityService
     {
         _logger = logger;
         _settingsProvider = settingsProvider;
-        _httpClient = new HttpClient(new SocketsHttpHandler
-        {
-            SslOptions = new SslClientAuthenticationOptions
-            {
-                RemoteCertificateValidationCallback = delegate { return true; }
-            }
-        })
+        _httpClient = new HttpClient
         {
             Timeout = TimeSpan.FromSeconds(5)
         };
 
         var settings = _settingsProvider.GetSettings().Connectivity;
-        _monitorDefinitions = settings.MonitorDefinitions is { Count: > 0 }
-            ? [.. settings.MonitorDefinitions]
-            : [.. _defaultDefinitions];
+        // No bundled monitors: WAN checks are an admin opt-in.
+        _monitorDefinitions = [.. settings.MonitorDefinitions ?? []];
+
+        // Re-measure whenever the OS reports an interface or address change.
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
+    }
+
+    private int _pendingAddressEvents;
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        if (Interlocked.Increment(ref _pendingAddressEvents) is not 1)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            do
+            {
+                await CheckAvailability();
+            }
+            while (Interlocked.Exchange(ref _pendingAddressEvents, 0) > 1);
+        });
     }
 
     /// <inheritdoc/>
@@ -191,8 +196,8 @@ public class ConnectivityService : IConnectivityService
         var definitions = _monitorDefinitions.ToList();
         if (definitions.Count == 0)
         {
-            _logger.LogInformation("Skipped checking WAN Connectivity");
-            return NetworkAvailability.Internet;
+            _logger.LogTrace("No connectivity monitors are configured, so the WAN check is skipped");
+            return null;
         }
 
         _logger.LogInformation("Checking WAN Connectivity…");
