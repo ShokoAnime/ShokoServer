@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -151,29 +152,39 @@ public static partial class SentryInit
     internal const string FirstPartyPluginIDsJson =
         """["d5b194ef-6f9d-455b-beb3-b23af899bb21","85d0c34f-240f-4da3-8512-d0b45118a9f4","e73c1e23-111a-4cf0-bab8-054b738c5101","72a6ff39-2bff-534c-9216-d03cd38e7346","8c8d75f2-cd0c-5c0b-9a9e-8c2c6d3e5f1a"]""";
 
+    /// <summary>
+    ///   What <see cref="DecideFromLogger"/> answered for each logger category.
+    ///   A logger's assembly is loaded before it writes, so an answer holds
+    ///   once the plugins are loaded; nothing is kept before that.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, bool?> _loggerDecisions = new(StringComparer.Ordinal);
+
+    private static bool? DecideFromLoggerCached(string loggerName)
+    {
+        if (_loggerDecisions.TryGetValue(loggerName, out var decision))
+            return decision;
+
+        var pluginAssemblies = LoadedPluginAssemblies();
+        decision = DecideFromLogger(loggerName, pluginAssemblies, _reportedPlugins ?? FirstPartyPluginIDs);
+        if (pluginAssemblies.Count > 0)
+            _loggerDecisions.TryAdd(loggerName, decision);
+        return decision;
+    }
+
     private static SentryEvent? BeforeSentrySend(SentryEvent arg)
     {
         // The cheap checks first, so an event dropped by its type never walks its stack.
         var ex = arg.Exception;
         if (!ExceptionAllowed(ex) && !(arg.Logger is not null && arg.Level >= SentryLevel.Fatal)) return null;
 
-        return IsReportedSource(ex, arg.Logger, _reportedPlugins ?? FirstPartyPluginIDs) ? arg : null;
-    }
+        // A logger of a plugin whose failures are not reported wrote the event's text, so it is dropped whoever threw;
+        // otherwise the stack decides, then the logger.
+        var loggerDecision = string.IsNullOrEmpty(arg.Logger) ? null : DecideFromLoggerCached(arg.Logger);
+        if (loggerDecision is false) return null;
 
-    /// <summary>
-    ///   Whether an event comes from code whose failures are reported. Its
-    ///   exception's stack decides first; when no frame of it does, such as
-    ///   for a failure thrown inside the runtime's reflection, the logger that
-    ///   wrote the event decides; when neither does, it is reported.
-    /// </summary>
-    /// <param name="exception">The event's failure, if any.</param>
-    /// <param name="loggerName">The category of the logger that wrote the event, if any.</param>
-    /// <param name="reportedPlugins">The plugins whose own failures are reported, or every plugin's when empty.</param>
-    /// <returns><c>false</c> when it comes from a plugin whose failures are not reported.</returns>
-    internal static bool IsReportedSource(Exception? exception, string? loggerName, IReadOnlySet<Guid> reportedPlugins)
-        => (exception is null ? null : DecideFromStack(exception, reportedPlugins))
-            ?? (string.IsNullOrEmpty(loggerName) ? null : DecideFromLogger(loggerName, LoadedPluginAssemblies(), reportedPlugins))
-            ?? true;
+        var reported = (ex is null ? null : DecideFromStack(ex, _reportedPlugins ?? FirstPartyPluginIDs)) ?? loggerDecision ?? true;
+        return reported ? arg : null;
+    }
 
     /// <summary>
     ///   Whether a failure was thrown by code whose failures are reported: the
