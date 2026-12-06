@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.12",
+      "tag": "v6.0.2-dev.12",
+      "commit": "350bbd2d0a00e50e7278c2389df7fd3786ae2914",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.12/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-06T21:14:13Z",
+      "releaseNotes": "\n`chore`: **Say embedded plugin images are served from memory**. (_Skip CI_)\n\n`fix` (`installer`): **Use the default permissions for the install folders** ([#1488](https://github.com/ShokoAnime/ShokoServer/pull/1488)):\n\n* fix(installer): compare the release notes status instead of assigning it\n\n`BlogPostCheck` used `:=` where it meant `=` in the `WinHttpReq.Status` check.\n\n* fix(installer): use the default permissions for the install folders\n\n- Removed the explicit permission grants on `{app}` and `{commonappdata}\\ShokoServer`\n- Reset the install folder to its inherited permissions at the start of an upgrade\n- Launched the server after install as the original user\n- Removed `UnInstallOldVersion`, as the installer upgrades in place\n- Removed `FixPermissions.bat`\n\n* fix(tray): bound the wait for running jobs on shutdown\n\n`ShutdownQueue` stopped the queue with `CancellationToken.None`, so a running job such as hashing a large file held the exit for as long as it took. The wait is now capped at 10 seconds, after which the queue flushes its buffer and the app exits.\n\n* fix(plugin): leave bundled plugins unpinned\n\n`TogglePluginPin` wrote its `.pinned` marker next to the plugin, which for a bundled plugin is the application folder the server only reads from. A request to pin one is now ignored, as for `.keep` in `TogglePluginKeep`.\n\n* fix(installer): start the server at logon for the installing user only\n\n- Moved the startup shortcut from `{commonstartup}` to `{userstartup}`\n- Removed the all-users startup shortcut of an earlier install\n\n---------\n\nCo-authored-by: User <user@example.com>\n"
+    },
+    {
       "version": "6.0.2.11",
       "tag": "v6.0.2-dev.11",
       "commit": "cb1dc5a71ea7b15343233817bf7ddc50c72982e4",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.623/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-25T00:52:07Z",
       "releaseNotes": "\n`fix`: **Answer a transform's refusal to start a stream as the refusal**:\n\n- The stream start endpoints answered every `StreamResourceException` from `GetRenditionAsync` with a 500\n- Answered it through `StreamRenditionResponses.Refused` (400, 404 or 503), as a running session's resources already are\n- Treated a refusal while restoring a session as the session being gone\n"
-    },
-    {
-      "version": "6.0.0.622",
-      "tag": "v6.0.0-dev.622",
-      "commit": "01c582754be8f31a8eeeeffd6fa4999c70d4a74c",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.622/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-24T23:15:35Z",
-      "releaseNotes": "\n`fix`: **Move links to directories on Windows**:\n\n- `MoveFile` moved a link to a directory with `File.Move`, which finds no file there on Windows\n- Moved and replaced such links as the directory entries they are, never what they point to\n\n`fix`: **Leave movie markers and leading punctuation out of sort names**:\n\n- `ToSortName` folded the accents of Latin letters and full-width forms\n- Skipped leading punctuation (not symbols), a leading \"Gekijouban\" in any spelling or `劇場版`, then an article, each only when more title follows\n- Matched the skipped words ignoring case\n\nCloses #33\n"
     }
   ]
 }
