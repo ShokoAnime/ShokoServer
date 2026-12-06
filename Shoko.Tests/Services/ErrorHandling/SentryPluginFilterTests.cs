@@ -45,6 +45,22 @@ public class SentryPluginFilterTests
         => Assert.Null(SentryInit.DecideFromFrames([("System.Private.CoreLib", null), ("Microsoft.AspNetCore.Mvc.Core", null)], SentryInit.FirstPartyPluginIDs));
 
     [Fact]
+    public void ALoggerOfAThirdPartyPluginsAssembly_IsNotReported()
+        => Assert.False(SentryInit.DecideFromLogger("Kotoha.Plugin.Shoko.Shaping.ResolverErrors", [("Kotoha.Plugin.Shoko", ThirdParty), ("Shoko.Plugin.Tmdb", Tmdb)], SentryInit.FirstPartyPluginIDs));
+
+    [Fact]
+    public void ALoggerOfAFirstPartyPluginsAssembly_IsReported()
+        => Assert.True(SentryInit.DecideFromLogger("Shoko.Plugin.Tmdb.Services.TmdbClient", [("Shoko.Plugin.Tmdb", Tmdb), ("Shoko.Plugin", ThirdParty)], SentryInit.FirstPartyPluginIDs));
+
+    [Fact]
+    public void ALoggerNamingNoPluginAssembly_DecidesNothing()
+    {
+        Assert.Null(SentryInit.DecideFromLogger("Shoko.Server.Services.VideoRelocationService", [("Kotoha.Plugin.Shoko", ThirdParty)], SentryInit.FirstPartyPluginIDs));
+        Assert.Null(SentryInit.DecideFromLogger("Kotoha.Plugin.ShokoExtra", [("Kotoha.Plugin.Shoko", ThirdParty)], SentryInit.FirstPartyPluginIDs));
+        Assert.Null(SentryInit.DecideFromLogger(null, [("Kotoha.Plugin.Shoko", ThirdParty)], SentryInit.FirstPartyPluginIDs));
+    }
+
+    [Fact]
     public void AFailureThrownByTheServersOwnCode_IsReported()
     {
         Exception thrown;

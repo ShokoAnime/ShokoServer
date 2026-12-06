@@ -153,13 +153,27 @@ public static partial class SentryInit
 
     private static SentryEvent? BeforeSentrySend(SentryEvent arg)
     {
+        // The cheap checks first, so an event dropped by its type never walks its stack.
         var ex = arg.Exception;
-        if (ex is not null && !ThrownByReportedCode(ex, _reportedPlugins ?? FirstPartyPluginIDs)) return null;
-        if (ExceptionAllowed(ex)) return arg;
-        if (arg.Logger is not null && arg.Level >= SentryLevel.Fatal) return arg;
+        if (!ExceptionAllowed(ex) && !(arg.Logger is not null && arg.Level >= SentryLevel.Fatal)) return null;
 
-        return null;
+        return IsReportedSource(ex, arg.Logger, _reportedPlugins ?? FirstPartyPluginIDs) ? arg : null;
     }
+
+    /// <summary>
+    ///   Whether an event comes from code whose failures are reported. Its
+    ///   exception's stack decides first; when no frame of it does, such as
+    ///   for a failure thrown inside the runtime's reflection, the logger that
+    ///   wrote the event decides; when neither does, it is reported.
+    /// </summary>
+    /// <param name="exception">The event's failure, if any.</param>
+    /// <param name="loggerName">The category of the logger that wrote the event, if any.</param>
+    /// <param name="reportedPlugins">The plugins whose own failures are reported, or every plugin's when empty.</param>
+    /// <returns><c>false</c> when it comes from a plugin whose failures are not reported.</returns>
+    internal static bool IsReportedSource(Exception? exception, string? loggerName, IReadOnlySet<Guid> reportedPlugins)
+        => (exception is null ? null : DecideFromStack(exception, reportedPlugins))
+            ?? (string.IsNullOrEmpty(loggerName) ? null : DecideFromLogger(loggerName, LoadedPluginAssemblies(), reportedPlugins))
+            ?? true;
 
     /// <summary>
     ///   Whether a failure was thrown by code whose failures are reported: the
@@ -170,6 +184,9 @@ public static partial class SentryInit
     /// <param name="reportedPlugins">The plugins whose own failures are reported, or every plugin's when empty.</param>
     /// <returns><c>false</c> when another plugin threw it.</returns>
     internal static bool ThrownByReportedCode(Exception exception, IReadOnlySet<Guid> reportedPlugins)
+        => DecideFromStack(exception, reportedPlugins) ?? true;
+
+    private static bool? DecideFromStack(Exception exception, IReadOnlySet<Guid> reportedPlugins)
     {
         var chain = new List<Exception>();
         for (var current = exception; current is not null; current = current.InnerException)
@@ -186,7 +203,77 @@ public static partial class SentryInit
                 return decision;
         }
 
-        return true;
+        return null;
+    }
+
+    /// <summary>
+    ///   Decides from a logger's category whether its event is reported: a
+    ///   category naming an assembly only plugins load (the name itself, or
+    ///   the name followed by a dot) belongs to those plugins, the longest such
+    ///   name winning, and is reported when any of them is reported, or for any
+    ///   plugin when <paramref name="reportedPlugins"/> is empty.
+    /// </summary>
+    /// <param name="loggerName">The logger's category.</param>
+    /// <param name="pluginAssemblies">The name and plugin of every assembly only plugins load.</param>
+    /// <param name="reportedPlugins">The plugins whose own failures are reported, or every plugin's when empty.</param>
+    /// <returns>Whether to report it, or <c>null</c> when the category names no plugin's assembly.</returns>
+    internal static bool? DecideFromLogger(string? loggerName, IEnumerable<(string AssemblyName, Guid PluginID)> pluginAssemblies, IReadOnlySet<Guid> reportedPlugins)
+    {
+        if (string.IsNullOrEmpty(loggerName))
+            return null;
+
+        var owners = pluginAssemblies
+            .Where(a => a.AssemblyName.Length > 0 && (loggerName == a.AssemblyName || loggerName.StartsWith(a.AssemblyName + '.', StringComparison.Ordinal)))
+            .GroupBy(a => a.AssemblyName.Length)
+            .MaxBy(group => group.Key);
+        if (owners is null)
+            return null;
+
+        return reportedPlugins.Count is 0 || owners.Any(owner => reportedPlugins.Contains(owner.PluginID));
+    }
+
+    /// <summary>
+    ///   The last list of <see cref="LoadedPluginAssemblies"/>, with the number
+    ///   of assemblies loaded when it was made.
+    /// </summary>
+    private static PluginAssemblyList? _pluginAssemblies;
+
+    /// <summary>
+    ///   A list of <see cref="LoadedPluginAssemblies"/>, a reference so threads
+    ///   swap it whole.
+    /// </summary>
+    /// <param name="LoadedCount">The number of assemblies loaded when it was made.</param>
+    /// <param name="Assemblies">The assemblies.</param>
+    private sealed record PluginAssemblyList(int LoadedCount, IReadOnlyList<(string AssemblyName, Guid PluginID)> Assemblies);
+
+    /// <summary>
+    ///   The assemblies plugins load that the server does not, each with its
+    ///   plugin. Plugin load contexts are never unloaded, but they and the
+    ///   server keep loading assemblies on first use, so the list is made again
+    ///   whenever the number of loaded assemblies has changed.
+    /// </summary>
+    private static IReadOnlyList<(string AssemblyName, Guid PluginID)> LoadedPluginAssemblies()
+    {
+        var pluginContexts = AssemblyLoadContext.All.OfType<PluginLoadContext>().ToList();
+        if (pluginContexts.Count is 0)
+            return [];
+
+        var defaultAssemblies = AssemblyLoadContext.Default.Assemblies.ToList();
+        var pluginAssemblies = pluginContexts.Select(context => (context.PluginID, Assemblies: context.Assemblies.ToList())).ToList();
+        var loadedCount = defaultAssemblies.Count + pluginAssemblies.Sum(context => context.Assemblies.Count);
+        if (_pluginAssemblies is { } cached && cached.LoadedCount == loadedCount)
+            return cached.Assemblies;
+
+        var serverAssemblies = defaultAssemblies
+            .Select(assembly => assembly.GetName().Name)
+            .OfType<string>()
+            .ToHashSet();
+        var assemblies = pluginAssemblies
+            .SelectMany(context => context.Assemblies.Select(assembly => (AssemblyName: assembly.GetName().Name ?? string.Empty, context.PluginID)))
+            .Where(assembly => !serverAssemblies.Contains(assembly.AssemblyName))
+            .ToList();
+        _pluginAssemblies = new(loadedCount, assemblies);
+        return assemblies;
     }
 
     /// <summary>
