@@ -44,7 +44,7 @@ Name: "{commonstartup}\Shoko Server"; Filename: "{app}\ShokoServer.exe"; Tasks: 
 
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""Shoko Server - Client Port"" dir=in action=allow protocol=TCP localport=8111"; Flags: runhidden; StatusMsg: "Open exception on firewall..."; Tasks: Firewall
-Filename: "{app}\ShokoServer.exe"; Flags: nowait postinstall skipifsilent shellexec; Description: "{cm:LaunchProgram,Shoko Server}"
+Filename: "{app}\ShokoServer.exe"; Flags: nowait postinstall skipifsilent shellexec runasoriginaluser; Description: "{cm:LaunchProgram,Shoko Server}"
 Filename: "https://docs.shokoanime.com/getting-started/running-shoko-server/"; Flags: shellexec runasoriginaluser postinstall; Description: "Shoko Server Install Guide"
 Filename: "https://shokoanime.com/blog/shoko-version-{#AppSlug}-released/"; Flags: shellexec runasoriginaluser postinstall; Check: BlogPostCheck; Description: "View {#AppVer} Release Notes"
 
@@ -55,11 +55,9 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Root: HKLM; Subkey: "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run"; ValueName: "ShokoServer"; ValueType: none; Flags: deletevalue;
 
 [Dirs]
-Name: "{app}"; Permissions: users-full
-Name: "{commonappdata}\ShokoServer"; Permissions: users-full
+Name: "{commonappdata}\ShokoServer"
 
 [Files]
-Source: ".\FixPermissions.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Shoko.Server\bin\Release\net10.0\win-x64\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Code]
@@ -77,60 +75,23 @@ begin
 end;
 
 { ///////////////////////////////////////////////////////////////////// }
-function GetUninstallString(): String;
+{ Resets the permissions of a folder to the ones it inherits. }
+procedure ResetPermissions(Path: String);
 var
-  sUnInstPath: String;
-  sUnInstallString: String;
+  ResultCode: Integer;
 begin
-  sUnInstPath := ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#emit SetupSetting("AppId")}_is1');
-  sUnInstallString := '';
-  if not RegQueryStringValue(HKLM, sUnInstPath, 'UninstallString', sUnInstallString) then
-    RegQueryStringValue(HKCU, sUnInstPath, 'UninstallString', sUnInstallString);
-  Result := sUnInstallString;
-end;
-
-
-{ ///////////////////////////////////////////////////////////////////// }
-function IsUpgrade(): Boolean;
-begin
-  Result := (GetUninstallString() <> '');
-end;
-
-
-{ ///////////////////////////////////////////////////////////////////// }
-function UnInstallOldVersion(): Integer;
-var
-  sUnInstallString: String;
-  iResultCode: Integer;
-begin
-{ Return Values: }
-{ 1 - uninstall string is empty }
-{ 2 - error executing the UnInstallString }
-{ 3 - successfully executed the UnInstallString }
-
-  { default return value }
-  Result := 0;
-
-  { get the uninstall string of the old app }
-  sUnInstallString := GetUninstallString();
-  if sUnInstallString <> '' then begin
-    sUnInstallString := RemoveQuotes(sUnInstallString);
-    if Exec(sUnInstallString, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES','', SW_HIDE, ewWaitUntilTerminated, iResultCode) then
-      Result := 3
-    else
-      Result := 2;
-  end else
-    Result := 1;
+  if not DirExists(Path) then
+    Exit;
+  if not Exec(ExpandConstant('{sys}\icacls.exe'), '"' + Path + '" /reset /T /C /Q', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    Log('Could not reset the permissions of ' + Path);
 end;
 
 { ///////////////////////////////////////////////////////////////////// }
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if (CurStep=ssInstall) then
+  if (CurStep = ssInstall) then
   begin
-    if (IsUpgrade()) then
-    begin
-      UnInstallOldVersion();
-    end;
+    if FileExists(ExpandConstant('{app}\{#MyAppExeName}')) then
+      ResetPermissions(ExpandConstant('{app}'));
   end;
 end;
