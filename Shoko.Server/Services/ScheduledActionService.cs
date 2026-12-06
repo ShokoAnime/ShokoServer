@@ -16,6 +16,7 @@ using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Plugin;
 using Shoko.Abstractions.ScheduledActions;
 using Shoko.Abstractions.ScheduledActions.Services;
+using Shoko.Abstractions.Utilities;
 using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Events;
@@ -1015,11 +1016,13 @@ public sealed class ScheduledActionService(
                     _schedules.Save(row);
             }
 
+            ApplyImageMaintenanceCarryOver();
             RemoveStaleRows(now);
 
             // Only once it is saved, so a boot that fails before this keeps it.
             SettingsMigrations.ClearUpdateFrequencyCarryOver(_applicationPaths.DataPath);
             SettingsMigrations.ClearStartupTriggerCarryOver(_applicationPaths.DataPath);
+            SettingsMigrations.ClearImageMaintenanceCarryOver(_applicationPaths.DataPath);
             _runKeys = _source.GetActions()
                 .GroupBy(action => action.JobKey)
                 .ToDictionary(group => group.Key, group => group.ToArray());
@@ -1038,6 +1041,62 @@ public sealed class ScheduledActionService(
             }
 
             _loaded = true;
+        }
+    }
+
+    /// <summary>
+    /// The ID "Run Image Maintenance" had before its halves became actions of
+    /// their own.
+    /// </summary>
+    internal static readonly Guid RunImageMaintenanceActionID = UuidUtility.GetV5("Shoko.Server.Actions.RunImageMaintenanceAction", CorePlugin.StaticID);
+
+    /// <summary>
+    /// Hands the schedule of "Run Image Maintenance" to the actions that took
+    /// over its halves, as its two switches had them: the purge, on unless
+    /// switched off, and the validation, off unless switched on, each take its
+    /// triggers, and a half that was off gets none. An action whose triggers
+    /// the admin already set keeps them. Its row goes once that is saved.
+    /// </summary>
+    private void ApplyImageMaintenanceCarryOver()
+    {
+        var carried = SettingsMigrations.ReadImageMaintenanceCarryOver(_applicationPaths.DataPath, _logger);
+        var oldRow = _schedules.GetByActionID(RunImageMaintenanceActionID);
+        if (carried is null && oldRow is null)
+            return;
+
+        IReadOnlyList<ActionTrigger> oldTriggers = [ActionTrigger.Every(TimeSpan.FromHours(24))];
+        if (oldRow?.Triggers is { } json)
+        {
+            try
+            {
+                var stored = ReadTriggers(json).OfType<ActionTrigger>().Where(trigger => trigger.GetValidationError() is null).ToList();
+                if (stored.Count > 0 || json.Trim() is "[]")
+                    oldTriggers = stored;
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogWarning(ex, "Could not read the triggers of \"Run Image Maintenance\"; its halves take its default");
+            }
+        }
+
+        var purge = carried?.GetValueOrDefault(SettingsMigrations.ImageAutoPurge, true) ?? true;
+        var validate = carried?.GetValueOrDefault(SettingsMigrations.ImageAutoValidate, false) ?? false;
+        Hand(typeof(PurgeAllOrphanedImagesAction), purge);
+        Hand(typeof(ValidateAllImagesAction), validate);
+        if (oldRow is not null)
+            _schedules.Delete(oldRow);
+
+        void Hand(Type actionType, bool on)
+        {
+            if (_source.GetAction(actionType) is not { } action || _schedules.GetByActionID(action.ID) is not { } row || row.Triggers is not null)
+                return;
+
+            IReadOnlyList<ActionTrigger> triggers = on ? oldTriggers : [];
+            if (triggers.SequenceEqual(action.DefaultTriggers))
+                return;
+
+            row.Triggers = SerializeTriggers(triggers);
+            _schedules.Save(row);
         }
     }
 

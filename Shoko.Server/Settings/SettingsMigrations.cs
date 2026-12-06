@@ -103,6 +103,7 @@ public static partial class SettingsMigrations
         { 34, (settings, _) => MigrateSentryOptOutToSentrySection(settings) },
         { 35, (settings, _) => MigrateSentryOptOutEnvironmentVariable(settings, Environment.GetEnvironmentVariable("SENTRY_OPT_OUT")) },
         { 36, (settings, _) => MigrateAddWebmToDefaultVideoExtensions(settings) },
+        { 37, (settings, paths) => MigrateImageMaintenanceToScheduledActions(settings, paths.DataPath) },
     };
 
     /// <summary>
@@ -742,6 +743,96 @@ public static partial class SettingsMigrations
             property.Remove();
             if (property.Value.Type is JTokenType.Boolean && property.Value.Value<bool>())
                 taken.Add(key);
+        }
+    }
+
+    #endregion
+
+    #region Image Maintenance
+
+    /// <summary>
+    ///   The carry-over key of <c>Image.AutoPurge</c>.
+    /// </summary>
+    internal const string ImageAutoPurge = "Image.AutoPurge";
+
+    /// <summary>
+    ///   The carry-over key of <c>Image.AutoValidate</c>.
+    /// </summary>
+    internal const string ImageAutoValidate = "Image.AutoValidate";
+
+    /// <summary>
+    ///   Where migration 37 leaves the image maintenance switches, until the
+    ///   action scheduler has made them the triggers of the actions that took
+    ///   over their halves of "Run Image Maintenance".
+    /// </summary>
+    /// <param name="dataPath">The server's data path.</param>
+    /// <returns>The carry-over file's path.</returns>
+    internal static string ImageMaintenanceCarryOverPath(string dataPath)
+        => Path.Combine(dataPath, "SettingsBackup", "image-maintenance.v36.json");
+
+    /// <summary>
+    ///   Reads the image maintenance switches migration 37 carried over. A file
+    ///   that cannot be read is renamed aside, so it is not read on every
+    ///   start.
+    /// </summary>
+    /// <param name="dataPath">The server's data path.</param>
+    /// <param name="logger">Told when the file cannot be read, or <c>null</c>.</param>
+    /// <returns>
+    ///   The switches by carry-over key, or <c>null</c> when there is no file,
+    ///   either because nothing was migrated or because it was already
+    ///   applied, or when it cannot be read.
+    /// </returns>
+    internal static IReadOnlyDictionary<string, bool>? ReadImageMaintenanceCarryOver(string dataPath, ILogger? logger = null)
+        => ReadCarryOver<Dictionary<string, bool>>(ImageMaintenanceCarryOverPath(dataPath), "image maintenance settings", logger);
+
+    /// <summary>
+    ///   Removes the image maintenance carry-over once it has been applied and
+    ///   saved.
+    /// </summary>
+    /// <param name="dataPath">The server's data path.</param>
+    internal static void ClearImageMaintenanceCarryOver(string dataPath)
+    {
+        var path = ImageMaintenanceCarryOverPath(dataPath);
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    /// <summary>
+    ///   Takes <c>Image.AutoPurge</c> and <c>Image.AutoValidate</c> out of the
+    ///   settings and writes them to the carry-over file, for the action
+    ///   scheduler to set the triggers of the purge and validation actions,
+    ///   since the schedule lives in the database, which cannot be written yet.
+    /// </summary>
+    /// <param name="settings">The settings JSON being migrated.</param>
+    /// <param name="dataPath">
+    ///   The server's data path. The carry-over stays until the scheduler has
+    ///   applied and saved it, so a boot that fails before then keeps it.
+    /// </param>
+    /// <returns>The settings JSON without the two switches.</returns>
+    private static string MigrateImageMaintenanceToScheduledActions(string settings, string dataPath)
+    {
+        var currentSettings = JObject.Parse(settings);
+        var image = currentSettings["Image"] as JObject;
+        var taken = new Dictionary<string, bool>(2);
+        Take(taken, image, "AutoPurge", ImageAutoPurge);
+        Take(taken, image, "AutoValidate", ImageAutoValidate);
+        if (taken.Count > 0)
+        {
+            var path = ImageMaintenanceCarryOverPath(dataPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonConvert.SerializeObject(taken, Formatting.Indented));
+        }
+
+        return currentSettings.ToString();
+
+        static void Take(Dictionary<string, bool> taken, JObject? image, string name, string key)
+        {
+            if (image?.Property(name) is not { } property)
+                return;
+
+            property.Remove();
+            if (property.Value.Type is JTokenType.Boolean)
+                taken[key] = property.Value.Value<bool>();
         }
     }
 

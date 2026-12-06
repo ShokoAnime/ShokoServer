@@ -1736,5 +1736,24 @@ public sealed class ScheduledActionServiceTests : IDisposable
         Assert.False(File.Exists(path));
     }
 
+    [Fact]
+    public void TheImageMaintenanceCarryOver_HandsTheOldScheduleToTheHalvesThatWereOn()
+    {
+        var purge = _source.Add([ActionTrigger.Every(TimeSpan.FromHours(24))], typeof(PurgeAllOrphanedImagesAction));
+        var validate = _source.Add([], typeof(ValidateAllImagesAction));
+        SeedRow(ScheduledActionService.RunImageMaintenanceActionID, null, ScheduledActionService.SerializeTriggers([ActionTrigger.DailyAt(new(3, 0))]));
+        var path = SettingsMigrations.ImageMaintenanceCarryOverPath(_dataPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, JsonConvert.SerializeObject(new Dictionary<string, bool> { [SettingsMigrations.ImageAutoPurge] = false, [SettingsMigrations.ImageAutoValidate] = true }));
+        using var service = Service();
+
+        var byId = service.GetScheduledActions().ToDictionary(info => info.ID);
+
+        Assert.Empty(byId[purge].Triggers);
+        Assert.Equal([ActionTrigger.DailyAt(new(3, 0))], byId[validate].Triggers);
+        _schedules.Verify(repository => repository.Delete(It.Is<ScheduledAction>(row => row.ActionID == ScheduledActionService.RunImageMaintenanceActionID)), Times.Once);
+        Assert.False(File.Exists(path));
+    }
+
     #endregion
 }
