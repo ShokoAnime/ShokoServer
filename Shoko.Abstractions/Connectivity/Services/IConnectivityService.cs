@@ -19,35 +19,46 @@ public interface IConnectivityService
     /// <summary>
     /// Current network availability.
     /// </summary>
-    public NetworkAvailability NetworkAvailability { get; }
+    NetworkAvailability NetworkAvailability { get; }
 
     /// <summary>
     /// When the last network change was detected.
     /// </summary>
-    public DateTime LastChangedAt { get; }
+    DateTime LastChangedAt { get; }
+
+    /// <summary>
+    /// Whether the WAN availability is checked against the connectivity
+    /// monitors. When off, no request is made and a local gateway is reported
+    /// as <see cref="NetworkAvailability.PartialInternet"/>, unchecked.
+    /// Setting it saves the setting and checks the availability again.
+    /// </summary>
+    bool IsWanConnectivityCheckEnabled { get; set; }
 
     /// <summary>
     /// Check for network availability now.
     /// </summary>
     /// <returns>The updated network availability status.</returns>
-    public Task<NetworkAvailability> CheckAvailability();
+    Task<NetworkAvailability> CheckAvailability();
 
     /// <summary>
     /// The current list of connectivity monitors used for WAN checks.
     /// </summary>
-    public IReadOnlyList<IConnectivityMonitor> GetMonitorDefinitions();
+    IReadOnlyList<IConnectivityMonitor> GetMonitorDefinitions();
 
     /// <summary>
     /// Add a new connectivity monitor definition.
     /// </summary>
     /// <param name="data">The monitor definition data.</param>
     /// <returns>The created monitor.</returns>
-    public IConnectivityMonitor AddMonitorDefinition(MonitorDefinitionData data);
+    IConnectivityMonitor AddMonitorDefinition(MonitorDefinitionData data);
 
     /// <summary>
     /// Remove a connectivity monitor definition by name.
     /// </summary>
     /// <param name="name">The name of the monitor definition to remove.</param>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when it is the last definition and <see cref="IsWanConnectivityCheckEnabled"/> is on.
+    /// </exception>
     /// <returns><c>true</c> if a definition with the given name was found and removed; otherwise <c>false</c>.</returns>
-    public bool RemoveMonitorDefinition(string name);
+    bool RemoveMonitorDefinition(string name);
 }

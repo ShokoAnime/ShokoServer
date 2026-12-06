@@ -29,11 +29,12 @@ than matching each member.
 | `NoInterfaces` | No network interfaces at all. |
 | `NoGateways` | Interfaces, but no usable local gateway. |
 | `LocalOnly` | A gateway was found. The LAN works; the internet was not reached. |
-| `PartialInternet` | Some of the WAN probes answered. |
+| `PartialInternet` | Some of the WAN monitors answered, or the WAN check is off and a gateway was found. |
 | `Internet` | All of them did. |
 
 `PartialInternet` is the threshold core uses, and usually the right one: with
-`Internet`, a single blocked probe host stops your plugin.
+`Internet`, a single blocked monitor stops your plugin, and with the WAN check
+off `Internet` is never reported.
 
 ```csharp
 if (connectivityService.NetworkAvailability < NetworkAvailability.PartialInternet)
@@ -47,18 +48,22 @@ if (connectivityService.NetworkAvailability < NetworkAvailability.PartialInterne
 | Member | Notes |
 |---|---|
 | `NetworkAvailability` | The last known state. A cached value, not a live probe. |
-| `LastChangedAt` | When it last changed. Local time, not UTC. |
-| `CheckAvailability()` | Probes now and returns the updated state. |
+| `LastChangedAt` | When it last changed, in UTC. |
+| `CheckAvailability()` | Checks now and returns the updated state. |
+| `IsWanConnectivityCheckEnabled` | Whether the monitors are asked. Setting it saves the server setting. |
 | `NetworkAvailabilityChanged` | Fires only on an actual change, carrying the new value and the timestamp. |
 
 The state is refreshed by the "Check Network Availability" scheduled action,
 by default at startup, every 30 minutes and whenever the queue is cleared (the
-admin can change its triggers).
-Between runs the property is the last answer.
+admin can change its triggers), and a couple of seconds after the operating
+system reports a network address change, a burst of changes making one check.
+Between checks the property is the last answer.
 
-`CheckAvailability()` makes real HTTP requests, five seconds' timeout each, so
-call it only when you have reason to believe the answer is stale. It never
-throws: a failure is logged and reported as `NoInterfaces`.
+`CheckAvailability()` makes real HTTP requests while the WAN check is on, five
+seconds' timeout each, so call it only when you have reason to believe the
+answer is stale. It never throws: a failure is logged and the last answer is
+kept. A settings save changing the monitors or the switch checks again by
+itself.
 
 `NetworkAvailabilityChanged` is dispatched on a background task, with **`sender`
 `null`**, and only on transitions. Read `NetworkAvailability` once when you
@@ -78,12 +83,17 @@ public MyService(IConnectivityService connectivityService)
 ## Monitor definitions
 
 The WAN check requests a list of endpoints. The defaults are CloudFlare
-(`HEAD https://1.1.1.1/`), Mozilla's captive portal endpoint (`HEAD`) and
-WeChat (`GET`), the last for networks where the first two are unreachable.
+(`HEAD https://1.1.1.1/`) and Mozilla's captive portal endpoint (`HEAD`).
 
 `GetMonitorDefinitions()` lists them, `AddMonitorDefinition(MonitorDefinitionData)`
 adds one and `RemoveMonitorDefinition(name)` removes one by name,
-case-insensitively; both persist the list to the server settings.
+case-insensitively; both persist the list to the server settings. An empty
+list checks against the defaults, with a warning in the log: the only way to
+skip the check is turning `IsWanConnectivityCheckEnabled` off, which an admin
+does in the server settings.
+
+The probes validate certificates, so a captive portal or an intercepting proxy
+the server does not trust counts as unreachable.
 
 A plugin may add a monitor when the defaults do not prove its own service is
 reachable, but:
@@ -93,7 +103,9 @@ reachable, but:
 - **It makes every check slower** for everyone.
 - **`AddMonitorDefinition` throws `ArgumentException`** on a blank name or
   address, a duplicate name, or an address that is not an absolute URI.
-  `RemoveMonitorDefinition` returns `false` when there was nothing to remove.
+  `RemoveMonitorDefinition` returns `false` when there was nothing to remove,
+  and throws `InvalidOperationException` for the last one while the WAN check
+  is on.
 
 Use `HEAD` (`ConnectivityCheckType.Head`) where the endpoint supports it.
 

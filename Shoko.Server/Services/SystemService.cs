@@ -852,6 +852,12 @@ public class SystemService : ISystemService
             services.AddHttpClient(CoreHttpClientFactory.DefaultClientName, CoreHttpClientFactory.ConfigureDefaultClient)
                 .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
                 .UseSocketsHttpHandler((handler, _) => CoreHttpClientFactory.ConfigureDefaultHandler(handler));
+            services.AddHttpClient(ConnectivityService.HttpClientName, client =>
+                {
+                    CoreHttpClientFactory.ConfigureDefaultClient(client);
+                    client.Timeout = TimeSpan.FromSeconds(5);
+                })
+                .UseSocketsHttpHandler((handler, _) => CoreHttpClientFactory.ConfigureDefaultHandler(handler));
             services.AddAniDB();
             services.AddSingleton<AnidbService>();
             services.AddSingleton<AnidbAnimeCatalog>();
