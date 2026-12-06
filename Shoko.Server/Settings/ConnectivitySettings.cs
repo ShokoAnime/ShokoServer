@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using Shoko.Abstractions.Config.Attributes;
 using Shoko.Abstractions.UI.Attributes;
 using Shoko.Abstractions.UI.Enums;
 
@@ -16,6 +17,7 @@ public class ConnectivitySettings
     /// </summary>
     [Display(Name = "Is WAN Connectivity Check Enabled")]
     [DefaultValue(true)]
+    [EnvironmentVariable("SHOKO_CONNECTIVITY_WAN_CHECK_ENABLED")]
     public bool IsWanConnectivityCheckEnabled { get; set; } = true;
 
     /// <summary>

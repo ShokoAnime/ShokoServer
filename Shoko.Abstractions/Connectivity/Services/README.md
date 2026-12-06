@@ -90,7 +90,7 @@ adds one and `RemoveMonitorDefinition(name)` removes one by name,
 case-insensitively; both persist the list to the server settings. An empty
 list checks against the defaults, with a warning in the log: the only way to
 skip the check is turning `IsWanConnectivityCheckEnabled` off, which an admin
-does in the server settings.
+does in the server settings or with `SHOKO_CONNECTIVITY_WAN_CHECK_ENABLED`.
 
 The probes validate certificates, so a captive portal or an intercepting proxy
 the server does not trust counts as unreachable.
