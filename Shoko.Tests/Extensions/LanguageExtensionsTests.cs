@@ -246,6 +246,7 @@ public class LanguageExtensionsTests
     [Theory]
     [InlineData("x-unk")]
     [InlineData("X-OTHER")]
+    [InlineData("other")]
     [InlineData("unk")]
     [InlineData("und")]
     [InlineData("zxx")]
