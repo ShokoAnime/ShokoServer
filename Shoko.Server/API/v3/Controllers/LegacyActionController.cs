@@ -400,7 +400,7 @@ public class LegacyActionController(
     [HttpGet("UpdateAllMediaInfo")]
     public async Task<ActionResult> UpdateAllMediaInfo()
     {
-        await _scheduler.StartJob<MediaInfoAllFilesJob>();
+        await LegacyScheduledActions.Invoke<UpdateAllMediaInfoAction>(_scheduledActions);
         return Ok();
     }
 
@@ -434,7 +434,7 @@ public class LegacyActionController(
     [HttpGet("UpdateAniDBCalendar")]
     public async Task<ActionResult> UpdateAniDBCalendarData()
     {
-        await _scheduler.StartJob<GetAniDBCalendarJob>();
+        await LegacyScheduledActions.Invoke<UpdateAnidbCalendarAction>(_scheduledActions);
         return Ok();
     }
 

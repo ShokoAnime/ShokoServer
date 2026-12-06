@@ -1,18 +1,28 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Shoko.Abstractions.Actions;
-using Shoko.QueueProcessor.Abstractions;
-using Shoko.Server.Scheduling.Jobs.Actions;
+using Shoko.Abstractions.ScheduledActions;
+using Shoko.Abstractions.Video.Services;
 
 namespace Shoko.Server.Actions;
 
 /// <summary>
 ///   Scan every file in the drop source folders, then import what changed.
 /// </summary>
-/// <param name="scheduler">The queue.</param>
-public sealed class ScanDropFoldersAction(IQueueScheduler scheduler) : QueueJobScheduledAction<ScanDropFoldersJob>(scheduler)
+/// <remarks>
+///   Only queues the folder scans, which run on their own; the progress covers
+///   the queuing.
+/// </remarks>
+/// <param name="videoService">Queues the scans.</param>
+public sealed class ScanDropFoldersAction(IVideoService videoService) : IScheduledAction
 {
-    public override string Name => "Scan Drop Folders";
+    public string Name => "Scan Drop Folders";
 
-    public override string? Description => "Scan every file in the drop source folders, hash the new or changed ones, and find their releases.";
+    public string? Description => "Scan every file in the drop source folders, hash the new or changed ones, and find their releases.";
 
-    public override ActionCategory Category => ActionCategory.Import;
+    public ActionCategory Category => ActionCategory.Import;
+
+    public Task Execute(IProgress<decimal> progress, CancellationToken token)
+        => videoService.ScheduleScanForManagedFolders(onlyDropSources: true, progress: progress, cancellationToken: token);
 }

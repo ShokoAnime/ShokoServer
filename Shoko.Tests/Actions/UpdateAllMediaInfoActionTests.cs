@@ -5,26 +5,25 @@ using System.Threading;
 using System.Threading.Tasks;
 using Moq;
 using Shoko.QueueProcessor.Abstractions;
-using Shoko.QueueProcessor.Workers;
+using Shoko.Server.Actions;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
-using Shoko.Server.Scheduling.Jobs.Actions;
 using Shoko.Server.Scheduling.Jobs.Shoko;
 using Shoko.Tests.Infrastructure;
 using Xunit;
 
-namespace Shoko.Tests.Scheduling.Jobs;
+namespace Shoko.Tests.Actions;
 
 /// <summary>
-/// Covers the media info scan of every file, which ranks each file's job by
-/// its size.
+/// Covers the media info update of every file, which queues each file's job
+/// itself, ranked by its size.
 /// </summary>
-public class MediaInfoAllFilesJobTests
+public class UpdateAllMediaInfoActionTests
 {
     #region Ranking
 
     [Fact]
-    public async Task AScan_QueuesASmallFileAheadOfALargeOne()
+    public async Task ARun_QueuesASmallFileAheadOfALargeOne()
     {
         var videos = CachedRepo.Build<VideoLocalRepository, int, VideoLocal>(
             video => video.VideoLocalID,
@@ -47,12 +46,8 @@ public class MediaInfoAllFilesJobTests
                 priorities[job.VideoLocalID] = priority;
             })
             .Returns(Task.CompletedTask);
-        var cancellation = new Mock<IJobCancellationAccessor>();
-        cancellation.SetupGet(accessor => accessor.Token).Returns(CancellationToken.None);
-        var progress = new Mock<IJobProgressAccessor>();
-        progress.SetupGet(accessor => accessor.Progress).Returns(Mock.Of<IProgress<decimal>>());
 
-        await new MediaInfoAllFilesJob(scheduler.Object, videos, cancellation.Object, progress.Object).Execute();
+        await new UpdateAllMediaInfoAction(scheduler.Object, videos).Execute(Mock.Of<IProgress<decimal>>(), CancellationToken.None);
 
         Assert.Equal(2, priorities.Count);
         Assert.True(priorities[2] > priorities[1]);

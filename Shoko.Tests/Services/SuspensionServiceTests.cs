@@ -12,10 +12,12 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Providers;
 using Shoko.Abstractions.Metadata.Services;
 using Shoko.Abstractions.Plugin;
+using Shoko.Server.Actions;
 using Shoko.Server.Providers.AniDB.Suspensions;
 using Shoko.Server.Scheduling.Acquisition.Filters;
-using Shoko.Server.Scheduling.Jobs.AniDB;
+using Shoko.Server.Scheduling.Jobs.Actions;
 using Shoko.Server.Scheduling.Jobs.Airing;
+using Shoko.Server.Scheduling.Jobs.AniDB;
 using Shoko.Server.Scheduling.Jobs.Metadata;
 using Shoko.Server.Services;
 using Shoko.Tests.Actors;
@@ -46,7 +48,7 @@ public class SuspensionServiceTests
 
         public string? Description => null;
 
-        public IReadOnlyList<Type> HeldProviderTypes => [typeof(MetadataProviderJobTests.FakeProvider), typeof(AiringScheduleProviderJobsTests.SweepingProvider)];
+        public IReadOnlyList<Type> HeldProviderTypes => [typeof(MetadataProviderJobTests.FakeProvider), typeof(AiringScheduleProviderJobsTests.SweepingProvider), typeof(SyncAnidbMylistOnScheduleAction)];
 
         public Task Lift(SuspensionKind kind, CancellationToken token)
         {
@@ -266,7 +268,7 @@ public class SuspensionServiceTests
     }
 
     [Fact]
-    public void ASuspendedProviderHoldsBackOnlyTheJobsOfItsHeldProviders()
+    public void ASuspendedProviderHoldsBackOnlyTheJobsOfItsHeldProvidersAndActions()
     {
         using var service = Service();
         var reporter = new SuspensionReporter<HoldingProvider>(service);
@@ -278,7 +280,8 @@ public class SuspensionServiceTests
             typeof(RefreshAiringScheduleJob<AiringScheduleProviderJobsTests.SweepingProvider>),
             typeof(SweepAiringScheduleProviderJob<AiringScheduleProviderJobsTests.SweepingProvider>),
             typeof(RefreshAiringScheduleJob<AiringScheduleProviderJobsTests.RefreshingProvider>),
-            typeof(SweepAiringSchedulesJob),
+            typeof(ScheduledActionJob<SweepAiringSchedulesAction>),
+            typeof(ScheduledActionJob<SyncAnidbMylistOnScheduleAction>),
         ]);
         var changes = 0;
         filter.StateChanged += (_, _) => changes++;
@@ -293,6 +296,7 @@ public class SuspensionServiceTests
                 typeof(SearchMetadataJob<MetadataProviderJobTests.FakeProvider>),
                 typeof(RefreshAiringScheduleJob<AiringScheduleProviderJobsTests.SweepingProvider>),
                 typeof(SweepAiringScheduleProviderJob<AiringScheduleProviderJobsTests.SweepingProvider>),
+                typeof(ScheduledActionJob<SyncAnidbMylistOnScheduleAction>),
             ],
             filter.GetTypesToExclude()
         );

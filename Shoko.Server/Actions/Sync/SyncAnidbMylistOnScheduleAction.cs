@@ -1,7 +1,10 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Shoko.Abstractions.Actions;
-using Shoko.QueueProcessor.Abstractions;
-using Shoko.Server.Scheduling.Jobs.AniDB;
+using Shoko.Abstractions.Metadata.Anidb.Models;
+using Shoko.Abstractions.Metadata.Anidb.Services;
+using Shoko.Abstractions.ScheduledActions;
 
 namespace Shoko.Server.Actions;
 
@@ -9,16 +12,23 @@ namespace Shoko.Server.Actions;
 ///   Sync the AniDB MyList with the local collection, as the MyList settings say.
 ///   <see cref="SyncAnidbMylistAction"/> is the form a person runs by hand.
 /// </summary>
-/// <param name="scheduler">The queue.</param>
-public sealed class SyncAnidbMylistOnScheduleAction(IQueueScheduler scheduler) : QueueJobScheduledAction<SyncAniDBMylistRecurringJob>(scheduler)
+/// <remarks>
+///   Queues the sync through <see cref="IMylistService.ScheduleSync(MylistSyncOptions, bool)"/>,
+///   which resolves the sync options against the settings up front.
+/// </remarks>
+/// <param name="mylistService">Queues the sync.</param>
+public sealed class SyncAnidbMylistOnScheduleAction(IMylistService mylistService) : IScheduledAction
 {
-    public override string Name => "Sync AniDB MyList";
+    public string Name => "Sync AniDB MyList";
 
-    public override string? Description => "Syncs the AniDB MyList with the local collection as the MyList settings say, reusing a MyList downloaded in the last few hours.";
+    public string? Description => "Syncs the AniDB MyList with the local collection as the MyList settings say, reusing a MyList downloaded in the last few hours.";
 
-    public override ActionCategory Category => ActionCategory.Sync;
+    public ActionCategory Category => ActionCategory.Sync;
 
-    public override TimeSpan? MinimumInterval => TimeSpan.FromHours(6);
+    public TimeSpan? MinimumInterval => TimeSpan.FromHours(6);
 
-    public override bool ScheduleCountsManualRuns => true;
+    public bool ScheduleCountsManualRuns => true;
+
+    public Task Execute(IProgress<decimal> progress, CancellationToken token)
+        => mylistService.ScheduleSync();
 }

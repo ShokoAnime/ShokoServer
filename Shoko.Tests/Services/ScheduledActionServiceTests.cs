@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -1533,15 +1534,22 @@ public sealed class ScheduledActionServiceTests : IDisposable
     private Guid AddPorted(IScheduledAction action)
         => _source.Add(action.DefaultTriggers, action.GetType(), action.MinimumInterval);
 
+    /// <summary>
+    /// An instance of an action to read its declarations from, which runs
+    /// nothing and so takes none of its services.
+    /// </summary>
+    private static TAction Probe<TAction>() where TAction : IScheduledAction
+        => (TAction)RuntimeHelpers.GetUninitializedObject(typeof(TAction));
+
     [Fact]
     public void CarriedOverFrequencies_BecomeTheTriggersOfTheRealPortedActions()
     {
         var scheduler = Mock.Of<IQueueScheduler>();
-        var calendar = AddPorted(new UpdateAnidbCalendarAction(scheduler));
-        var anime = AddPorted(new GetUpdatedAnidbAnimeAction(scheduler));
-        var files = AddPorted(new CheckAnidbFileUpdatesAction(scheduler));
+        var calendar = AddPorted(Probe<UpdateAnidbCalendarAction>());
+        var anime = AddPorted(Probe<GetUpdatedAnidbAnimeAction>());
+        var files = AddPorted(Probe<CheckAnidbFileUpdatesAction>());
         var notifications = AddPorted(new GetAnidbNotificationsAction(scheduler));
-        var mylist = AddPorted(new SyncAnidbMylistOnScheduleAction(scheduler));
+        var mylist = AddPorted(Probe<SyncAnidbMylistOnScheduleAction>());
         var plugins = AddPorted(new CheckPluginUpdatesAction(scheduler));
         var path = SettingsMigrations.UpdateFrequencyCarryOverPath(_dataPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -1686,7 +1694,7 @@ public sealed class ScheduledActionServiceTests : IDisposable
         var import = LegacyScheduledActions.ImportActionTypes.ToDictionary(
             type => type,
             type => type == typeof(CheckAnidbFileUpdatesAction)
-                ? AddPorted(new CheckAnidbFileUpdatesAction(Mock.Of<IQueueScheduler>()))
+                ? AddPorted(Probe<CheckAnidbFileUpdatesAction>())
                 : _source.Add([], type)
         );
         return (import, _source.Add([], typeof(ScanDropFoldersAction)));

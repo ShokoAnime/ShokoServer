@@ -24,6 +24,7 @@ using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor;
 using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Scheduling;
+using Shoko.Server.Actions;
 using Shoko.Server.API.v2.Models.common;
 using Shoko.Server.API.v2.Models.core;
 using Shoko.Server.API.v2.Models.legacy;
@@ -294,7 +295,7 @@ public class Common : BaseController
     [HttpGet("medainfo_update")]
     public async Task<ActionResult> UpdateMediaInfo()
     {
-        await _scheduler.StartJob<MediaInfoAllFilesJob>();
+        await LegacyScheduledActions.Invoke<UpdateAllMediaInfoAction>(_scheduledActions);
         return Ok();
     }
 
@@ -1685,7 +1686,7 @@ public class Common : BaseController
     {
         try
         {
-            await _scheduler.StartJob<GetAniDBCalendarJob>();
+            await LegacyScheduledActions.Invoke<UpdateAnidbCalendarAction>(_scheduledActions);
             return Ok();
         }
         catch (Exception ex)
