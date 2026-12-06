@@ -694,7 +694,8 @@ public class VideoHashingService(
         }
 
         var settings = settingsProvider.GetSettings();
-        var shouldRelocate = !isNewVideo && video.ReleaseInfo is not null && !useExistingHashes && settings.Plugins.Renamer.RelocateOnImport && (
+        // An ignored video is not searched for or moved, as folder scans leave it alone.
+        var shouldRelocate = !video.IsIgnored && !isNewVideo && video.ReleaseInfo is not null && !useExistingHashes && settings.Plugins.Renamer.RelocateOnImport && (
             folder.DropFolderType.HasFlag(DropFolderType.Source) ||
             (folder.DropFolderType.HasFlag(DropFolderType.Destination) && settings.Plugins.Renamer.AllowRelocationInsideDestinationOnImport)
         );
@@ -702,7 +703,7 @@ public class VideoHashingService(
             await relocationService.ScheduleAutoRelocationForVideoFile(videoLocation).ConfigureAwait(false);
 
         // Add the process file job if we're not forcefully re-hashing the file.
-        if (!skipFindRelease && (useExistingHashes || video.ReleaseInfo is null))
+        if (!skipFindRelease && !video.IsIgnored && (useExistingHashes || video.ReleaseInfo is null))
             await videoReleaseService.ScheduleFindReleaseForVideo(video, force: !useExistingHashes, skipEvents: skipEvents).ConfigureAwait(false);
 
         return new()

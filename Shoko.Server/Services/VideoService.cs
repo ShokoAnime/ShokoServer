@@ -532,6 +532,13 @@ public class VideoService : IVideoService
             return;
         }
 
+        // An ignored video is not searched for or moved; its new locations are still saved above.
+        if (video.IsIgnored)
+        {
+            _logger.LogTrace("Found ignored video file, not searching for a release or relocating it: {Path} (ED2K={ED2K}, Size={Size})", absolutePath, video.Hash, video.FileSize);
+            return;
+        }
+
         if (shouldRelocate)
         {
             _logger.LogTrace("Scheduling video relocation for: {Path}", absolutePath);
