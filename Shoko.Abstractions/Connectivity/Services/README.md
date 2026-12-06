@@ -13,7 +13,7 @@ public class MyJob(IConnectivityService connectivityService) { }
 ## Most plugins should not call it
 
 Mark a queue job `[NetworkRequired]` instead: the queue holds it back until
-`NetworkAvailability` reaches `PartialInternet` or better, so it never takes a
+`NetworkAvailability` reaches `LocalOnly` or better, so it never takes a
 worker slot just to bail. Read the service yourself only for work outside the
 queue: a timer of your own, a controller, an event handler.
 
@@ -28,15 +28,21 @@ than matching each member.
 |---|---|
 | `NoInterfaces` | No network interfaces at all. |
 | `NoGateways` | Interfaces, but no usable local gateway. |
-| `LocalOnly` | A gateway was found. The LAN works; the internet was not reached. |
-| `PartialInternet` | Some of the WAN probes answered. |
+| `LocalOnly` | A gateway was found. The LAN works; no WAN request was made to prove more. |
+| `PartialInternet` | Some of the configured WAN monitors answered. |
 | `Internet` | All of them did. |
 
-`PartialInternet` is the threshold core uses, and usually the right one: with
-`Internet`, a single blocked probe host stops your plugin.
+The server ships **no** WAN monitors: by default its verdict never claims more
+than `LocalOnly`, and it opens no connection for status. `PartialInternet` and
+`Internet` only ever appear once the admin has added monitors.
+
+`LocalOnly` is the threshold core uses: a gateway is the strongest answer the
+default posture can give. Treat it the same way. Work that must reach a
+specific service should gate on that service's own state (suspensions,
+`ProviderAvailability`) rather than on this verdict.
 
 ```csharp
-if (connectivityService.NetworkAvailability < NetworkAvailability.PartialInternet)
+if (connectivityService.NetworkAvailability < NetworkAvailability.LocalOnly)
     return;
 ```
 
@@ -48,17 +54,17 @@ if (connectivityService.NetworkAvailability < NetworkAvailability.PartialInterne
 |---|---|
 | `NetworkAvailability` | The last known state. A cached value, not a live probe. |
 | `LastChangedAt` | When it last changed. Local time, not UTC. |
-| `CheckAvailability()` | Probes now and returns the updated state. |
+| `CheckAvailability()` | Re-measures now and returns the updated state. |
 | `NetworkAvailabilityChanged` | Fires only on an actual change, carrying the new value and the timestamp. |
 
-The state is refreshed by the "Check Network Availability" scheduled action,
-by default at startup, every 30 minutes and whenever the queue is cleared (the
-admin can change its triggers).
-Between runs the property is the last answer.
+The state is measured once at startup, and again whenever the OS reports a
+change to any interface or address (`NetworkChange.NetworkAddressChanged`).
+Between those the property is the last answer. An admin can also ask for a
+re-measure through the connectivity check route.
 
-`CheckAvailability()` makes real HTTP requests, five seconds' timeout each, so
-call it only when you have reason to believe the answer is stale. It never
-throws: a failure is logged and reported as `NoInterfaces`.
+`CheckAvailability()` reads the local interfaces, which is free, and only
+makes HTTP requests, five seconds' timeout each, when monitors are
+configured. It never throws: a failure is logged and the last answer is kept.
 
 `NetworkAvailabilityChanged` is dispatched on a background task, with **`sender`
 `null`**, and only on transitions. Read `NetworkAvailability` once when you
@@ -67,9 +73,9 @@ subscribe rather than waiting for an initial event:
 ```csharp
 public MyService(IConnectivityService connectivityService)
 {
-    _isOnline = connectivityService.NetworkAvailability >= NetworkAvailability.PartialInternet;
+    _isOnline = connectivityService.NetworkAvailability >= NetworkAvailability.LocalOnly;
     connectivityService.NetworkAvailabilityChanged += (_, e)
-        => _isOnline = e.NetworkAvailability >= NetworkAvailability.PartialInternet;
+        => _isOnline = e.NetworkAvailability >= NetworkAvailability.LocalOnly;
 }
 ```
 
@@ -77,16 +83,21 @@ public MyService(IConnectivityService connectivityService)
 
 ## Monitor definitions
 
-The WAN check requests a list of endpoints. The defaults are CloudFlare
-(`HEAD https://1.1.1.1/`), Mozilla's captive portal endpoint (`HEAD`) and
-WeChat (`GET`), the last for networks where the first two are unreachable.
+The WAN check requests a list of endpoints. **The list is empty by default**:
+the server ships none, so a default install makes no connection for status.
+An admin who wants a WAN verdict sets their own in
+`Connectivity.MonitorDefinitions` of the server settings file, ideally
+endpoints of their own infrastructure; the verdict then says
+`PartialInternet` or `Internet` depending on how many answer. There is no API
+or web UI for monitors yet; the service methods below exist for plugin code
+that knows it needs one.
 
 `GetMonitorDefinitions()` lists them, `AddMonitorDefinition(MonitorDefinitionData)`
 adds one and `RemoveMonitorDefinition(name)` removes one by name,
 case-insensitively; both persist the list to the server settings.
 
-A plugin may add a monitor when the defaults do not prove its own service is
-reachable, but:
+A plugin may add a monitor when nothing proves its own service is reachable,
+but:
 
 - **It changes a global, user-visible setting** that survives your plugin being
   uninstalled. Remove it when you no longer need it.
