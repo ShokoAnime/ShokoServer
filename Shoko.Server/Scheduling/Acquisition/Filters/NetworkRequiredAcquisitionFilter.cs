@@ -35,8 +35,9 @@ public class NetworkRequiredAcquisitionFilter : IAcquisitionFilter
 
     private void OnNetworkAvailabilityChanged(object? sender, EventArgs e) => StateChanged?.Invoke(null, EventArgs.Empty);
 
+    // LocalOnly: the default verdict never claims WAN reachability.
     public IEnumerable<Type> GetTypesToExclude() =>
-        _connectivityService.NetworkAvailability >= NetworkAvailability.PartialInternet ? [] : _types;
+        _connectivityService.NetworkAvailability >= NetworkAvailability.LocalOnly ? [] : _types;
 
     public event EventHandler? StateChanged;
 }
