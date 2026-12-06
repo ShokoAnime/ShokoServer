@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.8",
+      "tag": "v6.0.2-dev.8",
+      "commit": "2cbd50f8c20c159664a6d7833bf3ee3a4e8a2e41",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.8/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-06T13:22:16Z",
+      "releaseNotes": "\n`fix`: **Shut down the tray app on an OS close request** ([#1484](https://github.com/ShokoAnime/ShokoServer/pull/1484)):\n\nThe Windows installer relies on Inno Setup's Restart Manager to close the running server and free the files in use. The Restart Manager asks the app to close with a session-end request, which the tray app did not handle: only the tray icon went away while `ShokoServer.exe` (the server runs in the same process) kept running and locking files, and the installer popup listed nothing useful.\n\n- Handle `ShutdownRequested` on the desktop lifetime by running `DispatchShutdown`, the same path as the tray's Exit item, so the queue is flushed.\n- Make `DispatchShutdown` ignore repeated calls.\n\n- Gave `ShokoServer.exe` a file description (`AssemblyTitle`), which was empty and left the installer popup's row blank.\n"
+    },
+    {
       "version": "6.0.2.7",
       "tag": "v6.0.2-dev.7",
       "commit": "6739f94236019b3bce8377bcaf12fe0d4f18d15f",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.619/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-23T00:47:05Z",
       "releaseNotes": "\n`fix` (`api`): **Settle the served APIs only once the web UIs are known**:\n\n- Registering the controllers as services asked for them while the web host was built, which settled the APIs from the settings before any web UI could ask for one\n- Before they are settled, every core controller is found and nothing is settled; a plugin reading `RunningApis` meanwhile gets what the settings say\n\n`refactor` (`api`): **Turn the core APIs on and off without a restart**:\n\n- A saved change to `EnableAPIv2`/`EnableAPIv3` applies at once: `ServedApis.Change` raises `Changed`, and `ServedApisChangeProvider` has MVC rebuild its routes\n- The core's Swagger documents and the Swagger UI's list follow the APIs served\n- `SHOKO_API_V2_ENABLED`/`SHOKO_API_V3_ENABLED` set the APIs at each start but may be overridden while the server runs\n- Removed `ISystemService.ApisOnNextStart`, `CoreApiChangeRefusal.SetByEnvironment` and the web UI pick's refusal of an API an environment variable turned off\n\n`feat` (`abstractions`): **List directories without a stat per entry, and say when a listing fails**:\n\n- On Linux and macOS each entry's kind comes from `readdir_r`'s `d_type`, with a stat only through links and an lstat only where the file system gives no kind; no existence check before a listing\n- `FileSystemListingOptions.ThrowOnError` throws for a missing or unreadable directory instead of leaving it out\n- `IFileSystem.ReadSymbolicLink` reads a link's target as stored\n- `CreateSymbolicLink` takes the link's kind, and then looks nothing up and allows a missing target\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.140**.\n\n`fix` (`queue`): **Let a direct release search pass a queue held by hand**:\n\n- Added `IQueueScheduler.IsJobTypeBlockedByFilters`, the acquisition filters without the holds set by hand\n- A release search or preview run directly, which never touches the queue, only respects the filters, and a release search is queued while the queue is held, waiting with it\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.0-alpha.18`**.\n\n`fix` (`plugin`): **Name a changed interface member instead of missing dependencies**:\n\n- A plugin type that no longer implements a member of an interface it declares, as when the member's signature changed, is reported as built for another version, naming the type and the member\n\n`fix` (`release`): **Pass by a provider whose source is down in a direct search**:\n\n- A provider throwing `MetadataProviderUnavailableException` no longer fails the whole search: the next provider is asked, and the exception is answered only when none matched\n- Documented that a provider whose source is down throws it rather than returning no match\n\n`chore`: **Sort usings**.\n"
-    },
-    {
-      "version": "6.0.0.618",
-      "tag": "v6.0.0-dev.618",
-      "commit": "31f99c1d43551cee07816563303996920bd8b6a8",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.618/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-22T20:38:14Z",
-      "releaseNotes": "\n`fix` (`tests`): **Let the remaining plugin and relocation tests pass on Windows**:\n\n- The shared-contract test reads the plugin without its provider from a folder of its own, as Windows keeps the read contract locked\n- The relocation test expects the source path in the resolved form the service now looks for\n"
     }
   ]
 }
