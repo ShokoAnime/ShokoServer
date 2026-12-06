@@ -13,11 +13,11 @@ public class UserServiceApiTokenLookupTests
     public async Task AKnownTokenIsFoundWithItsUser()
     {
         var harness = new UserServiceApiTokenEventTests.Harness();
-        var token = await harness.Service.GenerateApiTokenForUser(harness.Users[0], "jellyfin-web");
+        var token = await harness.Service.GenerateApiTokenForUser(harness.Users[0], "media-player");
 
         var found = harness.Service.GetApiToken(token.Token);
 
-        Assert.Equal((token.Token, "jellyfin-web", 1), (found?.Token, found?.Device, found?.User.LocalID));
+        Assert.Equal((token.Token, "media-player", 1), (found?.Token, found?.Device, found?.User.LocalID));
         Assert.Null(harness.Service.GetApiToken(Guid.NewGuid().ToString()));
         Assert.Null(harness.Service.GetApiToken("not a token"));
     }
@@ -26,7 +26,7 @@ public class UserServiceApiTokenLookupTests
     public async Task RecordingAUseWritesWhenItWasLastUsed()
     {
         var harness = new UserServiceApiTokenEventTests.Harness();
-        var token = await harness.Service.GenerateApiTokenForUser(harness.Users[0], "jellyfin-web");
+        var token = await harness.Service.GenerateApiTokenForUser(harness.Users[0], "media-player");
         var before = DateTime.UtcNow.AddSeconds(-1);
         Assert.Null(harness.Service.GetApiToken(token.Token)?.LastUsedAt);
 

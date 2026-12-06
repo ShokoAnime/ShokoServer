@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using NHibernate;
 using Shoko.Server.Databases;
 using Shoko.Server.Models.Internal;
 using Shoko.Server.Models.Shoko;
+using Shoko.Server.Telemetry.Database;
 using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Repositories.Cached;
@@ -59,31 +61,47 @@ public class AuthTokensRepository(DatabaseFactory databaseFactory, ILogger<AuthT
         if (!IsUseDue(token.LastUsedAt, now))
             return;
 
-        // Set before saving, so the requests arriving meanwhile see it and do not write again.
-        token.LastUsedAt = now;
-        PersistUseInBackground(token);
+        PersistUseInBackground(token, now);
     }
 
     /// <summary>
-    ///   Saves the recorded use in the background. A held write lock then never
+    ///   Patches the use onto the cached token, then writes it in the
+    ///   background. A held write lock then never
     ///   holds the request that used the token: the call is system bookkeeping
     ///   the caller's actor must not ride along on, and a write that is lost to
     ///   a failure or a shutdown only leaves the last use a few minutes stale,
-    ///   for the next use of the token to rewrite.
+    ///   for the next use of the token to rewrite. Only the column is updated
+    ///   and the cache is left alone, so a token removed in the meantime stays
+    ///   removed.
     /// </summary>
-    private void PersistUseInBackground(AuthTokens token)
+    /// <param name="token">The cached token.</param>
+    /// <param name="lastUsedAt">When it was used.</param>
+    private void PersistUseInBackground(AuthTokens token, DateTime lastUsedAt)
     {
+        // Patched first, so the requests arriving meanwhile see it and do not write again.
+        token.LastUsedAt = lastUsedAt;
+
         using var __ = DetachedFlow.Suppress();
-        
+
+        var (authID, userID) = (token.AuthID, token.UserID);
         _ = Task.Run(() =>
         {
+            var span = DatabaseTelemetry.StartRepositorySpan("save", nameof(AuthTokens), 1);
             try
             {
-                Save(token);
+                using var session = _databaseFactory.SessionFactory.OpenSession();
+                using var transaction = session.BeginTransaction();
+                session.CreateQuery($"update {nameof(AuthTokens)} set {nameof(AuthTokens.LastUsedAt)} = :lastUsedAt where {nameof(AuthTokens.AuthID)} = :authID")
+                    .SetParameter("lastUsedAt", lastUsedAt, NHibernateUtil.DateTime)
+                    .SetParameter("authID", authID)
+                    .ExecuteUpdate();
+                transaction.Commit();
+                DatabaseTelemetry.FinishRepositorySpan(span);
             }
             catch (Exception ex)
             {
-                logger.LogDebug(ex, "Could not record the use of an API token. (User={UserID})", token.UserID);
+                DatabaseTelemetry.FinishRepositorySpan(span, ex);
+                logger.LogDebug(ex, "Could not record the use of an API token. (User={UserID})", userID);
             }
         });
     }
