@@ -8,6 +8,7 @@ using Shoko.Abstractions.Metadata.Anidb.Enums;
 using Shoko.Abstractions.Metadata.Anidb.Services;
 using Shoko.Abstractions.ScheduledActions;
 using Shoko.Abstractions.Utilities;
+using Shoko.QueueProcessor.Abstractions;
 using Shoko.QueueProcessor.Concurrency;
 using Shoko.Server.Providers.AniDB.Interfaces;
 using Shoko.Server.Providers.AniDB.UDP.Info;
@@ -35,6 +36,7 @@ namespace Shoko.Server.Actions;
 /// <param name="animeSeries">The series.</param>
 [AniDBUdpRateLimited]
 [DisallowConcurrencyGroup(ConcurrencyGroups.AniDB_UDP)]
+[JobPriority(Default = 30, Prioritized = 80)]
 public sealed class UpdateAnidbCalendarAction(
     IRequestFactory requestFactory,
     IAnidbService anidbService,

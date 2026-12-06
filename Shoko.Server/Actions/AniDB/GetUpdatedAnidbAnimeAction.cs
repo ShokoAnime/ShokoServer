@@ -47,6 +47,7 @@ namespace Shoko.Server.Actions;
 /// <param name="logger">Logs what was queued.</param>
 [AniDBUdpRateLimited]
 [DisallowConcurrencyGroup(ConcurrencyGroups.AniDB_UDP)]
+[JobPriority(Default = 30, Prioritized = 80)]
 public sealed class GetUpdatedAnidbAnimeAction(
     IRequestFactory requestFactory,
     IAnidbService anidbService,
