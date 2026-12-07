@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.15",
+      "tag": "v6.0.2-dev.15",
+      "commit": "f64a2562286b3fc076a8466e1c652f2bc0ff0c7e",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.15/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-07T09:09:51Z",
+      "releaseNotes": "\n`fix` (`api`): **Answer a bad episode range in `LinkFromSeries` with a validation problem**:\n\n- The range error messages name the field as `{VariableName}`, which `string.Format` refused, so any bad `RangeStart` or `RangeEnd` answered `500`\n\n`fix` (`auth`): **Keep line breaks in a username out of the log**:\n\n- Failed and throttled sign-ins logged the username as given, so one with a line break could forge log entries\n- Moved `ForLog` from `PluginPackageManager` to `LogText` to share it\n\n`fix` (`users`): **Refuse a username with control characters or longer than 100 characters**:\n\n- A username set or changed may not hold control characters or line breaks, and may not be longer than the 100 characters MySQL and SQL Server store\n\n`fix` (`api`): **Answer a refused username with a validation error on every user route**:\n\n- APIv2's `user/create` let the user service's validation errors through as a `500`; it now answers `400` with their messages\n- APIv3's user bodies give the username's 100-character limit in the schema and name its rules\n\n`fix` (`auth`): **Refuse a sign-in with a username no user can have before looking it up**:\n\n- A username longer than 100 characters or holding control characters or line breaks is refused at once, without a lookup or a lockout entry of its own; the attempt still counts against the client\n\n`docs` (`abstractions`): **Give the username and password rules**:\n\n- The `IUserService` README and `UserUpdate` say a username is at most 100 characters without control characters or line breaks, and a password at most 1024\n"
+    },
+    {
       "version": "6.0.2.14",
       "tag": "v6.0.2-dev.14",
       "commit": "f50088a856665cc9507c9bb25b5120dead0545be",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.1/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-28T10:22:41Z",
       "releaseNotes": "\n`fix` (`plugin`): **Pass over loose libraries that reference the abstractions**:\n\n- A DLL in the plugins folder that references `Shoko.Abstractions` but defines no `IPlugin`, such as a plugin's own library placed beside it, was failed as an incompatible plugin when its types could not be read, and got a `Plugins.EnabledPlugins` entry\n- The scan now reads the DLL's metadata for an `IPlugin`, `IPlugin<TConfiguration>` or legacy `IPlugin` implementation first (`DefinesPluginType`), and only fails a DLL that defines one\n\n`fix` (`abstractions`): **Return every date in UTC**:\n\n- Kept local time in the database and converted in the implementations, through one shared `DateTimeKinds` helper (`FromLocalColumn`, `FromUtcColumn`, `ToLocalColumn`) replacing five `ToUtc` copies\n- Gave raw local and UTC members, the `Metadata_*` rows' among them, conversions of their own, and AniDB's update days `SpecifyKind(Utc)`\n- Switched the direct `SaveReleaseForVideo` match attempt to `DateTime.Now`, and converted between the image cross-references' local times and the images' UTC ones\n- Converted `LastUpdatedAt` of the user data updates, `IReleaseInfo.CreatedAt` and `EpisodeAiringData` times on the way in\n- APIv3 now gives UTC instants where it passed these values through\n\n`fix` (`db`): **Read every stored AniDB file source when moving to releases**:\n\n- `MoveAnidbFileDataToReleaseInfoFormat` parsed `AniDB_File.File_Source` with `Enum.Parse`, so a row holding AniDB's own spelling (`HD-DVD`, `Blu-ray`, `www`, `LD`), as older versions stored it, stopped the upgrade from v5\n- `ParseLegacyFileSource` now reads both spellings, ignoring case and punctuation, and anything else as unknown\n- The fix skips hash digests a run that failed later has saved already, so running it again adds no duplicates\n"
-    },
-    {
-      "version": "6.0.0.625",
-      "tag": "v6.0.0-dev.625",
-      "commit": "a2ebee4636b202f06d7c2abc6d369bc3f87c6a76",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.625/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-26T21:14:20Z",
-      "releaseNotes": "\n`feat` (`abstractions`): **Expose the season calendar's bounds**:\n\n- Added two `IAiringCalendarService.GetSeasonBounds` overloads returning `SeasonBounds`: the season a day falls in, and a given season\n- With a type, a season starts by that type's lead-in, as the calendar files entries; without one, it is the calendar quarter\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.0-alpha.144**.\n"
     }
   ]
 }
