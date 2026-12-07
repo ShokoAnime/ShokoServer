@@ -1916,11 +1916,11 @@ public class FileController(
 
         var (rangeStart, startType, startErrorMessage) = ModelHelper.GetEpisodeNumberAndTypeFromInput(body.RangeStart);
         if (!string.IsNullOrEmpty(startErrorMessage))
-            ModelState.AddModelError(nameof(body.RangeStart), string.Format(startErrorMessage, nameof(body.RangeStart)));
+            ModelState.AddModelError(nameof(body.RangeStart), startErrorMessage.Replace("{VariableName}", nameof(body.RangeStart)));
 
         var (rangeEnd, endType, endErrorMessage) = ModelHelper.GetEpisodeNumberAndTypeFromInput(body.RangeEnd);
         if (!string.IsNullOrEmpty(endErrorMessage))
-            ModelState.AddModelError(nameof(body.RangeEnd), string.Format(endErrorMessage, nameof(body.RangeEnd)));
+            ModelState.AddModelError(nameof(body.RangeEnd), endErrorMessage.Replace("{VariableName}", nameof(body.RangeEnd)));
 
         if (startType != endType)
             ModelState.AddModelError(nameof(body.RangeEnd), "Unable to use different episode types in the `RangeStart` and `RangeEnd`.");
@@ -2032,7 +2032,7 @@ public class FileController(
 
         var (rangeStart, startType, startErrorMessage) = ModelHelper.GetEpisodeNumberAndTypeFromInput(body.RangeStart);
         if (!string.IsNullOrEmpty(startErrorMessage))
-            ModelState.AddModelError(nameof(body.RangeStart), string.Format(startErrorMessage, nameof(body.RangeStart)));
+            ModelState.AddModelError(nameof(body.RangeStart), startErrorMessage.Replace("{VariableName}", nameof(body.RangeStart)));
 
         if (!ModelState.IsValid)
             return ValidationProblem(ModelState);
