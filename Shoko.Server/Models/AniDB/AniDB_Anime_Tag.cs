@@ -31,7 +31,7 @@ public class AniDB_Anime_Tag
     /// </summary>
     public int Weight { get; set; }
 
-    public AniDB_Anime? Anime => RepoFactory.AniDB_Anime.GetByID(AnimeID);
+    public AniDB_Anime? Anime => RepoFactory.AniDB_Anime.GetByAnimeID(AnimeID);
 
     public AniDB_Tag? Tag => RepoFactory.AniDB_Tag.GetByTagID(TagID);
 }

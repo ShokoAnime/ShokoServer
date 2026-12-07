@@ -25,9 +25,9 @@ public class AniDB_Anime_Similar : ISuggestedMetadata<IAnidbAnime, ISeries>
 
     #region ISuggestedMetadata<IAnidbAnime, ISeries> Implementation
 
-    IAnidbAnime? ISuggestedMetadata<IAnidbAnime, ISeries>.Base => RepoFactory.AniDB_Anime.GetByID(AnimeID);
+    IAnidbAnime? ISuggestedMetadata<IAnidbAnime, ISeries>.Base => RepoFactory.AniDB_Anime.GetByAnimeID(AnimeID);
 
-    ISeries? ISuggestedMetadata<IAnidbAnime, ISeries>.Suggested => RepoFactory.AniDB_Anime.GetByID(SimilarAnimeID);
+    ISeries? ISuggestedMetadata<IAnidbAnime, ISeries>.Suggested => RepoFactory.AniDB_Anime.GetByAnimeID(SimilarAnimeID);
 
     #endregion
 
@@ -37,9 +37,9 @@ public class AniDB_Anime_Similar : ISuggestedMetadata<IAnidbAnime, ISeries>
 
     MetadataGuid ISuggestedMetadata.SuggestedID => new(MetadataSource.AniDB, MetadataEntityType.Series, SimilarAnimeID.ToString());
 
-    IMetadata? ISuggestedMetadata.Base => RepoFactory.AniDB_Anime.GetByID(AnimeID);
+    IMetadata? ISuggestedMetadata.Base => RepoFactory.AniDB_Anime.GetByAnimeID(AnimeID);
 
-    IMetadata? ISuggestedMetadata.Suggested => RepoFactory.AniDB_Anime.GetByID(SimilarAnimeID);
+    IMetadata? ISuggestedMetadata.Suggested => RepoFactory.AniDB_Anime.GetByAnimeID(SimilarAnimeID);
 
     // AniDB's similar anime are user-voted similarities, not "watch this next"
     // suggestions.
