@@ -121,6 +121,33 @@ public static class SeriesSearch
         }
     }
 
+    /// <summary>
+    ///   The title languages every title search indexes, beside those of the
+    ///   series title language order: unknown, English, romaji, and Japanese,
+    ///   Korean and Chinese with pinyin, so a title can be found in its own
+    ///   script whatever language the titles are shown in.
+    /// </summary>
+    internal static readonly IReadOnlySet<TitleLanguage> BaseSearchLanguages = new HashSet<TitleLanguage>
+    {
+        TitleLanguage.Unknown, TitleLanguage.English, TitleLanguage.Japanese,
+        TitleLanguage.Romaji, TitleLanguage.Korean, TitleLanguage.Chinese,
+        TitleLanguage.ChineseSimplified, TitleLanguage.ChineseTraditional, TitleLanguage.Pinyin,
+    };
+
+    /// <summary>
+    ///   The title languages a title search indexes: the
+    ///   <see cref="BaseSearchLanguages"/> and those of the series title
+    ///   language order.
+    /// </summary>
+    /// <returns>The languages.</returns>
+    internal static HashSet<TitleLanguage> GetSearchLanguages()
+    {
+        var languages = new HashSet<TitleLanguage>(BaseSearchLanguages);
+        foreach (var languageCode in ISettingsProvider.Instance.GetSettings().Language.SeriesTitleLanguageOrder)
+            languages.Add(languageCode.GetTitleLanguage());
+        return languages;
+    }
+
     internal static bool IsLatinScript(string input)
     {
         foreach (var c in input)
@@ -732,13 +759,11 @@ public static class SeriesSearch
 
     private static Func<AnimeSeries, IEnumerable<string>> CreateSeriesTitleDelegate()
     {
-        var settings = ISettingsProvider.Instance.GetSettings();
-        var languages = new HashSet<string> { "en", "x-jat" };
-        languages.UnionWith(settings.Language.SeriesTitleLanguageOrder);
+        var languages = GetSearchLanguages();
         IReadOnlyList<string> TitlesOf(AnimeSeries series)
             => [
                 .. (series.AniDB_Anime?.Titles ?? [])
-                    .Where(title => title.Type is TitleType.Main || languages.Contains(title.LanguageCode))
+                    .Where(title => title.Type is TitleType.Main || languages.Contains(title.Language))
                     .Select(title => title.Value)
                     .Append(series.Title)
                     .Distinct(),

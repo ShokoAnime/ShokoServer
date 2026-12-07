@@ -14,19 +14,12 @@ using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
-using Shoko.Server.Settings;
+using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Filters;
 
 public sealed class FilterableAnimeSeries(AnimeSeries series, DateTime now) : IFilterableInfo
 {
-    private static readonly HashSet<TitleLanguage> s_basePreferredLanguages =
-    [
-        TitleLanguage.Unknown, TitleLanguage.English, TitleLanguage.Japanese,
-        TitleLanguage.Romaji, TitleLanguage.Korean, TitleLanguage.Chinese,
-        TitleLanguage.ChineseSimplified, TitleLanguage.ChineseTraditional, TitleLanguage.Pinyin,
-    ];
-
     private readonly AniDB_Anime? _anime = series.AniDB_Anime;
 
     private IReadOnlyList<VideoLocal>? _videoLocals;
@@ -43,14 +36,6 @@ public sealed class FilterableAnimeSeries(AnimeSeries series, DateTime now) : IF
     private IReadOnlyList<AniDB_Anime_Character_Creator>? _charCreatorRefs;
     private IReadOnlyList<AniDB_Anime_Character_Creator> CharacterCreatorRefs =>
         _charCreatorRefs ??= RepoFactory.AniDB_Anime_Character_Creator.GetByAnimeID(series.AniDB_ID);
-
-    private static HashSet<TitleLanguage> BuildPreferredLanguageSet()
-    {
-        var result = new HashSet<TitleLanguage>(s_basePreferredLanguages);
-        foreach (var langCode in ISettingsProvider.Instance.GetSettings().Language.SeriesTitleLanguageOrder)
-            result.Add(langCode.GetTitleLanguage());
-        return result;
-    }
 
     public string Name => series.Title;
 
@@ -72,7 +57,7 @@ public sealed class FilterableAnimeSeries(AnimeSeries series, DateTime now) : IF
     public IReadOnlySet<string> PreferredNames
         => Remembered(TextMemoSlot.FilterPreferredNames, () =>
         {
-            var langs = BuildPreferredLanguageSet();
+            var langs = SeriesSearch.GetSearchLanguages();
             var titles = series.Titles
                 .Where(t => langs.Contains(t.Language) && (t.Language != TitleLanguage.Unknown || t.Source.IsCore))
                 .Select(t => t.Value)

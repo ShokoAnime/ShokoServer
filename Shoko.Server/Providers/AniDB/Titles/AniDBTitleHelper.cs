@@ -110,15 +110,12 @@ public class AniDBTitleHelper(ISettingsProvider settingsProvider, IApplicationPa
         if (_cache == null)
             return;
 
-        var languages = new HashSet<string>(settingsProvider.GetSettings().Language.SeriesTitleLanguageOrder) { "en", "x-jat" };
+        var languages = SeriesSearch.GetSearchLanguages();
         var idx = new FuzzySearchIndex<ResponseAniDBTitles.Anime>();
         idx.Build(
             _cache.AnimeList,
             anime => anime.Titles
-                .Where(t => t.TitleType == TitleType.Main
-                         || t.Language == TitleLanguage.English
-                         || t.Language == TitleLanguage.Romaji
-                         || languages.Contains(t.LanguageCode))
+                .Where(t => t.TitleType == TitleType.Main || languages.Contains(t.Language))
                 .Select(t => t.Title)
         );
         _titleIndex = idx;

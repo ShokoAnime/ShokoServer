@@ -14,7 +14,7 @@ using Shoko.Server.Models.Shoko;
 using Shoko.Server.Models.Shoko.Embedded;
 using Shoko.Server.Repositories;
 using Shoko.Server.Services;
-using Shoko.Server.Settings;
+using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Filters;
 
@@ -31,13 +31,6 @@ public sealed class FilterableAnimeGroup(AnimeGroup group, DateTime now, AnimeGr
     // Only kept when it differs from the group as everyone sees it.
     private readonly AnimeGroupView? _view = view is { IsPersonal: true } ? view : null;
 
-    private static readonly HashSet<TitleLanguage> s_basePreferredLanguages =
-    [
-        TitleLanguage.Unknown, TitleLanguage.English, TitleLanguage.Japanese,
-        TitleLanguage.Romaji, TitleLanguage.Korean, TitleLanguage.Chinese,
-        TitleLanguage.ChineseSimplified, TitleLanguage.ChineseTraditional, TitleLanguage.Pinyin,
-    ];
-
     private List<AnimeSeries>? _series;
     private List<AnimeSeries> AllSeries => _series ??= _view is null ? group.AllSeries : [.. _view.AllSeries];
 
@@ -48,14 +41,6 @@ public sealed class FilterableAnimeGroup(AnimeGroup group, DateTime now, AnimeGr
     private IReadOnlyList<VideoLocal>? _allVideoLocals;
     private IReadOnlyList<VideoLocal> AllVideoLocals => _allVideoLocals ??=
         AllSeries.SelectMany(s => s.VideoLocals).DistinctBy(a => a.VideoLocalID).ToList();
-
-    private static HashSet<TitleLanguage> BuildPreferredLanguageSet()
-    {
-        var result = new HashSet<TitleLanguage>(s_basePreferredLanguages);
-        foreach (var langCode in ISettingsProvider.Instance.GetSettings().Language.SeriesTitleLanguageOrder)
-            result.Add(langCode.GetTitleLanguage());
-        return result;
-    }
 
     private string GroupName => _view?.Name ?? group.GroupName;
 
@@ -81,7 +66,7 @@ public sealed class FilterableAnimeGroup(AnimeGroup group, DateTime now, AnimeGr
     public IReadOnlySet<string> PreferredNames
         => Remembered(TextMemoSlot.FilterPreferredNames, () =>
         {
-            var langs = BuildPreferredLanguageSet();
+            var langs = SeriesSearch.GetSearchLanguages();
             var result = new HashSet<string> { GroupName };
             result.UnionWith(AncestorNames);
             result.UnionWith(AllSeries.SelectMany(a =>
