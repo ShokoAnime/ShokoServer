@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using NLog;
 using Shoko.Abstractions.Core.Services;
+using Shoko.Abstractions.Exceptions;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Logging.Models;
 using Shoko.Abstractions.Logging.Services;
@@ -457,31 +458,38 @@ public class Core : BaseController
             .OrderBy(tag => tag.TagID)
             .Cast<IAnidbTag>()
             .ToList();
-        if (body.JMMUserID != 0)
+        try
         {
-            user = RepoFactory.ShokoUser.GetByID(body.JMMUserID);
-            if (user is null)
-                return APIStatus.NotFound();
+            if (body.JMMUserID != 0)
+            {
+                user = RepoFactory.ShokoUser.GetByID(body.JMMUserID);
+                if (user is null)
+                    return APIStatus.NotFound();
 
-            await service.UpdateUser(user, new()
+                await service.UpdateUser(user, new()
+                {
+                    Username = body.Username,
+                    Password = body.Password is not "**SECRET**" ? body.Password : null,
+                    IsAdmin = body.IsAdmin == 1,
+                    IsAnidbUser = body.IsAniDBUser == 1,
+                    RestrictedTags = tags,
+                });
+            }
+            else
             {
-                Username = body.Username,
-                Password = body.Password is not "**SECRET**" ? body.Password : null,
-                IsAdmin = body.IsAdmin == 1,
-                IsAnidbUser = body.IsAniDBUser == 1,
-                RestrictedTags = tags,
-            });
+                user = (ShokoUser)await service.CreateUser(new()
+                {
+                    Username = body.Username,
+                    Password = body.Password is not "**SECRET**" ? body.Password : string.Empty,
+                    IsAdmin = body.IsAdmin == 1,
+                    IsAnidbUser = body.IsAniDBUser == 1,
+                    RestrictedTags = tags,
+                }).ConfigureAwait(false);
+            }
         }
-        else
+        catch (GenericValidationException ex)
         {
-            user = (ShokoUser)await service.CreateUser(new()
-            {
-                Username = body.Username,
-                Password = body.Password is not "**SECRET**" ? body.Password : string.Empty,
-                IsAdmin = body.IsAdmin == 1,
-                IsAnidbUser = body.IsAniDBUser == 1,
-                RestrictedTags = tags,
-            }).ConfigureAwait(false);
+            return APIStatus.BadRequest(string.Join(" ", ex.ValidationErrors.SelectMany(pair => pair.Value)));
         }
 
         // Extra handling for things not exposed to the plugin API and

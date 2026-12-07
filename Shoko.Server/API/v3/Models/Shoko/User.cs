@@ -253,8 +253,11 @@ public class User
             }
 
             /// <summary>
-            /// The user's new name. Must not be empty or only white-spaces.
+            /// The user's new name. Must not be empty or only white-spaces,
+            /// hold control characters or line breaks, or be longer than 100
+            /// characters.
             /// </summary>
+            [MaxLength(100, ErrorMessage = "Username cannot be longer than 100 characters.")]
             public string? Username { get; set; }
 
             /// <summary>
