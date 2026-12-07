@@ -23,9 +23,13 @@ public sealed class PluginChangePlan
     public required IReadOnlyList<LocalPluginInfo> Targets { get; init; }
 
     /// <summary>
-    ///   The enabled plugins that depend on a target, required or optional.
-    ///   Carrying out the plan while there are any needs it to be forced; the
-    ///   <see cref="Entries"/> describe what happens then.
+    ///   For an uninstall, the enabled plugins uninstalled with the targets
+    ///   when forced: those requiring them that no remaining version of the
+    ///   plugin satisfies, as
+    ///   <see cref="IPluginDependencyResolver.GetUninstallCascade"/> finds
+    ///   them. For a disable, the enabled plugins that depend on the target,
+    ///   required or optional. Carrying out the plan while there are any needs
+    ///   it to be forced; the <see cref="Entries"/> describe what happens then.
     /// </summary>
     public required IReadOnlyList<LocalPluginInfo> Dependents { get; init; }
 

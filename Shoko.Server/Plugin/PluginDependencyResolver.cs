@@ -127,38 +127,7 @@ public class PluginDependencyResolver : IPluginDependencyResolver
             .ToList();
 
     public IReadOnlyList<LocalPluginInfo> GetUninstallCascade(LocalPluginInfo plugin)
-    {
-        var allPlugins = _pluginManager.GetPluginInfos()
-            .Where(p => p.IsActive && p.IsInstalled && p.ID != plugin.ID)
-            .ToList();
-
-        var cascade = new List<LocalPluginInfo>();
-        var visited = new HashSet<Guid>();
-        CollectDependents(plugin.ID, allPlugins, cascade, visited);
-        return cascade;
-    }
-
-    private void CollectDependents(
-        Guid pluginId,
-        IReadOnlyList<LocalPluginInfo> allPlugins,
-        List<LocalPluginInfo> cascade,
-        HashSet<Guid> visited)
-    {
-        foreach (var candidate in allPlugins)
-        {
-            if (visited.Contains(candidate.ID))
-                continue;
-
-            // A plugin that only optionally depends on it goes on without it.
-            if (candidate.Dependencies.Any(d => d.PluginID == pluginId && !d.IsOptional))
-            {
-                visited.Add(candidate.ID);
-                cascade.Add(candidate);
-                // Recurse: dependents of this dependent may also be affected
-                CollectDependents(candidate.ID, allPlugins, cascade, visited);
-            }
-        }
-    }
+        => PluginChangePlanner.FindUninstallCascade(_pluginManager.GetPluginInfos(), [plugin]);
 
     #endregion
 

@@ -214,27 +214,28 @@ public partial class PluginManager
             pluginInfo.UninstalledAt = DateTime.UtcNow;
             pluginInfo.IsEnabled = false;
 
+            // The enabled state, configuration and data are shared by every version, so they stay
+            // while another installed version uses them.
+            var otherVersionStays = _pluginTypes.Any(other => other != pluginInfo && other.ID == pluginInfo.ID && other.IsInstalled);
+            if (otherVersionStays && (purgeConfiguration || purgeData))
+                logger.LogInformation("Keeping the configuration and data of plugin \"{Name}\", as another installed version still uses them.", pluginInfo.Name);
+
             // Remove it from the enabled plugins dictionary.
             var dllName = Path.GetFileNameWithoutExtension(pluginInfo.DLLs[0]);
             var settings = ISettingsProvider.Instance.GetSettings();
-            if (settings.Plugins.EnabledPlugins.Remove(dllName))
+            if (!otherVersionStays && settings.Plugins.EnabledPlugins.Remove(dllName))
                 ISettingsProvider.Instance.SaveSettings(settings);
 
-            // Purge the databases and the cache if requested, once no other version is left to use
-            // them. The plugin is still running, so they go on the next start.
-            if (purgeData)
+            // Purge the databases and the cache if requested. The plugin is still running, so they
+            // go on the next start.
+            if (purgeData && !otherVersionStays)
             {
-                if (_pluginTypes.Any(other => other != pluginInfo && other.ID == pluginInfo.ID && other.IsInstalled))
-                    logger.LogInformation("Keeping the data of plugin \"{Name}\", as another installed version still uses it.", pluginInfo.Name);
-                else
-                {
-                    MarkPluginDataForRemoval(pluginInfo.ID);
-                    PluginDataPurged?.Invoke(this, pluginInfo.ID);
-                }
+                MarkPluginDataForRemoval(pluginInfo.ID);
+                PluginDataPurged?.Invoke(this, pluginInfo.ID);
             }
 
             // Purge configuration if requested.
-            if (purgeConfiguration)
+            if (purgeConfiguration && !otherVersionStays)
             {
                 // Remove the default plugin config directory if it exists.
                 var pluginConfigDir = PluginPathRules.GetConfigurationsPath(applicationPaths, pluginInfo.ID);

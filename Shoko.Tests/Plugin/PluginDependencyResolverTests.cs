@@ -45,6 +45,16 @@ public class PluginDependencyResolverTests
         => Assert.Equal([_required, _onRequired], Resolver().GetUninstallCascade(_plugins[0]).Select(plugin => plugin.ID).Order());
 
     [Fact]
+    public void UninstallingAVersion_WhileAnotherInRangeStays_TakesNothing()
+    {
+        var inactive = Local(_backend, isActive: false, []);
+        var resolver = new PluginDependencyResolver(Mock.Of<IPluginManager>(manager => manager.GetPluginInfos() == _plugins.Prepend(inactive).ToArray()));
+
+        Assert.Empty(resolver.GetUninstallCascade(inactive));
+        Assert.Empty(resolver.GetUninstallCascade(_plugins[0]));
+    }
+
+    [Fact]
     public void AnOptionalDependencyTheScanWithheld_IsNotResolved_AndSaysWhatIsMissing()
     {
         var unshared = new UnsharedDependency(_backend, DependencyState.MissingMembers, "missing members", ["method Backend.Thing.Do"]);

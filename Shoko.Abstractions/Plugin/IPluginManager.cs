@@ -329,7 +329,8 @@ public interface IPluginManager
     ///   The plugin info to uninstall.
     /// </param>
     /// <param name="purgeConfiguration">
-    ///   Whether to purge the plugin's configuration.
+    ///   Whether to purge the plugin's configuration, only when no other
+    ///   installed version of the plugin is left to use it.
     /// </param>
     /// <param name="purgeData">
     ///   Whether to also remove the plugin's databases and cache, the folders

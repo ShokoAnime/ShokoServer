@@ -75,14 +75,18 @@ public interface IPluginDependencyResolver
 
     /// <summary>
     ///   Compute the set of plugins that would be affected by uninstalling
-    ///   <paramref name="plugin"/>. Includes direct dependents and transitive
-    ///   dependents (dependents of dependents).
+    ///   the <paramref name="plugin"/> version. Includes direct dependents and
+    ///   transitive dependents (dependents of dependents).
     /// </summary>
-    /// <param name="plugin">The plugin to check.</param>
+    /// <param name="plugin">The plugin version to check.</param>
     /// <returns>
-    ///   The full cascade of plugins that require <paramref name="plugin"/>,
-    ///   directly or transitively, excluding the plugin itself. Plugins that
-    ///   only optionally depend on one in the cascade are left out.
+    ///   The plugins that require <paramref name="plugin"/> in a range the
+    ///   version the next start picks among its other installed versions does
+    ///   not satisfy, or every one requiring it when no other version is
+    ///   installed, with the plugins requiring those, transitively, excluding
+    ///   the plugin itself. Empty when uninstalling an inactive version while
+    ///   one in range stays. Plugins that only optionally depend on one in
+    ///   the cascade are left out.
     /// </returns>
     IReadOnlyList<LocalPluginInfo> GetUninstallCascade(LocalPluginInfo plugin);
 

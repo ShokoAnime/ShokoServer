@@ -849,25 +849,20 @@ public class PluginController(
 
         var orphansBefore = keepOrphans ? null : GetOrphanIDs();
 
-        // Check cascade for the active version (others are already disabled)
-        var activePlugin = pluginInfos.FirstOrDefault(p => p.IsActive);
-        if (activePlugin is not null)
+        var cascade = pluginManager.PlanUninstall(pluginInfos.FirstOrDefault(p => p.IsActive) ?? pluginInfos[0], allVersions: true).Dependents;
+        if (cascade.Count > 0 && !force)
         {
-            var cascade = dependencyResolver.GetUninstallCascade(activePlugin);
-            if (cascade.Count > 0 && !force)
+            return Conflict(new
             {
-                return Conflict(new
-                {
-                    Message = "Cannot uninstall plugin: other plugins depend on it. Set 'force=true' to also uninstall dependents.",
-                    Cascade = cascade.Select(d => new PluginInfo(d)).ToList(),
-                });
-            }
+                Message = "Cannot uninstall plugin: other plugins depend on it. Set 'force=true' to also uninstall dependents.",
+                Cascade = cascade.Select(d => new PluginInfo(d)).ToList(),
+            });
+        }
 
-            if (force)
-            {
-                foreach (var dependent in cascade)
-                    pluginManager.UninstallPlugin(dependent, purgeConfiguration, purgeData);
-            }
+        if (force)
+        {
+            foreach (var dependent in cascade)
+                pluginManager.UninstallPlugin(dependent, purgeConfiguration, purgeData);
         }
 
         foreach (var pluginInfo in pluginInfos)

@@ -450,7 +450,8 @@ its prefix. It happens on the next start, since the plugin is still running
 until then, and tables that could not be dropped are tried again the start
 after. The endpoints refuse it with `403` during setup or after a failed
 start-up, when callers are let in without an API key. It is skipped while
-another installed version still uses the data, and taken back if the plugin is
+another installed version still uses the data, as are purging the configuration
+and dropping the plugin's enabled state, and taken back if the plugin is
 installed again before the restart.
 
 ---
@@ -830,9 +831,11 @@ which looks at the next start instead: a dependency counts when an installed
 version in range is enabled, or enabled on demand.
 `ValidateDisable(plugin)` returns the enabled plugins that depend on it, empty
 when disabling is safe. `GetDependents(plugin)` returns the plugins that depend
-on it, and `GetUninstallCascade(plugin)` the full transitive set, excluding the
-plugin itself. `IsVersionSatisfied(versionRange, candidate)` is the range check
-on its own.
+on it, and `GetUninstallCascade(plugin)` the plugins that uninstalling that
+version would leave without a version they require, transitively, excluding
+the plugin itself: uninstalling an older version while one in range stays takes
+none. `IsVersionSatisfied(versionRange, candidate)` is the range check on its
+own.
 
 Resolution only ever considers the plugins loaded in this run, so the answers
 change as the user installs and removes things. To plan an install, use

@@ -30,7 +30,7 @@ public class PluginChangePlannerTests
     private static PluginDependency Requires(Guid id, bool optional = false)
         => new() { PluginID = id, VersionRange = ">=1.0.0", IsOptional = optional };
 
-    private static LocalPluginInfo Local(Guid id, bool isDependency, bool isEnabled = true, bool isPinned = false, bool isKept = false, params PluginDependency[] dependencies)
+    private static LocalPluginInfo Local(Guid id, bool isDependency, bool isEnabled = true, bool isPinned = false, bool isKept = false, int major = 1, bool? isActive = null, params PluginDependency[] dependencies)
         => new()
         {
             ID = id,
@@ -38,7 +38,7 @@ public class PluginChangePlannerTests
             Description = string.Empty,
             Version = new()
             {
-                Version = new(1, 0, 0),
+                Version = new(major, 0, 0),
                 RuntimeIdentifier = "any",
                 AbstractionVersion = new(6, 0, 0),
                 SourceRevision = null,
@@ -54,7 +54,7 @@ public class PluginChangePlannerTests
             Icon = null,
             InstalledAt = DateTime.UnixEpoch,
             IsEnabled = isEnabled,
-            IsActive = isEnabled,
+            IsActive = isActive ?? isEnabled,
             IsDependency = isDependency,
             IsEnabledOnDemand = isDependency,
             IsPinned = isPinned,
@@ -76,7 +76,7 @@ public class PluginChangePlannerTests
     ///   dependencies.
     /// </summary>
     private static Dictionary<string, bool> States(IEnumerable<LocalPluginInfo> plugins)
-        => plugins.Where(info => !info.IsDependency).ToDictionary(info => info.ID.ToString(), info => info.IsEnabled);
+        => plugins.Where(info => !info.IsDependency).DistinctBy(info => info.ID).ToDictionary(info => info.ID.ToString(), info => info.IsEnabled);
 
     private static PluginChangePlanEntry Entry(PluginChangePlan plan, Guid id)
         => Assert.Single(plan.Entries, entry => entry.Plugin.ID == id);
@@ -124,13 +124,66 @@ public class PluginChangePlannerTests
     public void Uninstall_WithDependents_NeedsForceAndTakesThem()
     {
         var library = Local(_shared, isDependency: false);
-        List<LocalPluginInfo> plugins = [library, Local(_other, isDependency: false, dependencies: Requires(_shared, optional: true))];
+        List<LocalPluginInfo> plugins = [library, Local(_other, isDependency: false, dependencies: Requires(_shared))];
 
         var plan = PluginChangePlanner.PlanUninstall(plugins, States(plugins), library, allVersions: false, keepOrphans: false);
 
         Assert.True(plan.RequiresForce);
         Assert.Equal(_other, Assert.Single(plan.Dependents).ID);
         Assert.Equal((PluginChange.Uninstall, PluginChangeReason.Dependent), (Entry(plan, _other).Change, Entry(plan, _other).Reason));
+    }
+
+    [Fact]
+    public void Uninstall_WithOptionalDependents_LeavesThemAlone()
+    {
+        var library = Local(_shared, isDependency: false);
+        List<LocalPluginInfo> plugins = [library, Local(_other, isDependency: false, dependencies: Requires(_shared, optional: true))];
+
+        var plan = PluginChangePlanner.PlanUninstall(plugins, States(plugins), library, allVersions: false, keepOrphans: false);
+
+        Assert.False(plan.RequiresForce);
+        Assert.DoesNotContain(plan.Entries, entry => entry.Plugin.ID == _other && entry.Change is PluginChange.Uninstall);
+    }
+
+    [Fact]
+    public void Uninstall_AnOlderVersion_WhileTheActiveOneStays_TakesNothingElse()
+    {
+        var older = Local(_shared, isDependency: false, isActive: false);
+        List<LocalPluginInfo> plugins = [older, Local(_shared, isDependency: false, major: 2), Local(_other, isDependency: false, dependencies: Requires(_shared))];
+
+        var plan = PluginChangePlanner.PlanUninstall(plugins, States(plugins), older, allVersions: false, keepOrphans: false);
+
+        Assert.False(plan.RequiresForce);
+        var changed = Assert.Single(plan.Entries, entry => entry.Change is not PluginChange.None);
+        Assert.Equal((older, PluginChange.Uninstall), (changed.Plugin, changed.Change));
+    }
+
+    [Fact]
+    public void Uninstall_TheActiveVersion_TakesTheDependentsTheRemainingOneDoesNotSatisfy()
+    {
+        var active = Local(_shared, isDependency: false, major: 2);
+        List<LocalPluginInfo> plugins =
+        [
+            Local(_shared, isDependency: false, isActive: false),
+            active,
+            Local(_other, isDependency: false, dependencies: new PluginDependency { PluginID = _shared, VersionRange = ">=2.0.0" }),
+            Local(_meta, isDependency: false, dependencies: Requires(_shared)),
+        ];
+
+        var plan = PluginChangePlanner.PlanUninstall(plugins, States(plugins), active, allVersions: false, keepOrphans: false);
+
+        Assert.Equal(_other, Assert.Single(plan.Dependents).ID);
+    }
+
+    [Fact]
+    public void Uninstall_EveryVersion_TakesEveryRequiringPlugin()
+    {
+        var active = Local(_shared, isDependency: false, major: 2);
+        List<LocalPluginInfo> plugins = [Local(_shared, isDependency: false, isActive: false), active, Local(_other, isDependency: false, dependencies: Requires(_shared))];
+
+        var plan = PluginChangePlanner.PlanUninstall(plugins, States(plugins), active, allVersions: true, keepOrphans: false);
+
+        Assert.Equal(_other, Assert.Single(plan.Dependents).ID);
     }
 
     #endregion
