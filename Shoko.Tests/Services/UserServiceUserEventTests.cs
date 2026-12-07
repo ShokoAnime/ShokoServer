@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Shoko.Abstractions.Exceptions;
 using Shoko.Abstractions.User.Enums;
 using Shoko.Abstractions.User.Events;
 using Xunit;
@@ -39,6 +40,28 @@ public class UserServiceUserEventTests
         await harness.Service.UpdateUser(harness.Users[0], new() { Username = "alice" });
 
         Assert.Empty(updated);
+    }
+
+    [Theory]
+    [InlineData("bob\n[fake] line")]
+    [InlineData("bob\tby")]
+    [InlineData("bob\u2028by")]
+    public async Task Update_RefusesAUsernameWithControlCharactersOrLineBreaks(string username)
+    {
+        var (harness, updated) = Create();
+
+        await Assert.ThrowsAsync<GenericValidationException>(() => harness.Service.UpdateUser(harness.Users[1], new() { Username = username }));
+        Assert.Empty(updated);
+    }
+
+    [Fact]
+    public async Task Update_RefusesAUsernameLongerThanTheColumn()
+    {
+        var (harness, updated) = Create();
+
+        await harness.Service.UpdateUser(harness.Users[1], new() { Username = new string('b', 100) });
+        await Assert.ThrowsAsync<GenericValidationException>(() => harness.Service.UpdateUser(harness.Users[1], new() { Username = new string('b', 101) }));
+        Assert.Single(updated);
     }
 
     [Fact]

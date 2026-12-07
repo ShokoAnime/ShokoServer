@@ -40,6 +40,11 @@ public class UserService(
     AuthenticationThrottleService _authenticationThrottleService
 ) : IUserService
 {
+    /// <summary>
+    /// The longest username, the size of the column on MySQL and SQL Server.
+    /// </summary>
+    private const int MaxUsernameLength = 100;
+
     public event EventHandler<UserChangedEventArgs>? UserAdded;
 
     public event EventHandler<UserChangedEventArgs>? UserUpdated;
@@ -108,6 +113,10 @@ public class UserService(
             AddModelError(nameof(updateData.Username), "A new user must have a username set.");
         if (updateData.Username is not null && string.IsNullOrWhiteSpace(updateData.Username))
             AddModelError(nameof(updateData.Username), "Username cannot be empty or only white-spaces.");
+        if (updateData.Username is { Length: > MaxUsernameLength })
+            AddModelError(nameof(updateData.Username), $"Username cannot be longer than {MaxUsernameLength} characters.");
+        if (updateData.Username is not null && updateData.Username.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
+            AddModelError(nameof(updateData.Username), "Username cannot contain control characters or line breaks.");
 
         if (updateData.Password is { Length: > 1024 })
             AddModelError(nameof(updateData.Password), "Password cannot be longer than 1024 characters. Why the fuck do you need more than 1024 characters in your password?");
