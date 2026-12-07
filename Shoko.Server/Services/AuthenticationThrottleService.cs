@@ -14,6 +14,7 @@ using Shoko.Abstractions.User;
 using Shoko.Abstractions.User.Events;
 using Shoko.Abstractions.User.Services;
 using Shoko.Server.Settings;
+using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Services;
 
@@ -138,7 +139,7 @@ public class AuthenticationThrottleService : IAuthenticationThrottleService, IDi
         var retryAfter = (int)Math.Ceiling(remaining.Value.TotalSeconds);
         context.Response.Headers["Retry-After"] = retryAfter.ToString(CultureInfo.InvariantCulture);
         _logger.LogWarning("Authentication attempts from '{ClientAddress}' for user '{Username}' are throttled. Retry after {RetryAfter}.",
-            context.Connection.RemoteIpAddress, username, remaining.Value);
+            context.Connection.RemoteIpAddress, LogText.ForLog(username), remaining.Value);
         return new StatusCodeResult(StatusCodes.Status429TooManyRequests);
     }
 

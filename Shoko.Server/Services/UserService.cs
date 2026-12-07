@@ -22,6 +22,7 @@ using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Server.Repositories.Direct;
 using Shoko.Server.Scheduling.Jobs.Actions;
+using Shoko.Server.Utilities;
 
 namespace Shoko.Server.Services;
 
@@ -277,7 +278,7 @@ public class UserService(
 
         if (_authenticationThrottleService.GetRemainingLockout(username) is { } remaining)
         {
-            _logger.LogWarning("Authentication for user '{Username}' is blocked due to too many failed attempts. Lockout expires in {Lockout}.", username, remaining);
+            _logger.LogWarning("Authentication for user '{Username}' is blocked due to too many failed attempts. Lockout expires in {Lockout}.", LogText.ForLog(username), remaining);
             return null;
         }
 
@@ -285,7 +286,7 @@ public class UserService(
         if (user is null)
         {
             _authenticationThrottleService.RegisterFailure(username);
-            _logger.LogWarning("Failed login attempt for user '{Username}'.", username);
+            _logger.LogWarning("Failed login attempt for user '{Username}'.", LogText.ForLog(username));
             return null;
         }
 
