@@ -64,6 +64,18 @@ public class UserServiceUserEventTests
         Assert.Single(updated);
     }
 
+    [Theory]
+    [InlineData("alice\n[fake] line")]
+    [InlineData("alice\u2028")]
+    public void Authenticate_RefusesAUsernameNoUserCanHave_BeforeLookingItUp(string username)
+    {
+        var (harness, _) = Create();
+
+        // The harness has no throttle service, so reaching the lockout check would throw.
+        Assert.Null(harness.Service.AuthenticateUser(username, "hunter2"));
+        Assert.Null(harness.Service.AuthenticateUser(new string('a', 101), "hunter2"));
+    }
+
     [Fact]
     public async Task Delete_RaisesRemovedOnce()
     {

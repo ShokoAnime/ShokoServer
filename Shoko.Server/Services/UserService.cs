@@ -45,6 +45,20 @@ public class UserService(
     /// </summary>
     private const int MaxUsernameLength = 100;
 
+    /// <summary>
+    /// Whether a username holds a control character or a line break.
+    /// </summary>
+    private static bool HasControlCharacters(string username)
+        => username.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
+
+    /// <summary>
+    /// Whether a user could have this username: not longer than
+    /// <see cref="MaxUsernameLength"/> and without control characters or line
+    /// breaks.
+    /// </summary>
+    internal static bool CouldBeUsername(string username)
+        => username.Length <= MaxUsernameLength && !HasControlCharacters(username);
+
     public event EventHandler<UserChangedEventArgs>? UserAdded;
 
     public event EventHandler<UserChangedEventArgs>? UserUpdated;
@@ -115,7 +129,7 @@ public class UserService(
             AddModelError(nameof(updateData.Username), "Username cannot be empty or only white-spaces.");
         if (updateData.Username is { Length: > MaxUsernameLength })
             AddModelError(nameof(updateData.Username), $"Username cannot be longer than {MaxUsernameLength} characters.");
-        if (updateData.Username is not null && updateData.Username.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029'))
+        if (updateData.Username is not null && HasControlCharacters(updateData.Username))
             AddModelError(nameof(updateData.Username), "Username cannot contain control characters or line breaks.");
 
         if (updateData.Password is { Length: > 1024 })
@@ -284,6 +298,14 @@ public class UserService(
     {
         if (string.IsNullOrEmpty(username))
             return null;
+
+        // No user can have this name, so there is nothing to look up or to
+        // lock out; the caller still counts it as a failure for the client.
+        if (!CouldBeUsername(username))
+        {
+            _logger.LogWarning("Refused a login attempt for a username no user can have.");
+            return null;
+        }
 
         if (_authenticationThrottleService.GetRemainingLockout(username) is { } remaining)
         {
