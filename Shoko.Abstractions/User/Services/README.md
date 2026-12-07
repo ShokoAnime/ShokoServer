@@ -271,6 +271,13 @@ Accounts, authentication and API tokens. The members a plugin reaches for:
   for the last administrator. Deleting a user that is not stored is not an
   error: its tokens and user rows are still cleared, and no `UserRemoved` is
   raised.
+- **Account rules.** A username is trimmed, then must not be empty, longer than
+  100 characters, or hold control characters or line breaks (U+2028 and U+2029
+  included), and no other user may have it, ignoring case. A password may be
+  empty but not longer than 1024 characters. Saving checks them whenever a
+  username or password is set or changed, and sign-in checks the username
+  against them too (below). A username stored before them is kept, but one that
+  breaks them can no longer sign in until it is changed.
 - **API tokens.** `GenerateApiTokenForUser(user, deviceName)` returns the
   existing token for that device if there is one; the overload taking an
   `expiresAt` always creates a new one. The `InvalidateApi…` methods revoke.
@@ -281,7 +288,10 @@ Accounts, authentication and API tokens. The members a plugin reaches for:
   tokens cleaned up on their own raise nothing. The token's key is ignored by every
   serializer, so logging the args is safe.
 - **Authentication.** `AuthenticateUser(username, password)` returns the user or
-  `null`. It throttles by username on its own, but see below.
+  `null`. It throttles by username on its own, but see below. A username that
+  breaks the account rules (empty, longer than 100 characters, or holding
+  control characters or line breaks) is refused at once, without a lookup or a
+  lockout entry of its own.
 
 `IUser` also carries the visibility rules: `RestrictedTags` and the three
 `IsAllowedToSee` overloads for a group, a series and an AniDB anime. Any list a

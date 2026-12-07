@@ -9,14 +9,16 @@ namespace Shoko.Abstractions.User.Update;
 public class UserUpdate
 {
     /// <summary>
-    ///   The user's new username. Will cause the service to throw if set to an
-    ///   empty string or if another user with the same name already exists.
+    ///   The user's new username, trimmed. Will cause the service to throw if
+    ///   empty, longer than 100 characters, holding control characters or line
+    ///   breaks, or if another user with the same name already exists.
     /// </summary>
     public string? Username { get; set; }
 
     /// <summary>
-    ///   The user's new password. Can be set to an empty string to set an empty
-    ///   password, which is different from <c>null</c> which is not set.
+    ///   The user's new password, at most 1024 characters. Can be set to an
+    ///   empty string to set an empty password, which is different from
+    ///   <c>null</c> which is not set.
     /// </summary>
     public string? Password { get; set; }
 
