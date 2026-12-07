@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.13",
+      "tag": "v6.0.2-dev.13",
+      "commit": "e60efc5e7e836077506f50bff09546ec50ccb67d",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.13/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-07T05:54:59Z",
+      "releaseNotes": "\n`fix` (`plugin`): **Only cascade an uninstall to plugins left without a version in range**:\n\n- `GetUninstallCascade` and the uninstall plan now take only the plugins that require a version the next start would no longer have, so removing an older version while the active one stays takes nothing else\n- The uninstall plan follows the routes and leaves optional dependents alone\n- Uninstalling one version keeps the plugin's enabled state and configuration while another version is installed\n\n`fix` (`search`): **Index Japanese, Korean and Chinese titles in every title search**:\n\n- The AniDB title search and the collection search now index the same languages as the name filters: unknown, English, romaji, Japanese, Korean, Chinese and pinyin, plus the series title language order\n- Before, they took only the main, English and romaji titles and the title language order, so a kanji or kana query rarely found anything\n"
+    },
+    {
       "version": "6.0.2.12",
       "tag": "v6.0.2-dev.12",
       "commit": "350bbd2d0a00e50e7278c2389df7fd3786ae2914",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.624/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-26T17:11:54Z",
       "releaseNotes": "\n`fix`: **Keep a series' cached air and end dates whole across threads**:\n\n- `AnimeSeries.AirDate` and `EndDate` cached a `PartialDateOnly?` in plain fields; the struct is too large to be written in one step, so a concurrent first read could see it half-written and `ToDateOnly` threw\n- The cached dates are now published through a box, so a reader sees all of a date or none\n\n`fix` (`db`): **Index `AniDB_Anime_Staff` by anime**.\n\n`fix`: **Register the plugins' web UIs after an earlier read of the web UIs**:\n\n- A read of the web UIs before the plugins handed in theirs kept a list of the server's own alone, and the plugins' web UIs were then never registered\n- Answered such a read without keeping it, registered the plugins' web UIs whatever was read before, and worked out what is served again once they are in\n\n`fix` (`api`): **Make the release list admin-only**:\n\n- `GET /api/v3/ReleaseInfo/Release` listed every stored release to any signed-in user, so a user with restricted tags could read the releases of series hidden from them\n- Limited the route to administrators, as the other routes listing the whole release store are\n"
-    },
-    {
-      "version": "6.0.0.623",
-      "tag": "v6.0.0-dev.623",
-      "commit": "020a9a3ea7f7b8cad9f3bc8e9a6c6b08c19fd0e8",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.0-dev.623/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-25T00:52:07Z",
-      "releaseNotes": "\n`fix`: **Answer a transform's refusal to start a stream as the refusal**:\n\n- The stream start endpoints answered every `StreamResourceException` from `GetRenditionAsync` with a 500\n- Answered it through `StreamRenditionResponses.Refused` (400, 404 or 503), as a running session's resources already are\n- Treated a refusal while restoring a session as the session being gone\n"
     }
   ]
 }
