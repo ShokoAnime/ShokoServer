@@ -458,6 +458,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         => (format, isCompressed) switch
         {
             (LogFileFormat.JsonL, true) => Path.GetFileNameWithoutExtension(fileName),
+            (LogFileFormat.Legacy, true) when fileName.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) => Path.GetFileNameWithoutExtension(fileName),
             (LogFileFormat.Legacy, true) => Path.ChangeExtension(fileName, ".log"),
             _ => fileName,
         };
