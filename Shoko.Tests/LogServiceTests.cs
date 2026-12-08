@@ -490,6 +490,22 @@ public class LogServiceTests : IDisposable
         Assert.Equal("a line", reader.ReadToEnd());
     }
 
+    [Theory]
+    [InlineData("2020-01-01.log")]
+    [InlineData("2020-01-01.log.gz")]
+    [InlineData("2020-01-01.zip")]
+    public void GetAllLogFiles_ShouldListLegacyLogs(string fileName)
+    {
+        var path = Path.Combine(_tempDirectory, fileName);
+        File.WriteAllText(path, string.Empty);
+
+        var file = GetFileByPath(CreateService(), path);
+
+        Assert.Equal("2020-01-01.log", file.FileName);
+        Assert.Equal(new DateOnly(2020, 1, 1), file.Date);
+        Assert.Equal(LogFileFormat.Legacy, file.Format);
+    }
+
     private static byte[] CreateZip(string entryName, string content)
     {
         using var memory = new MemoryStream();
