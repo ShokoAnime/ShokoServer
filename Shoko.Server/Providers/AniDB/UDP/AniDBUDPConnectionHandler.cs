@@ -375,7 +375,7 @@ public class AniDBUDPConnectionHandler : ConnectionHandler, IUDPConnectionHandle
 
             var start = DateTime.Now;
             Logger.LogTrace("AniDB UDP Call: (Using {Unicode}) {Command}", needsUnicode ? "Unicode" : "ASCII", AniDBLogMask.Mask(command));
-            var request = AniDBTelemetry.StartRequest(AniDBTelemetry.Udp, command);
+            var request = AniDBTelemetry.StartUdpRequest(command);
             try
             {
                 var bytesReceived = await socketHandler.SendAsync(sendBytes, cancellationToken);

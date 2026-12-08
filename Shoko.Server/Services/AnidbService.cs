@@ -43,6 +43,7 @@ using Shoko.Server.Scheduling.Jobs.AniDB;
 using Shoko.Server.Server;
 using Shoko.Server.Settings;
 using Shoko.Server.Tasks;
+using Shoko.Server.Telemetry;
 using Shoko.Server.Utilities;
 
 using CreatorType = Shoko.Server.Providers.AniDB.CreatorType;
@@ -76,6 +77,8 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
     private readonly AniDBTitleHelper _titleHelper;
 
     // Lazy init. to prevent circular dependency.
+    private const string AnimeCacheName = "anidb-anime";
+
     private AnimeCreator? _animeCreator;
 
     private readonly AnimeGroupCreator _animeGroupCreator;
@@ -626,20 +629,36 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
                         throw AniDBBannedException.For(_banStateService.Http);
                     }
 
-                    if (animeRecentlyUpdated is null || job.IgnoreTimeCheck)
+                    // The last fetch counts as a cached copy: a recent one is kept rather than fetched again.
+                    var isFresh = animeRecentlyUpdated is not null && !job.IgnoreTimeCheck;
+                    var lookup = ShokoTelemetry.StartCacheLookup(AnimeCacheName);
+                    Exception? failure = null;
+                    try
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var request = _requestFactory.Create<RequestGetAnime>(r => (r.AnimeID, r.Force) = (job.AnimeID, job.IgnoreHttpBans));
-                        var httpResponse = await request.SendAsync(cancellationToken);
-                        response = httpResponse.Response;
-
-                        // If the response is null then we successfully got a response from the server
-                        // but the ID does not belong to any anime.
-                        if (response is null)
+                        if (!isFresh)
                         {
-                            _logger.LogError("No such anime with ID: {AnimeID}", job.AnimeID);
-                            return null;
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var request = _requestFactory.Create<RequestGetAnime>(r => (r.AnimeID, r.Force) = (job.AnimeID, job.IgnoreHttpBans));
+                            var httpResponse = await request.SendAsync(cancellationToken);
+                            response = httpResponse.Response;
+
+                            // If the response is null then we successfully got a response from the server
+                            // but the ID does not belong to any anime.
+                            if (response is null)
+                            {
+                                _logger.LogError("No such anime with ID: {AnimeID}", job.AnimeID);
+                                return null;
+                            }
                         }
+                    }
+                    catch (Exception e)
+                    {
+                        failure = e;
+                        throw;
+                    }
+                    finally
+                    {
+                        ShokoTelemetry.FinishCacheLookup(lookup, AnimeCacheName, isFresh ? ShokoTelemetry.CacheHit : ShokoTelemetry.CacheMiss, failure);
                     }
                 }
                 catch (Exception e)
@@ -721,7 +740,20 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
             anime ??= new AniDB_Anime();
             var isNew = anime.AniDB_AnimeID == 0;
             _animeCreator ??= _serviceProvider.GetRequiredService<AnimeCreator>();
-            var (isUpdated, _, _, shouldUpdateFiles, animeEpisodeChanges) = await _animeCreator.CreateAnime(response, anime, job.RelDepth).ConfigureAwait(false);
+            var saveSpan = AniDBTelemetry.StartStep("anidb.anime.save");
+            bool isUpdated, shouldUpdateFiles;
+            Dictionary<AniDB_Episode, UpdateReason> animeEpisodeChanges;
+            try
+            {
+                (isUpdated, _, _, shouldUpdateFiles, animeEpisodeChanges) = await _animeCreator.CreateAnime(response, anime, job.RelDepth).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                AniDBTelemetry.FinishStep(saveSpan, e);
+                throw;
+            }
+
+            AniDBTelemetry.FinishStep(saveSpan);
 
             {
                 var relations = _anidbAnimeRelationRepository.GetByAnimeID(job.AnimeID);

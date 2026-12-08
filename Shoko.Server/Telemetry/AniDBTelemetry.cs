@@ -35,7 +35,11 @@ internal static class AniDBTelemetry
 
     private const string ErrorTypeTag = "error.type";
 
+    private const string ErrorCodeTag = "shoko.anidb.error_code";
+
     private const string UnknownCommand = "UNKNOWN";
+
+    private const string UnknownHttpRequest = "unknown";
 
     private static readonly ActivitySource _source = new(Name);
 
@@ -62,20 +66,29 @@ internal static class AniDBTelemetry
     );
 
     /// <summary>
-    /// Starts a request, whose span is the current one until it is finished.
+    /// Starts a UDP request, whose span is the current one until it is finished.
     /// </summary>
-    /// <param name="transport">Its transport.</param>
-    /// <param name="command">The UDP command sent, if any, of which only the name is kept.</param>
+    /// <param name="command">The command sent, of which only the name is kept.</param>
     /// <returns>The running request.</returns>
-    public static AniDBRequestOperation StartRequest(string transport, string? command = null)
+    public static AniDBRequestOperation StartUdpRequest(string command)
+        => StartRequest(Udp, command, GetCommandName);
+
+    /// <summary>
+    /// Starts an HTTP request, whose span is the current one until it is finished.
+    /// </summary>
+    /// <param name="url">The URL or path requested, of which only the value of its <c>request</c> parameter is kept.</param>
+    /// <returns>The running request.</returns>
+    public static AniDBRequestOperation StartHttpRequest(string url)
+        => StartRequest(Http, url, GetHttpRequestName);
+
+    private static AniDBRequestOperation StartRequest(string transport, string sent, Func<string, string> getName)
     {
         try
         {
-            var name = command is null ? null : GetCommandName(command);
-            var span = _source.StartActivity(name is null ? $"anidb.{transport}" : $"anidb.{transport} {name}", ActivityKind.Client);
+            var name = getName(sent);
+            var span = _source.StartActivity($"anidb.{transport} {name}", ActivityKind.Client);
             span?.SetTag(TransportTag, transport);
-            if (name is not null)
-                span?.SetTag(CommandTag, name);
+            span?.SetTag(CommandTag, name);
 
             return new(span, Stopwatch.GetTimestamp(), transport, name);
         }
@@ -90,7 +103,8 @@ internal static class AniDBTelemetry
     /// </summary>
     /// <param name="request">The running request.</param>
     /// <param name="failure">What it failed with, if it did. Only its type is kept, since its message can hold anything.</param>
-    public static void FinishRequest(in AniDBRequestOperation request, Exception? failure = null)
+    /// <param name="errorCode">The code of the error AniDB answered with, if it did. Whether that refuses the request is up to the request.</param>
+    public static void FinishRequest(in AniDBRequestOperation request, Exception? failure = null, int? errorCode = null)
     {
         try
         {
@@ -106,6 +120,9 @@ internal static class AniDBTelemetry
                     span.SetStatus(ActivityStatusCode.Error);
                 }
 
+                if (errorCode is not null)
+                    span.SetTag(ErrorCodeTag, errorCode.Value);
+
                 span.Dispose();
             }
 
@@ -114,6 +131,8 @@ internal static class AniDBTelemetry
                 tags.Add(CommandTag, request.Command);
             if (errorType is not null)
                 tags.Add(ErrorTypeTag, errorType);
+            if (errorCode is not null)
+                tags.Add(ErrorCodeTag, errorCode.Value);
             _requestDuration.Record(Stopwatch.GetElapsedTime(request.StartedAt).TotalSeconds, tags);
         }
         catch (Exception)
@@ -170,6 +189,54 @@ internal static class AniDBTelemetry
     }
 
     /// <summary>
+    /// Starts a step of handling what AniDB sent, whose span is the current one until it is finished.
+    /// </summary>
+    /// <param name="name">The span's name, from a short fixed list.</param>
+    /// <param name="command">The name of the request or command it handles, if any.</param>
+    /// <returns>The span, or <c>null</c> when no one is listening.</returns>
+    public static Activity? StartStep(string name, string? command = null)
+    {
+        try
+        {
+            var span = _source.StartActivity(command is null ? name : $"{name} {command}");
+            if (command is not null)
+                span?.SetTag(CommandTag, command);
+
+            return span;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Ends a step's span.
+    /// </summary>
+    /// <param name="span">The span, if there is one.</param>
+    /// <param name="failure">What it failed with, if it did. Only its type is kept.</param>
+    public static void FinishStep(Activity? span, Exception? failure = null)
+    {
+        try
+        {
+            if (span is null)
+                return;
+
+            if (failure is not null)
+            {
+                span.SetTag(ErrorTypeTag, failure.GetType().FullName);
+                span.SetStatus(ActivityStatusCode.Error);
+            }
+
+            span.Dispose();
+        }
+        catch (Exception)
+        {
+            // See the class's remarks.
+        }
+    }
+
+    /// <summary>
     /// Counts a ban.
     /// </summary>
     /// <param name="type">What was banned.</param>
@@ -197,6 +264,32 @@ internal static class AniDBTelemetry
             length++;
 
         return length is 0 ? UnknownCommand : command[..length].ToUpperInvariant();
+    }
+
+    /// <summary>
+    /// Gets the name of an HTTP request, the letters its <c>request</c> parameter's value starts with.
+    /// </summary>
+    /// <param name="url">The URL or path requested, credentials included.</param>
+    /// <returns>The name, lower-cased.</returns>
+    internal static string GetHttpRequestName(string url)
+    {
+        var query = url.IndexOf('?');
+        if (query < 0)
+            return UnknownHttpRequest;
+
+        foreach (var parameter in url[(query + 1)..].Split('&'))
+        {
+            if (!parameter.StartsWith("request=", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var length = 0;
+            while (8 + length < parameter.Length && char.IsAsciiLetter(parameter[8 + length]))
+                length++;
+
+            return length is 0 ? UnknownHttpRequest : parameter.Substring(8, length).ToLowerInvariant();
+        }
+
+        return UnknownHttpRequest;
     }
 }
 

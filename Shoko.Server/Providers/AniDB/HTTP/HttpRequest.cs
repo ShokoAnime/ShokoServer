@@ -5,6 +5,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using Shoko.Server.Providers.AniDB.Interfaces;
+using Shoko.Server.Telemetry;
 
 namespace Shoko.Server.Providers.AniDB.HTTP;
 
@@ -36,7 +37,19 @@ public abstract class HttpRequest<T> : IRequest, IRequest<HttpResponse<T>> where
         Command = BaseCommand.Trim();
         var rawResponse = await _handler.GetHttp(Command, Force, cancellationToken);
         ThrowIfRefused(rawResponse);
-        var response = await ParseResponse(rawResponse);
+        HttpResponse<T> response;
+        var span = AniDBTelemetry.StartStep("anidb.http.parse", AniDBTelemetry.GetHttpRequestName(Command));
+        try
+        {
+            response = await ParseResponse(rawResponse);
+        }
+        catch (Exception failure)
+        {
+            AniDBTelemetry.FinishStep(span, failure);
+            throw;
+        }
+
+        AniDBTelemetry.FinishStep(span);
         PostExecute(response);
         return response;
     }

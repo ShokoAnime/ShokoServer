@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Linq;
+using System.Net;
+using System.Threading;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +14,7 @@ using Shoko.Abstractions.Connectivity.Enums;
 using Shoko.Abstractions.Connectivity.Services;
 using Shoko.Abstractions.Metadata.Anidb.Enums;
 using Shoko.Server.Providers.AniDB;
+using Shoko.Server.Providers.AniDB.HTTP;
 using Shoko.Server.Providers.AniDB.Interfaces;
 using Shoko.Server.Providers.AniDB.UDP;
 using Shoko.Server.Settings;
@@ -91,8 +94,126 @@ public class AniDBTelemetryTests
         return (handler, socket);
     }
 
+    private static (AniDBHttpConnectionHandler Handler, AniDBTestDoubles.StubHttpMessageHandler Http) CreateHttpHandler()
+    {
+        var settings = new ServerSettings();
+        settings.AniDb.HTTPServerUrl = "http://anidb.invalid";
+        var settingsProvider = new Mock<ISettingsProvider>();
+        settingsProvider.Setup(p => p.GetSettings(It.IsAny<bool>())).Returns(settings);
+
+        var http = new AniDBTestDoubles.StubHttpMessageHandler();
+        var handler = new AniDBHttpConnectionHandler(
+            new AniDbBanStateService(NullLogger<AniDbBanState>.Instance),
+            NullLoggerFactory.Instance,
+            AniDBTestDoubles.HttpRateLimiter(),
+            AniDBTestDoubles.HttpClientFactory(http),
+            settingsProvider.Object
+        );
+        return (handler, http);
+    }
+
+    private sealed class TestHttpRequest(IHttpConnectionHandler handler, string command, Exception? parseFailure = null)
+        : HttpRequest<string>(handler, NullLoggerFactory.Instance)
+    {
+        protected override string BaseCommand => command;
+
+        protected override Task<HttpResponse<string>> ParseResponse(HttpResponse<string> receivedData)
+            => parseFailure is null ? Task.FromResult(receivedData) : Task.FromException<HttpResponse<string>>(parseFailure);
+    }
+
     private static string NewCommand()
         => "TESTCMD" + string.Concat(Guid.NewGuid().ToString("N").Where(char.IsAsciiLetter)).ToUpperInvariant();
+
+    private static string NewHttpRequest()
+        => NewCommand().ToLowerInvariant();
+
+    [Fact]
+    public async Task AnHttpRequest_ReportsOnlyItsRequestType()
+    {
+        using var recorder = new Recorder();
+        var (handler, http) = CreateHttpHandler();
+        http.Respond(HttpStatusCode.OK, "<mylist />");
+        var name = NewHttpRequest();
+
+        await handler.GetHttp($"httpapi?client=animeplugin&request={name}&user=tester&pass={Password}", cancellationToken: TestContext.Current.CancellationToken);
+
+        var span = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http {name}");
+        Assert.Equal(ActivityKind.Client, span.Kind);
+        Assert.Equal(name, span.GetTagItem("shoko.anidb.command"));
+        Assert.Equal("http", span.GetTagItem("shoko.anidb.transport"));
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
+        Assert.Null(span.GetTagItem("shoko.anidb.error_code"));
+        Assert.DoesNotContain(span.Tags, tag => tag.Value?.Contains(Password) is true);
+        Assert.Contains(recorder.Measurements, measurement => measurement.Instrument == "shoko.anidb.request.duration"
+            && Equals(measurement.Tags.GetValueOrDefault("shoko.anidb.command"), name)
+            && Equals(measurement.Tags["shoko.anidb.transport"], "http"));
+        Assert.Contains(recorder.Measurements, measurement => measurement.Instrument == "shoko.anidb.rate_limit.wait.duration" && Equals(measurement.Tags["shoko.anidb.transport"], "http"));
+    }
+
+    [Fact]
+    public async Task AnAniDBErrorInAnHttpAnswer_IsTaggedWithoutFailingTheRequest()
+    {
+        using var recorder = new Recorder();
+        var (handler, http) = CreateHttpHandler();
+        http.Respond(HttpStatusCode.OK, "<error code=\"302\">client version missing or invalid</error>");
+        var name = NewHttpRequest();
+
+        await handler.GetHttp($"httpapi?request={name}", cancellationToken: TestContext.Current.CancellationToken);
+
+        var span = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http {name}");
+        Assert.Equal(302, span.GetTagItem("shoko.anidb.error_code"));
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
+        Assert.Contains(recorder.Measurements, measurement => measurement.Instrument == "shoko.anidb.request.duration"
+            && Equals(measurement.Tags.GetValueOrDefault("shoko.anidb.command"), name)
+            && Equals(measurement.Tags.GetValueOrDefault("shoko.anidb.error_code"), 302));
+    }
+
+    [Fact]
+    public async Task AForbiddenHttpAnswer_ReportsTheBanAsAFailure()
+    {
+        using var recorder = new Recorder();
+        var (handler, http) = CreateHttpHandler();
+        http.Respond(HttpStatusCode.Forbidden, string.Empty);
+        var name = NewHttpRequest();
+
+        await Assert.ThrowsAsync<AniDBBannedException>(() => handler.GetHttp($"httpapi?request={name}", cancellationToken: TestContext.Current.CancellationToken));
+
+        var span = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http {name}");
+        Assert.Equal(ActivityStatusCode.Error, span.Status);
+        Assert.Equal(typeof(AniDBBannedException).FullName, span.GetTagItem("error.type"));
+    }
+
+    [Fact]
+    public async Task ReadingAnHttpAnswer_IsASpanAfterTheRequest()
+    {
+        using var recorder = new Recorder();
+        var (handler, http) = CreateHttpHandler();
+        http.Respond(HttpStatusCode.OK, "<anime />");
+        var name = NewHttpRequest();
+
+        await new TestHttpRequest(handler, $"httpapi?request={name}").SendAsync(TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http {name}");
+        var parse = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http.parse {name}");
+        Assert.Equal(name, parse.GetTagItem("shoko.anidb.command"));
+        Assert.Equal(ActivityStatusCode.Unset, parse.Status);
+        Assert.True(request.StartTimeUtc + request.Duration <= parse.StartTimeUtc);
+    }
+
+    [Fact]
+    public async Task AFailureReadingAnHttpAnswer_FailsItsSpan()
+    {
+        using var recorder = new Recorder();
+        var (handler, http) = CreateHttpHandler();
+        http.Respond(HttpStatusCode.OK, "<anime />");
+        var name = NewHttpRequest();
+
+        await Assert.ThrowsAsync<FormatException>(() => new TestHttpRequest(handler, $"httpapi?request={name}", new FormatException()).SendAsync(TestContext.Current.CancellationToken));
+
+        var parse = Assert.Single(recorder.Spans, span => span.OperationName == $"anidb.http.parse {name}");
+        Assert.Equal(ActivityStatusCode.Error, parse.Status);
+        Assert.Equal(typeof(FormatException).FullName, parse.GetTagItem("error.type"));
+    }
 
     [Fact]
     public async Task AUdpRequest_ReportsOnlyTheNameOfItsCommand()
@@ -186,4 +307,15 @@ public class AniDBTelemetryTests
     [InlineData(" AUTH", "UNKNOWN")]
     public void TheCommandsName_IsOnlyTheLettersItStartsWith(string command, string expected)
         => Assert.Equal(expected, AniDBTelemetry.GetCommandName(command));
+
+    [Theory]
+    [InlineData("httpapi?client=animeplugin&clientver=1&protover=1&request=anime&aid=1", "anime")]
+    [InlineData("httpapi?client=animeplugin&request=mylist&user=tester&pass=hunter2", "mylist")]
+    [InlineData("httpapi?REQUEST=Votes", "votes")]
+    [InlineData("httpapi?request=anime%20x", "anime")]
+    [InlineData("httpapi?request=", "unknown")]
+    [InlineData("httpapi?aid=1", "unknown")]
+    [InlineData("httpapi", "unknown")]
+    public void TheHttpRequestsName_IsOnlyTheLettersOfItsRequestParameter(string url, string expected)
+        => Assert.Equal(expected, AniDBTelemetry.GetHttpRequestName(url));
 }

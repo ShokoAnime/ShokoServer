@@ -49,7 +49,7 @@ public class AniDBHttpConnectionHandler : ConnectionHandler, IHttpConnectionHand
 
             Logger.LogTrace("AniDB HTTP request: {Url}", AniDBLogMask.Mask(url));
 
-            var request = AniDBTelemetry.StartRequest(AniDBTelemetry.Http);
+            var request = AniDBTelemetry.StartHttpRequest(url);
             try
             {
                 using var message = await httpClient.GetAsync(url, cancellationToken);
@@ -67,7 +67,7 @@ public class AniDBHttpConnectionHandler : ConnectionHandler, IHttpConnectionHand
                 if (ContainsBan(output))
                     throw CreateBanException();
 
-                AniDBTelemetry.FinishRequest(request);
+                AniDBTelemetry.FinishRequest(request, errorCode: HttpRequest<string>.TryReadError(output, out var errorCode, out _) ? errorCode : null);
                 return new HttpResponse<string> { Response = output, Code = message.StatusCode };
             }
             catch (Exception failure)
