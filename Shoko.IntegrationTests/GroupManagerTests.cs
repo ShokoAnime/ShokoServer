@@ -14,8 +14,9 @@ using Xunit;
 namespace Shoko.IntegrationTests;
 
 /// <summary>
-/// Checks what <see cref="IShokoGroupManager"/> refuses before it changes anything, and that a new
-/// group is nested under the parent it was created with.
+/// Checks what <see cref="IShokoGroupManager"/> refuses before it changes anything, that a new
+/// group is nested under the parent it was created with, and that a group its child groups leave
+/// is removed once it holds no series.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
 public class GroupManagerTests(DatabaseMigrationFixture fixture)
@@ -98,6 +99,52 @@ public class GroupManagerTests(DatabaseMigrationFixture fixture)
             foreach (var groupID in new[] { created?.AnimeGroupID, otherGroup.AnimeGroupID, parentGroup.AnimeGroupID })
             {
                 if (groupID is { } id && groups.GetByID(id) is { } left)
+                    groups.Delete(left);
+            }
+
+            animeRepository.Delete(animeRepository.GetByAnimeID(FirstAnimeID)!);
+            animeRepository.Delete(animeRepository.GetByAnimeID(SecondAnimeID)!);
+        }
+    }
+
+    [Fact]
+    public void AGroupItsChildGroupsLeaveIsRemovedWhenItHoldsNoSeries()
+    {
+        Assert.True(fixture.Success, fixture.FailureMessage);
+        var services = fixture.Services;
+        var animeRepository = services.GetRequiredService<AniDB_AnimeRepository>();
+        var groups = services.GetRequiredService<AnimeGroupRepository>();
+        var seriesRepository = services.GetRequiredService<AnimeSeriesRepository>();
+        var groupManager = services.GetRequiredService<IShokoGroupManager>();
+
+        animeRepository.Save(new AniDB_Anime { AnimeID = FirstAnimeID, MainTitle = "First Anime", AnimeType = AnimeType.TVSeries, Description = string.Empty, AllTags = string.Empty });
+        animeRepository.Save(new AniDB_Anime { AnimeID = SecondAnimeID, MainTitle = "Second Anime", AnimeType = AnimeType.TVSeries, Description = string.Empty, AllTags = string.Empty });
+        // The outer group holds no series of its own, only the inner group.
+        var outerGroup = new AnimeGroup { DateTimeCreated = DateTime.Now, DateTimeUpdated = DateTime.Now };
+        var targetGroup = new AnimeGroup { DateTimeCreated = DateTime.Now, DateTimeUpdated = DateTime.Now };
+        groups.Save(outerGroup, false);
+        groups.Save(targetGroup, false);
+        var innerGroup = new AnimeGroup { AnimeGroupParentID = outerGroup.AnimeGroupID, DateTimeCreated = DateTime.Now, DateTimeUpdated = DateTime.Now };
+        groups.Save(innerGroup, false);
+        var first = new AnimeSeries { AniDB_ID = FirstAnimeID, AnimeGroupID = innerGroup.AnimeGroupID, DateTimeCreated = DateTime.Now, DateTimeUpdated = DateTime.Now, UpdatedAt = DateTime.Now };
+        var second = new AnimeSeries { AniDB_ID = SecondAnimeID, AnimeGroupID = targetGroup.AnimeGroupID, DateTimeCreated = DateTime.Now, DateTimeUpdated = DateTime.Now, UpdatedAt = DateTime.Now };
+        seriesRepository.Save(first, updateGroups: false, alsoupdateepisodes: false);
+        seriesRepository.Save(second, updateGroups: false, alsoupdateepisodes: false);
+
+        try
+        {
+            groupManager.UpdateGroup(targetGroup, new() { Groups = [innerGroup] });
+
+            Assert.Equal(targetGroup.AnimeGroupID, groups.GetByID(innerGroup.AnimeGroupID)!.AnimeGroupParentID);
+            Assert.Null(groups.GetByID(outerGroup.AnimeGroupID));
+        }
+        finally
+        {
+            seriesRepository.Delete(seriesRepository.GetByID(first.AnimeSeriesID)!);
+            seriesRepository.Delete(seriesRepository.GetByID(second.AnimeSeriesID)!);
+            foreach (var groupID in new[] { innerGroup.AnimeGroupID, targetGroup.AnimeGroupID, outerGroup.AnimeGroupID })
+            {
+                if (groups.GetByID(groupID) is { } left)
                     groups.Delete(left);
             }
 

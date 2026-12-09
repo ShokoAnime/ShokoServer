@@ -210,6 +210,9 @@ public class ShokoGroupManager : IShokoGroupManager
         var existingSeries = new HashSet<int>(group.Series.Select(s => s.AnimeSeriesID));
         var oldSeriesDict = updateData.Series.ToDictionary(s => s.LocalID, s => s.ParentGroupID);
 
+        // The groups the moved child groups, and this group, leave, with the
+        // series that leave them, tidied once everything has moved.
+        var formerParents = new Dictionary<int, List<AnimeSeries>>();
         var updated = false;
         if (updateData.Groups is { Count: > 0 } childGroups0)
         {
@@ -217,6 +220,9 @@ public class ShokoGroupManager : IShokoGroupManager
             foreach (var childGroup in childGroups0.ExceptBy(existingChildren, c => c.LocalID))
             {
                 var child = (AnimeGroup)childGroup;
+                if (child.AnimeGroupParentID is { } formerParentID)
+                    AddFormerParent(formerParents, formerParentID, child.AllSeries);
+
                 child.AnimeGroupParentID = group.AnimeGroupID;
                 child.DateTimeUpdated = DateTime.Now;
                 _animeGroupRepo.Save(child, false);
@@ -267,7 +273,11 @@ public class ShokoGroupManager : IShokoGroupManager
 
         if (updateData.HasParentGroup)
         {
-            group.AnimeGroupParentID = (updateData.ParentGroup as AnimeGroup)?.AnimeGroupID;
+            var parentID = (updateData.ParentGroup as AnimeGroup)?.AnimeGroupID;
+            if (group.AnimeGroupParentID is { } formerParentID && formerParentID != parentID)
+                AddFormerParent(formerParents, formerParentID, group.AllSeries);
+
+            group.AnimeGroupParentID = parentID;
             updated = true;
         }
 
@@ -298,7 +308,55 @@ public class ShokoGroupManager : IShokoGroupManager
             }
         }
 
+        foreach (var (formerParentID, movedSeries) in formerParents)
+            TidyFormerGroup(formerParentID, movedSeries);
+
         return group;
+    }
+
+    private static void AddFormerParent(Dictionary<int, List<AnimeSeries>> formerParents, int groupID, IEnumerable<AnimeSeries> series)
+    {
+        if (!formerParents.TryGetValue(groupID, out var list))
+            formerParents[groupID] = list = [];
+
+        list.AddRange(series);
+    }
+
+    /// <summary>
+    ///   Tidies a group that series left: removes it when it holds none
+    ///   anymore, as a group takes its name from its series, or else forgets
+    ///   a main series that left and updates its stats.
+    /// </summary>
+    /// <param name="groupID">The group the series left.</param>
+    /// <param name="movedSeries">The series that left it.</param>
+    private void TidyFormerGroup(int groupID, IReadOnlyCollection<AnimeSeries> movedSeries)
+    {
+        if (_animeGroupRepo.GetByID(groupID) is not { } oldGroup)
+            return;
+
+        if (oldGroup.AllSeries.Count == 0)
+        {
+            RemoveEmptyGroups(oldGroup);
+            return;
+        }
+
+        var updatedOldGroup = false;
+        if (oldGroup.DefaultAnimeSeriesID is { } defaultSeriesID && movedSeries.Any(series => series.AnimeSeriesID == defaultSeriesID))
+        {
+            oldGroup.DefaultAnimeSeriesID = null;
+            updatedOldGroup = true;
+        }
+
+        if (oldGroup.MainAniDBAnimeID is { } mainAnimeID && movedSeries.Any(series => series.AniDB_ID == mainAnimeID))
+        {
+            oldGroup.MainAniDBAnimeID = null;
+            updatedOldGroup = true;
+        }
+
+        if (updatedOldGroup)
+            _animeGroupRepo.Save(oldGroup);
+
+        _animeGroupService.UpdateStatsFromTopLevel(oldGroup.TopLevelAnimeGroup, true, true);
     }
 
     /// <summary>
