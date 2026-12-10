@@ -59,6 +59,11 @@ public class LogEntry
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string? Exception { get; }
 
+    /// <summary>
+    /// The log destination the entry was written to, <c>default</c> for the main log.
+    /// </summary>
+    public string Destination { get; }
+
     public LogEntry(AbstractLogEntry entry)
     {
         TimeStamp = entry.TimeStamp;
@@ -69,5 +74,6 @@ public class LogEntry
         ProcessID = entry.ProcessID;
         Message = entry.Message;
         Exception = entry.Exception;
+        Destination = entry.Destination;
     }
 }

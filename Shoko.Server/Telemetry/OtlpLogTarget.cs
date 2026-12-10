@@ -1,9 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using NLog;
 using NLog.Targets;
 using OpenTelemetry;
+using Shoko.Server.Logging;
 
 using ELogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -90,7 +92,8 @@ internal sealed class OtlpLogTarget : Target
             (ELogLevel)logEvent.Level.Ordinal,
             logEvent.LoggerName ?? string.Empty,
             logEvent.FormattedMessage,
-            logEvent.Exception
+            logEvent.Exception,
+            LogDestinationStampTarget.GetDestination(logEvent)
         );
         if (_loggerFactory is { } loggerFactory)
         {
@@ -124,7 +127,9 @@ internal sealed class OtlpLogTarget : Target
         OtlpLogTimestampProcessor.NextTimestamp = timestamp;
         try
         {
-            loggerFactory.CreateLogger(log.LoggerName).Log(log.Level, default, TelemetrySecretScrubber.Scrub(log.Message), log.Exception, static (message, _) => message);
+            var logger = loggerFactory.CreateLogger(log.LoggerName);
+            var message = TelemetrySecretScrubber.Scrub(log.Message);
+            logger.Log(log.Level, default, new DestinationState(message, log.Destination), log.Exception, static (state, _) => state.Message);
         }
         finally
         {
@@ -133,5 +138,33 @@ internal sealed class OtlpLogTarget : Target
         }
     }
 
-    private sealed record BufferedLog(DateTime Timestamp, ELogLevel Level, string LoggerName, string Message, Exception? Exception);
+    private sealed record BufferedLog(DateTime Timestamp, ELogLevel Level, string LoggerName, string Message, Exception? Exception, string Destination);
+
+    /// <summary>
+    /// The state of a log: the message, and the destination it was written to as the
+    /// <c>log.destination</c> attribute.
+    /// </summary>
+    /// <param name="Message">The scrubbed message.</param>
+    /// <param name="Destination">The destination.</param>
+    private sealed record DestinationState(string Message, string Destination) : IReadOnlyList<KeyValuePair<string, object?>>
+    {
+        public int Count => 2;
+
+        public KeyValuePair<string, object?> this[int index]
+            => index switch
+            {
+                0 => new("log.destination", Destination),
+                1 => new("{OriginalFormat}", Message),
+                _ => throw new ArgumentOutOfRangeException(nameof(index)),
+            };
+
+        public IEnumerator<KeyValuePair<string, object?>> GetEnumerator()
+        {
+            yield return this[0];
+            yield return this[1];
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+            => GetEnumerator();
+    }
 }

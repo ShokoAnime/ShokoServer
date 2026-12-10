@@ -57,4 +57,10 @@ public class LogFileInfo
     ///   Last modification timestamp in UTC.
     /// </summary>
     public required DateTime LastModifiedAt { get; init; }
+
+    /// <summary>
+    ///   The log destination the file belongs to,
+    ///   <see cref="LogDestination.Default"/> for the main log.
+    /// </summary>
+    public string Destination { get; init; } = LogDestination.Default;
 }

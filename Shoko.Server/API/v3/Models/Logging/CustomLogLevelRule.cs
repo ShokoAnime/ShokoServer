@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
@@ -23,18 +24,32 @@ public class CustomLogLevelRule
 
     /// <summary>
     /// The lowest level written for the matching loggers, below the levels the
-    /// log file, the console and the live log are set to. Must be above
+    /// log file, the console and the live log are set to, <c>None</c> for
+    /// none, or <c>null</c> to keep the earlier rule's. Must be above
     /// <see cref="MaxLevel"/> when both are set.
     /// </summary>
     [JsonConverter(typeof(StringEnumConverter))]
     public LogLevel? MinLevel { get; set; }
 
     /// <summary>
-    /// The highest level dropped for the matching loggers. With neither level,
-    /// the rule turns off a default rule for the same pattern.
+    /// The highest level dropped for the matching loggers, <c>None</c> to drop
+    /// nothing, or <c>null</c> to keep the earlier rule's.
     /// </summary>
     [JsonConverter(typeof(StringEnumConverter))]
     public LogLevel? MaxLevel { get; set; }
+
+    /// <summary>
+    /// The log destination the kept messages are written to, <c>default</c> for
+    /// the main log, or <c>null</c> to keep the earlier rule's.
+    /// </summary>
+    public string? Destination { get; set; }
+
+    /// <summary>
+    /// Whether the rule applies. One that does not turns off the earlier rules
+    /// for its pattern.
+    /// </summary>
+    [DefaultValue(true)]
+    public bool IsEnabled { get; set; } = true;
 
     public CustomLogLevelRule() { }
 
@@ -43,11 +58,13 @@ public class CustomLogLevelRule
         LoggerNamePattern = rule.LoggerNamePattern;
         MinLevel = rule.MinLevel;
         MaxLevel = rule.MaxLevel;
+        Destination = rule.Destination;
+        IsEnabled = rule.IsEnabled;
     }
 
     /// <summary>
     /// The rule for the log service.
     /// </summary>
     public AbstractLogLevelRule ToRule()
-        => new() { LoggerNamePattern = LoggerNamePattern, MinLevel = MinLevel, MaxLevel = MaxLevel };
+        => new() { LoggerNamePattern = LoggerNamePattern, MinLevel = MinLevel, MaxLevel = MaxLevel, Destination = Destination, IsEnabled = IsEnabled };
 }

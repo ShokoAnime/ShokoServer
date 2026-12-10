@@ -11,6 +11,7 @@ using Shoko.Abstractions.Logging.Models;
 using Shoko.Abstractions.Logging.Services;
 using Shoko.Abstractions.Web.Attributes;
 using Shoko.Server.API.Annotations;
+using Shoko.Server.API.ModelBinders;
 using Shoko.Server.API.v3.Models.Logging;
 using Shoko.Server.Services;
 using Shoko.Server.Settings;
@@ -73,8 +74,9 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     ///   compared ignoring case. It applies at once.
     /// </summary>
     /// <remarks>
-    ///   A rule with neither level turns off a core or plugin default for the
-    ///   same pattern.
+    ///   A rule changes the fields it sets of a core or plugin default for the
+    ///   same pattern and keeps the others; one that is not enabled turns the
+    ///   default off.
     /// </remarks>
     /// <param name="body">The rule.</param>
     /// <returns>
@@ -83,8 +85,10 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     [HttpPut("Rules/Custom")]
     public ActionResult<List<CustomLogLevelRule>> SetCustomLogLevelRule([FromBody] CustomLogLevelRule body)
     {
-        if (body is { MinLevel: { } min, MaxLevel: { } max } && min <= max)
+        if (body is { MinLevel: { } min and not LogLevel.None, MaxLevel: { } max and not LogLevel.None } && min <= max)
             return ValidationProblem("The minimum level must be above the maximum level.", nameof(body.MinLevel));
+        if (!IsValidDestination(body.Destination))
+            return ValidationProblem($"\"{body.Destination}\" is not a valid log destination name.", nameof(body.Destination));
 
         logService.SetCustomLogLevelRule(body.ToRule());
         return GetCustomLogLevelRules();
@@ -106,6 +110,78 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
 
         return GetCustomLogLevelRules();
     }
+
+    /// <summary>
+    ///   List the log destinations the server knows of: those declared by
+    ///   active plugins and the logging settings, those a rule in effect
+    ///   names, and those with files left in their folders.
+    /// </summary>
+    /// <returns>
+    ///   The destinations, by name.
+    /// </returns>
+    [HttpGet("Destination")]
+    public ActionResult<List<Models.Logging.LogDestination>> GetLogDestinations()
+        => logService.GetLogDestinations().Select(destination => new Models.Logging.LogDestination(destination)).ToList();
+
+    /// <summary>
+    ///   List the log destinations declared in the logging settings.
+    /// </summary>
+    /// <returns>
+    ///   The declared destinations.
+    /// </returns>
+    [HttpGet("Destination/Custom")]
+    public ActionResult<List<CustomLogDestination>> GetCustomLogDestinations()
+        => logService.GetCustomLogDestinations().Select(destination => new CustomLogDestination(destination)).ToList();
+
+    /// <summary>
+    ///   Declare a log destination in the logging settings, or replace the
+    ///   declaration with the same name. It replaces a plugin's declaration
+    ///   of the same name.
+    /// </summary>
+    /// <param name="body">The destination.</param>
+    /// <returns>
+    ///   The declared destinations.
+    /// </returns>
+    [HttpPut("Destination/Custom")]
+    public ActionResult<List<CustomLogDestination>> SetCustomLogDestination([FromBody] CustomLogDestination body)
+    {
+        if (!Shoko.Abstractions.Logging.Models.LogDestination.IsValidName(body.Name))
+            return ValidationProblem($"\"{body.Name}\" is not a valid log destination name.", nameof(body.Name));
+
+        logService.SetCustomLogDestination(body.ToDestination());
+        return GetCustomLogDestinations();
+    }
+
+    /// <summary>
+    ///   Remove a log destination declared in the logging settings. Rules
+    ///   naming it still write to it, and its files are kept.
+    /// </summary>
+    /// <param name="name">The destination's name.</param>
+    /// <returns>
+    ///   The declared destinations left.
+    /// </returns>
+    [HttpDelete("Destination/Custom")]
+    public ActionResult<List<CustomLogDestination>> RemoveCustomLogDestination([FromQuery, Required] string name)
+    {
+        if (!logService.RemoveCustomLogDestination(name))
+            return NotFound("No declared destination has that name.");
+
+        return GetCustomLogDestinations();
+    }
+
+    /// <summary>
+    ///   Checks that a destination given to a route is a valid name, the main
+    ///   log's or none.
+    /// </summary>
+    private static bool IsValidDestination(string? destination)
+        => string.IsNullOrEmpty(destination) || destination is Shoko.Abstractions.Logging.Models.LogDestination.Default || Shoko.Abstractions.Logging.Models.LogDestination.IsValidName(destination);
+
+    /// <summary>
+    ///   Finds the first destination pattern given to a range route that is
+    ///   not valid.
+    /// </summary>
+    private static string? FindInvalidDestination(IEnumerable<string>? destinations)
+        => destinations?.FirstOrDefault(destination => !Shoko.Abstractions.Logging.Models.LogDestination.IsValidPattern(destination));
 
     /// <summary>
     /// Read log entries across files filtered by a date range.
@@ -135,6 +211,7 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     /// <param name="exception">Optional DSL filter on exception text (<c>entry.Exception ?? ""</c>); inactive when omitted. See remarks.</param>
     /// <param name="processID">Exact process id.</param>
     /// <param name="threadID">Exact thread id.</param>
+    /// <param name="destination">Comma-separated log destination patterns to read, merged by time: names, <c>default</c> for the main log, <c>*</c> matching any run of characters, and <c>!</c> before a pattern to leave out what it matches (with only exclusions, every other destination), such as <c>kaname.*,!kaname.encode</c>. Nothing reads the main log.</param>
     /// <returns>The paged log read result.</returns>
     [HttpGet("Range/Read")]
     public ActionResult<LogReadResult> GetLogRange(
@@ -149,7 +226,8 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
         [FromQuery] string? message = null,
         [FromQuery] string? exception = null,
         [FromQuery] int? processID = null,
-        [FromQuery] int? threadID = null
+        [FromQuery] int? threadID = null,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedModelBinder))] List<string>? destination = null
     )
     {
         if (from.HasValue && to.HasValue && from > to)
@@ -159,9 +237,12 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
             return ValidationProblem(ModelState);
         }
 
+        if (FindInvalidDestination(destination) is { } invalidDestination)
+            return ValidationProblem($"\"{invalidDestination}\" is not a valid log destination pattern.", nameof(destination));
         if (!TryBuildLogReadOptions(from, to, offset, limit, descending, level, logger, caller, message, exception, processID, threadID, out var readOptions, out var dslError))
             return ValidationProblem(dslError);
 
+        readOptions.Destinations = destination;
         return new LogReadResult(logService.ReadRange(readOptions));
     }
     /// <summary>
@@ -190,6 +271,7 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     /// <param name="exception">Optional DSL filter on exception text; inactive when omitted. See remarks.</param>
     /// <param name="processID">Exact process id.</param>
     /// <param name="threadID">Exact thread id.</param>
+    /// <param name="destination">Comma-separated log destination patterns to read, merged by time: names, <c>default</c> for the main log, <c>*</c> matching any run of characters, and <c>!</c> before a pattern to leave out what it matches (with only exclusions, every other destination), such as <c>kaname.*,!kaname.encode</c>. Nothing reads the main log.</param>
     /// <returns>The generated download response.</returns>
     [HttpGet("Range/Download")]
     public ActionResult DownloadLogRange(
@@ -202,7 +284,8 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
         [FromQuery] string? message = null,
         [FromQuery] string? exception = null,
         [FromQuery] int? processID = null,
-        [FromQuery] int? threadID = null
+        [FromQuery] int? threadID = null,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedModelBinder))] List<string>? destination = null
     )
     {
         if (from.HasValue && to.HasValue && from > to)
@@ -212,9 +295,12 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
             return ValidationProblem(ModelState);
         }
 
+        if (FindInvalidDestination(destination) is { } invalidDestination)
+            return ValidationProblem($"\"{invalidDestination}\" is not a valid log destination pattern.", nameof(destination));
         if (!TryBuildLogDownloadOptions(from, to, format, level, logger, caller, message, exception, processID, threadID, out var downloadOptions, out var dslError))
             return ValidationProblem(dslError);
 
+        downloadOptions.Destinations = destination;
         var download = logService.DownloadRange(downloadOptions);
         return File(download.Stream, download.ContentType, download.FileName);
     }
@@ -230,10 +316,18 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     /// <summary>
     /// Get the current log file.
     /// </summary>
+    /// <param name="destination">The log destination, or <c>default</c> or nothing for the main log.</param>
     /// <returns>The current log file.</returns>
     [HttpGet("File/Current")]
-    public ActionResult<LogFile> GetCurrentLogFile()
-        => new LogFile(logService.GetCurrentLogFile());
+    public ActionResult<LogFile> GetCurrentLogFile([FromQuery] string? destination = null)
+    {
+        if (!IsValidDestination(destination))
+            return ValidationProblem($"\"{destination}\" is not a valid log destination name.", nameof(destination));
+        if (logService.GetCurrentLogFile(destination) is not { } file)
+            return NotFound("The log destination has no current file.");
+
+        return new LogFile(file);
+    }
 
     /// <summary>
     /// Read the current log file using line-based paging.
@@ -263,6 +357,7 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     /// <param name="exception">Optional DSL filter on exception text; inactive when omitted. See remarks.</param>
     /// <param name="processID">Exact process id.</param>
     /// <param name="threadID">Exact thread id.</param>
+    /// <param name="destination">The log destination to read, or <c>default</c> or nothing for the main log.</param>
     /// <returns>The paged log read result.</returns>
     [HttpGet("File/Current/Read")]
     public ActionResult<LogReadResult> GetCurrentLogs(
@@ -277,7 +372,8 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
         [FromQuery] string? message = null,
         [FromQuery] string? exception = null,
         [FromQuery] int? processID = null,
-        [FromQuery] int? threadID = null
+        [FromQuery] int? threadID = null,
+        [FromQuery] string? destination = null
     )
     {
         if (from.HasValue && to.HasValue && from > to)
@@ -287,7 +383,10 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
             return ValidationProblem(ModelState);
         }
 
-        var fileInfo = logService.GetCurrentLogFile();
+        if (!IsValidDestination(destination))
+            return ValidationProblem($"\"{destination}\" is not a valid log destination name.", nameof(destination));
+        if (logService.GetCurrentLogFile(destination) is not { } fileInfo)
+            return NotFound("The log destination has no current file.");
         if (fileInfo.Format is not LogFileFormat.JsonL)
             return ValidationProblem("Only JSONL logs support offset/limit reads.");
 
@@ -323,6 +422,7 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
     /// <param name="exception">Optional DSL filter on exception text; inactive when omitted. See remarks.</param>
     /// <param name="processID">Exact process id.</param>
     /// <param name="threadID">Exact thread id.</param>
+    /// <param name="destination">The log destination to read, or <c>default</c> or nothing for the main log.</param>
     /// <returns>The current log file download response.</returns>
     [HttpGet("File/Current/Download")]
     [ProducesResponseType(typeof(FileStreamResult), 200)]
@@ -336,7 +436,8 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
         [FromQuery] string? message = null,
         [FromQuery] string? exception = null,
         [FromQuery] int? processID = null,
-        [FromQuery] int? threadID = null
+        [FromQuery] int? threadID = null,
+        [FromQuery] string? destination = null
     )
     {
         if (from.HasValue && to.HasValue && from > to)
@@ -346,10 +447,13 @@ public class LoggingController(ISettingsProvider settingsProvider, ILogService l
             return ValidationProblem(ModelState);
         }
 
+        if (!IsValidDestination(destination))
+            return ValidationProblem($"\"{destination}\" is not a valid log destination pattern.", nameof(destination));
         if (!TryBuildLogDownloadOptions(from, to, format, level, logger, caller, message, exception, processID, threadID, out var downloadOptions, out var dslError))
             return ValidationProblem(dslError);
+        if (logService.GetCurrentLogFile(destination) is not { } fileInfo)
+            return NotFound("The log destination has no current file.");
 
-        var fileInfo = logService.GetCurrentLogFile();
         var download = logService.DownloadLogFile(fileInfo, downloadOptions);
         return File(download.Stream, download.ContentType, download.FileName);
     }

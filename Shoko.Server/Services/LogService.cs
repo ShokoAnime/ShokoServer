@@ -95,8 +95,9 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         var settings = settingsProvider.GetSettings().Logging;
         if (!settings.RotationCompress)
             return;
-        var currentLog = GetCurrentLogFilePath();
+
         var logDir = EnsureLogDirectory();
+        var currentLog = GetCurrentLogFilePath();
 
         // Compress .jsonl → .jsonl.gz
         foreach (var file in logDir.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase)))
@@ -109,6 +110,13 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         // Migrate legacy .zip (containing .log) → .log.gz
         foreach (var file in logDir.GetFiles("*.zip"))
             TryMigrateZipLog(file);
+
+        foreach (var (destination, directory) in GetDestinationDirectories(logDir))
+        {
+            var currentDestinationLog = GetCurrentLogFilePath(destination);
+            foreach (var file in directory.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentDestinationLog, StringComparison.OrdinalIgnoreCase)))
+                TryCompressLog(file);
+        }
     }
 
     /// <summary>
@@ -207,12 +215,36 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     private void DeleteLogs()
     {
         var settings = settingsProvider.GetSettings().Logging;
-        if (!settings.RotationDeleteEnabled || !settings.RotationDeleteDays.HasValue || settings.RotationDeleteDays.Value < 0)
+        if (!settings.RotationDeleteEnabled)
             return;
 
-        var currentLog = GetCurrentLogFilePath();
-        var threshold = DateTime.UtcNow.AddDays(-settings.RotationDeleteDays.Value);
-        foreach (var file in EnsureLogDirectory().GetFiles().Where(file => DetermineFormat(file) is ({ }, true) && !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase) && file.LastWriteTimeUtc < threshold))
+        var logDir = EnsureLogDirectory();
+        DeleteLogs(logDir, GetCurrentLogFilePath(), settings.RotationDeleteDays);
+
+        var declarations = GetDeclaredDestinations(settings);
+        foreach (var (destination, directory) in GetDestinationDirectories(logDir))
+        {
+            var days = declarations.TryGetValue(destination, out var declared) && declared.Declaration?.RetentionDays is { } retention
+                ? retention
+                : settings.RotationDeleteDays;
+            DeleteLogs(directory, GetCurrentLogFilePath(destination), days);
+        }
+    }
+
+    /// <summary>
+    ///   Deletes the compressed log files of one folder last written more
+    ///   than the given number of days ago, the current file excepted.
+    /// </summary>
+    /// <param name="directory">The folder.</param>
+    /// <param name="currentLog">The full path of its current file.</param>
+    /// <param name="days">How many days files are kept, or <c>null</c> to keep them.</param>
+    private void DeleteLogs(DirectoryInfo directory, string currentLog, int? days)
+    {
+        if (days is not >= 0)
+            return;
+
+        var threshold = DateTime.UtcNow.AddDays(-days.Value);
+        foreach (var file in directory.GetFiles().Where(file => DetermineFormat(file) is ({ }, true) && !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase) && file.LastWriteTimeUtc < threshold))
         {
             try
             {
@@ -241,7 +273,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     /// <inheritdoc/>
     public IReadOnlyList<LogLevelRule> GetCustomLogLevelRules()
         => settingsProvider.GetSettings().Logging.LogLevelRules
-            .Select(rule => new LogLevelRule { LoggerNamePattern = rule.LoggerNamePattern, MinLevel = rule.MinLevel, MaxLevel = rule.MaxLevel })
+            .Select(rule => rule.ToRule())
             .ToList();
 
     /// <inheritdoc/>
@@ -249,12 +281,14 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     {
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentException.ThrowIfNullOrWhiteSpace(rule.LoggerNamePattern, nameof(rule));
-        if (rule is { MinLevel: { } min, MaxLevel: { } max } && min <= max)
+        if (rule is { MinLevel: { } min and not ELogLevel.None, MaxLevel: { } max and not ELogLevel.None } && min <= max)
             throw new ArgumentException($"The minimum level ({min}) must be above the maximum level ({max}).", nameof(rule));
+        if (rule.Destination is { } destination && destination is not LogDestination.Default && !LogDestination.IsValidName(destination))
+            throw new ArgumentException($"\"{destination}\" is not a valid log destination name.", nameof(rule));
 
         var settings = settingsProvider.GetSettings();
         var rules = settings.Logging.LogLevelRules;
-        var configuration = new LogLevelRuleConfiguration { LoggerNamePattern = rule.LoggerNamePattern, MinLevel = rule.MinLevel, MaxLevel = rule.MaxLevel };
+        var configuration = LogLevelRuleConfiguration.FromRule(rule);
         var index = rules.FindIndex(existing => string.Equals(existing.LoggerNamePattern, rule.LoggerNamePattern, StringComparison.OrdinalIgnoreCase));
         if (index >= 0)
             rules[index] = configuration;
@@ -276,22 +310,158 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
     #endregion
 
+    #region Destinations
+
+    /// <inheritdoc/>
+    public IReadOnlyList<LogDestinationInfo> GetLogDestinations()
+    {
+        var settings = settingsProvider.GetSettings().Logging;
+        var logDir = EnsureLogDirectory();
+        var declared = GetDeclaredDestinations(settings);
+        var used = GetLogLevelRules()
+            .Where(info => info.Rule is { IsEnabled: true, Destination: { } name } && name is not LogDestination.Default)
+            .Select(info => info.Rule.Destination!)
+            .ToHashSet(StringComparer.Ordinal);
+        var main = new LogDestinationInfo
+        {
+            Name = LogDestination.Default,
+            IsUsed = true,
+            FolderPath = logDir.FullName,
+        };
+        var names = declared.Keys
+            .Concat(used)
+            .Concat(GetDestinationDirectories(logDir).Select(pair => pair.Destination))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal);
+        return names
+            .Where(name => name is not LogDestination.Default)
+            .Select(name => new LogDestinationInfo
+            {
+                Name = name,
+                Declaration = declared.GetValueOrDefault(name)?.Declaration,
+                DeclaredBy = declared.GetValueOrDefault(name)?.DeclaredBy,
+                Plugin = declared.GetValueOrDefault(name)?.Plugin,
+                IsUsed = used.Contains(name),
+                FolderPath = GetDestinationDirectoryPath(logDir.FullName, name),
+            })
+            .Prepend(main)
+            .ToList();
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<LogDestination> GetCustomLogDestinations()
+        => settingsProvider.GetSettings().Logging.Destinations
+            .Select(destination => destination.ToDestination())
+            .ToList();
+
+    /// <inheritdoc/>
+    public void SetCustomLogDestination(LogDestination destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!LogDestination.IsValidName(destination.Name))
+            throw new ArgumentException($"\"{destination.Name}\" is not a valid log destination name.", nameof(destination));
+        if (destination.RetentionDays is < 0)
+            throw new ArgumentException("The retention cannot be negative.", nameof(destination));
+
+        var settings = settingsProvider.GetSettings();
+        var destinations = settings.Logging.Destinations;
+        var configuration = LogDestinationConfiguration.FromDestination(destination);
+        var index = destinations.FindIndex(existing => string.Equals(existing.Name, destination.Name, StringComparison.Ordinal));
+        if (index >= 0)
+            destinations[index] = configuration;
+        else
+            destinations.Add(configuration);
+        settingsProvider.SaveSettings(settings);
+    }
+
+    /// <inheritdoc/>
+    public bool RemoveCustomLogDestination(string name)
+    {
+        var settings = settingsProvider.GetSettings();
+        if (settings.Logging.Destinations.RemoveAll(destination => string.Equals(destination.Name, name, StringComparison.Ordinal)) is 0)
+            return false;
+
+        settingsProvider.SaveSettings(settings);
+        return true;
+    }
+
+    #region Destinations | Internals
+
+    /// <summary>
+    ///   The declared destinations by name: the active plugins' in load
+    ///   order, then the logging settings', a later declaration replacing an
+    ///   earlier one.
+    /// </summary>
+    private static Dictionary<string, LogDestinationInfo> GetDeclaredDestinations(LoggingSettings settings)
+    {
+        var declared = new Dictionary<string, LogDestinationInfo>(StringComparer.Ordinal);
+        lock (_loggerConfigLock)
+        {
+            foreach (var info in _pluginLogDestinations)
+                declared[info.Name] = info;
+        }
+
+        foreach (var destination in settings.Destinations.Where(destination => LogDestination.IsValidName(destination.Name)))
+            declared[destination.Name] = new()
+            {
+                Name = destination.Name,
+                Declaration = destination.ToDestination(),
+                DeclaredBy = LogLevelRuleSource.Custom,
+                IsUsed = false,
+                FolderPath = string.Empty,
+            };
+        return declared;
+    }
+
+    /// <summary>
+    ///   The folders of the log destinations under the logs folder: those
+    ///   named as a destination can be.
+    /// </summary>
+    private static IEnumerable<(string Destination, DirectoryInfo Directory)> GetDestinationDirectories(DirectoryInfo logDir)
+        => logDir.GetDirectories()
+            .Where(directory => LogDestination.IsValidName(directory.Name))
+            .Select(directory => (directory.Name, directory));
+
+    private static string GetDestinationDirectoryPath(string logsPath, string destination)
+        => Path.Join(logsPath, destination);
+
+    #endregion
+
+    #endregion
+
     #region Log File Operations
 
     public int ProcessID => Process.GetCurrentProcess().Id;
 
     public IReadOnlyList<LogFileInfo> GetAllLogFiles()
-        => EnsureLogDirectory().GetFiles()
-            .Select(ToLogFileInfo)
+    {
+        var logDir = EnsureLogDirectory();
+        return logDir.GetFiles()
+            .Select(file => ToLogFileInfo(file, LogDestination.Default))
+            .Concat(GetDestinationDirectories(logDir).SelectMany(pair => pair.Directory.GetFiles().Select(file => ToLogFileInfo(file, pair.Destination))))
             .WhereNotNull()
             .OrderByDescending(fileInfo => fileInfo.IsCurrent)
             .ThenByDescending(file => file.Date)
             .ThenByDescending(file => file.DailyNumber is 0)
             .ThenByDescending(file => file.DailyNumber)
             .ToList();
+    }
 
     public LogFileInfo GetCurrentLogFile()
-        => ToLogFileInfo(new FileInfo(GetCurrentLogFilePath()))!;
+        => ToLogFileInfo(new FileInfo(GetCurrentLogFilePath()), LogDestination.Default)!;
+
+    public LogFileInfo? GetCurrentLogFile(string? destination)
+    {
+        destination = NormalizeDestination(destination);
+        if (destination is LogDestination.Default)
+            return GetCurrentLogFile();
+
+        var path = GetCurrentLogFilePath(destination);
+        if (string.IsNullOrEmpty(path) || new FileInfo(path) is not { Exists: true } file)
+            return null;
+
+        return ToLogFileInfo(file, destination);
+    }
 
     public LogFileInfo? GetLogFileByID(Guid fileID)
         => GetAllLogFiles().FirstOrDefault(file => file.ID == fileID);
@@ -400,12 +570,19 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
     #region Log File Operations | Internals
 
-    private string GetCurrentLogFilePath()
-        => LogManager.Configuration?.FindTargetByName("file") is not FileTarget fileTarget
+    private static string GetCurrentLogFilePath(string destination = LogDestination.Default)
+        => LogManager.Configuration?.FindTargetByName(destination is LogDestination.Default ? "file" : GetDestinationTargetName("file", destination)) is not FileTarget fileTarget
             ? string.Empty
             : Path.GetFullPath(fileTarget.FileName.Render(new LogEventInfo { Level = NLogLevel.Info }));
 
-    private LogFileInfo? ToLogFileInfo(FileInfo file)
+    /// <summary>
+    ///   Turns <c>null</c> and empty, which name the main log, into
+    ///   <see cref="LogDestination.Default"/>.
+    /// </summary>
+    private static string NormalizeDestination(string? destination)
+        => string.IsNullOrEmpty(destination) ? LogDestination.Default : destination;
+
+    private LogFileInfo? ToLogFileInfo(FileInfo file, string destination)
     {
         if (DetermineFormat(file) is not ({ } format, var isCompressed))
             return null;
@@ -423,7 +600,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         if (!DateOnly.TryParse(fileNameWithoutExtension, out var date))
             return null;
 
-        var currentPath = GetCurrentLogFilePath();
+        var currentPath = GetCurrentLogFilePath(destination);
         return new()
         {
             ID = UuidUtility.GetV5(file.FullName),
@@ -436,6 +613,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
             LastModifiedAt = file.LastWriteTimeUtc,
             IsCompressed = isCompressed,
             Format = format,
+            Destination = destination,
         };
     }
 
@@ -527,31 +705,34 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     public LogReadResult ReadRange(LogReadOptions? options = null)
     {
         options ??= new() { Descending = true };
-        var files = GetAllLogFiles()
-            .Where(file => file.Format is LogFileFormat.JsonL)
-            .OrderBy(file => file.LastModifiedAt, options.Descending ? Comparer<DateTime>.Create((x, y) => y.CompareTo(x)) : Comparer<DateTime>.Default)
+        var destinations = ResolveDestinations(options.Destinations);
+        var fileOrder = options.Descending ? Comparer<DateTime>.Create((x, y) => y.CompareTo(x)) : Comparer<DateTime>.Default;
+        var compiledOptions = CompileOptionsOrThrow(options);
+        var streams = GetAllLogFiles()
+            .Where(file => file.Format is LogFileFormat.JsonL && destinations(file.Destination))
+            .GroupBy(file => file.Destination, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group
+                .OrderBy(file => file.LastModifiedAt, fileOrder)
+                .SelectMany(file => ReadEntries(file, compiledOptions, options.Descending)))
             .ToList();
 
         uint skipped = 0;
         var nextOffset = options.Offset;
         var entries = new List<LogEntry>();
-        var compiledOptions = CompileOptionsOrThrow(options);
-        foreach (var file in files)
+        foreach (var entry in MergeByTime(streams, options.Descending))
         {
-            foreach (var entry in ReadEntries(file, compiledOptions, options.Descending))
+            if (skipped < options.Offset)
             {
-                if (skipped < options.Offset)
-                {
-                    skipped++;
-                    continue;
-                }
-
-                if (options.Limit > 0 && entries.Count >= options.Limit)
-                    return new() { NextOffset = nextOffset, Entries = entries };
-
-                entries.Add(entry);
-                nextOffset++;
+                skipped++;
+                continue;
             }
+
+            if (options.Limit > 0 && entries.Count >= options.Limit)
+                return new() { NextOffset = nextOffset, Entries = entries };
+
+            entries.Add(entry);
+            nextOffset++;
         }
         if (entries.Count == 0)
             return new() { NextOffset = null, Entries = [] };
@@ -576,6 +757,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
             Exception = options.Exception,
             ProcessID = options.ProcessID,
             ThreadID = options.ThreadID,
+            Destinations = options.Destinations,
         };
         var entries = ReadRange(readOpts).Entries;
         var stream = CreateFormattedStream(entries, options.Format);
@@ -588,6 +770,76 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     }
 
     #region Range Operations | Internals
+
+    /// <summary>
+    ///   Tells which destinations a range read reads from its patterns: the
+    ///   main log when none are given, every destination an inclusion
+    ///   matches, or every one when there are only exclusions, less those an
+    ///   exclusion matches.
+    /// </summary>
+    /// <exception cref="GenericValidationException">A pattern is not valid.</exception>
+    internal static Func<string, bool> ResolveDestinations(IReadOnlyList<string>? patterns)
+    {
+        if (patterns is not { Count: > 0 })
+            return destination => destination is LogDestination.Default;
+
+        var invalid = patterns.Where(pattern => !LogDestination.IsValidPattern(pattern)).ToList();
+        if (invalid.Count > 0)
+            throw new GenericValidationException("Unable to parse log options before use.", new Dictionary<string, IReadOnlyList<string>>
+            {
+                [nameof(LogBaseOptions.Destinations)] = invalid.Select(pattern => $"\"{pattern}\" is not a valid log destination pattern.").ToList(),
+            });
+
+        var includes = patterns.Where(pattern => pattern[0] is not '!').Select(ToRegex).ToList();
+        var excludes = patterns.Where(pattern => pattern[0] is '!').Select(pattern => ToRegex(pattern[1..])).ToList();
+        return destination => (includes.Count is 0 || includes.Any(regex => regex.IsMatch(destination))) && !excludes.Any(regex => regex.IsMatch(destination));
+
+        static Regex ToRegex(string pattern)
+            => new($"^{Regex.Escape(pattern).Replace(@"\*", ".*")}$", RegexOptions.CultureInvariant);
+    }
+
+    /// <summary>
+    ///   Merges the entries of several destinations, each already in time
+    ///   order, into one, an earlier stream first on equal times so paging
+    ///   through it is stable.
+    /// </summary>
+    internal static IEnumerable<LogEntry> MergeByTime(IReadOnlyList<IEnumerable<LogEntry>> streams, bool descending)
+    {
+        if (streams.Count is 1)
+        {
+            foreach (var entry in streams[0])
+                yield return entry;
+            yield break;
+        }
+
+        var enumerators = streams.Select(stream => stream.GetEnumerator()).ToList();
+        try
+        {
+            var queue = new PriorityQueue<int, (DateTime TimeStamp, int Stream)>(Comparer<(DateTime TimeStamp, int Stream)>.Create((x, y) =>
+            {
+                var byTime = descending ? y.TimeStamp.CompareTo(x.TimeStamp) : x.TimeStamp.CompareTo(y.TimeStamp);
+                return byTime is not 0 ? byTime : x.Stream.CompareTo(y.Stream);
+            }));
+            for (var index = 0; index < enumerators.Count; index++)
+            {
+                if (enumerators[index].MoveNext())
+                    queue.Enqueue(index, (enumerators[index].Current.TimeStamp, index));
+            }
+
+            while (queue.TryDequeue(out var index, out _))
+            {
+                var enumerator = enumerators[index];
+                yield return enumerator.Current;
+                if (enumerator.MoveNext())
+                    queue.Enqueue(index, (enumerator.Current.TimeStamp, index));
+            }
+        }
+        finally
+        {
+            foreach (var enumerator in enumerators)
+                enumerator.Dispose();
+        }
+    }
 
     private static MemoryStream CreateFormattedStream(IEnumerable<LogEntry> entries, LogSerializeFormat format)
     {
@@ -680,6 +932,22 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     }
 
     private IEnumerable<LogEntry> ReadEntries(LogFileInfo file, CompiledLogBaseOptions? options, bool descending = false)
+        => file.Destination is not LogDestination.Default and var destination
+            ? ReadFileEntries(file, options, descending).Select(entry => new LogEntry
+            {
+                TimeStamp = entry.TimeStamp,
+                Level = entry.Level,
+                Logger = entry.Logger,
+                Caller = entry.Caller,
+                ThreadID = entry.ThreadID,
+                ProcessID = entry.ProcessID,
+                Message = entry.Message,
+                Exception = entry.Exception,
+                Destination = destination,
+            })
+            : ReadFileEntries(file, options, descending);
+
+    private IEnumerable<LogEntry> ReadFileEntries(LogFileInfo file, CompiledLogBaseOptions? options, bool descending)
     {
         if (file.IsCompressed)
         {
@@ -1101,6 +1369,10 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
 
     private static IReadOnlyList<LogLevelRuleInfo> _pluginLogLevelRules = [];
 
+    private static IReadOnlyList<LogDestinationInfo> _pluginLogDestinations = [];
+
+    private static string? _logsPath;
+
     private static IReadOnlyList<LogLevelRuleInfo> _effectiveLogLevelRules = MergeLogLevelRules([], null);
 
     private static LoggingSettings? _appliedLogging;
@@ -1124,6 +1396,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     {
         lock (_loggerConfigLock)
         {
+            _logsPath = applicationPaths.LogsPath;
             var config = new LoggingConfiguration();
 
             var targets = new LoggingTargets(new NullTarget("void"), BuildFileTarget(applicationPaths), BuildConsoleTarget(LogSerializeFormat.Console), BuildSignalRTarget(), new OtlpLogTarget());
@@ -1162,7 +1435,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
             if (loggerFactory is not null)
                 return;
 
-            foreach (var rule in config.LoggingRules.Where(rule => rule.Targets.Contains(target)).ToList())
+            foreach (var rule in config.LoggingRules.Where(rule => rule.Targets.Any(ruleTarget => ruleTarget == target || ruleTarget is LogDestinationStampTarget { WrappedTarget: var wrapped } && wrapped == target)).ToList())
                 config.LoggingRules.Remove(rule);
             LogManager.ReconfigExistingLoggers();
         }
@@ -1194,15 +1467,18 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     }
 
     /// <summary>
-    ///   Sets the default log level rules of the active plugins, and applies
-    ///   them at once, between the core's defaults and the custom rules.
+    ///   Sets the default log level rules and the log destinations of the
+    ///   active plugins, and applies the rules at once, between the core's
+    ///   defaults and the custom rules.
     /// </summary>
     /// <param name="rules">The plugins' rules, in load order.</param>
-    public static void SetPluginLogLevelRules(IReadOnlyList<LogLevelRuleInfo> rules)
+    /// <param name="destinations">The plugins' declared destinations, in load order.</param>
+    public static void SetPluginLogLevelRules(IReadOnlyList<LogLevelRuleInfo> rules, IReadOnlyList<LogDestinationInfo>? destinations = null)
     {
         lock (_loggerConfigLock)
         {
             _pluginLogLevelRules = rules;
+            _pluginLogDestinations = destinations ?? [];
             _effectiveLogLevelRules = MergeLogLevelRules(_pluginLogLevelRules, _appliedLogging?.LogLevelRules);
             if (LogManager.Configuration is not { } config || !TryGetTargets(config, out var targets))
                 return;
@@ -1232,7 +1508,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         _defaultSignalRLogLevel = logging.DefaultSignalRLogLevel;
         _defaultOtlpLogLevel = logging.DefaultOtlpLogLevel;
         _logLevelRules = logging.LogLevelRules
-            .Select(a => new LogLevelRuleConfiguration() { LoggerNamePattern = a.LoggerNamePattern, MinLevel = a.MinLevel, MaxLevel = a.MaxLevel })
+            .Select(rule => LogLevelRuleConfiguration.FromRule(rule.ToRule()))
             .ToList();
         _effectiveLogLevelRules = MergeLogLevelRules(_pluginLogLevelRules, logging.LogLevelRules);
         RebuildLoggingRules(logging, config, _effectiveLogLevelRules, targets);
@@ -1311,9 +1587,10 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         ];
 
     /// <summary>
-    ///   Merges the core's defaults, the plugins' and the custom
-    ///   rules, in that order: a later rule for a pattern, compared ignoring
-    ///   case, takes the earlier one's place.
+    ///   Merges the core's defaults, the plugins' and the custom rules, in
+    ///   that order. A later rule for a pattern, compared ignoring case, takes
+    ///   the earlier one's place, keeping the fields of the earlier rule it
+    ///   leaves out; one that is not enabled keeps none.
     /// </summary>
     internal static IReadOnlyList<LogLevelRuleInfo> MergeLogLevelRules(IReadOnlyList<LogLevelRuleInfo> pluginRules, IEnumerable<LogLevelRuleConfiguration>? customRules)
     {
@@ -1324,11 +1601,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         foreach (var rule in pluginRules)
             Add(rule);
         foreach (var rule in customRules?.Where(rule => !string.IsNullOrWhiteSpace(rule.LoggerNamePattern)) ?? [])
-            Add(new()
-            {
-                Rule = new() { LoggerNamePattern = rule.LoggerNamePattern, MinLevel = rule.MinLevel, MaxLevel = rule.MaxLevel },
-                Source = LogLevelRuleSource.Custom,
-            });
+            Add(new() { Rule = rule.ToRule(), Source = LogLevelRuleSource.Custom });
         return merged;
 
         void Add(LogLevelRuleInfo info)
@@ -1336,18 +1609,77 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
             if (!positions.TryGetValue(info.Rule.LoggerNamePattern, out var position))
             {
                 positions[info.Rule.LoggerNamePattern] = merged.Count;
-                merged.Add(info);
+                merged.Add(info.Rule is { IsEnabled: true, Destination: null }
+                    ? new()
+                    {
+                        Rule = WithDefaultDestination(info.Rule),
+                        DeclaredRule = info.DeclaredRule ?? info.Rule,
+                        Source = info.Source,
+                        Plugin = info.Plugin,
+                        Replaces = info.Replaces,
+                    }
+                    : info);
                 return;
             }
 
+            var earlier = merged[position];
             merged[position] = new()
             {
-                Rule = info.Rule,
+                Rule = WithDefaultDestination(InheritLogLevelRule(info.Rule, earlier.Rule)),
+                DeclaredRule = info.DeclaredRule ?? info.Rule,
                 Source = info.Source,
                 Plugin = info.Plugin,
-                Replaces = merged[position],
+                Replaces = earlier,
             };
         }
+    }
+
+    /// <summary>
+    ///   Names the main log as the destination of an enabled rule in effect
+    ///   that nothing gave one.
+    /// </summary>
+    private static LogLevelRule WithDefaultDestination(LogLevelRule rule)
+        => rule is { IsEnabled: true, Destination: null }
+            ? new()
+            {
+                LoggerNamePattern = rule.LoggerNamePattern,
+                MinLevel = rule.MinLevel,
+                MaxLevel = rule.MaxLevel,
+                Destination = LogDestination.Default,
+                IsEnabled = true,
+            }
+            : rule;
+
+    /// <summary>
+    ///   Fills in the fields a rule leaves out from the rule in effect before
+    ///   it, dropping an inherited level its own level contradicts.
+    /// </summary>
+    /// <param name="rule">The later rule.</param>
+    /// <param name="earlier">The rule in effect before it.</param>
+    /// <returns>The rule in effect.</returns>
+    internal static LogLevelRule InheritLogLevelRule(LogLevelRule rule, LogLevelRule earlier)
+    {
+        if (!rule.IsEnabled || !earlier.IsEnabled)
+            return rule;
+
+        var minLevel = rule.MinLevel ?? earlier.MinLevel;
+        var maxLevel = rule.MaxLevel ?? earlier.MaxLevel;
+        if (minLevel is { } min and not ELogLevel.None && maxLevel is { } max and not ELogLevel.None && min <= max)
+        {
+            if (rule.MinLevel is null)
+                minLevel = null;
+            else
+                maxLevel = null;
+        }
+
+        return new()
+        {
+            LoggerNamePattern = rule.LoggerNamePattern,
+            MinLevel = minLevel,
+            MaxLevel = maxLevel,
+            Destination = rule.Destination ?? earlier.Destination,
+            IsEnabled = true,
+        };
     }
 
     private static void RebuildLoggingRules(
@@ -1360,45 +1692,103 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         var fileLevel = ConvertLogLevel(logging?.DefaultFileLogLevel) ?? defaultLevel;
         var consoleLevel = ConvertLogLevel(logging?.DefaultConsoleLogLevel) ?? NLogLevel.Trace;
         var signalRLevel = ConvertLogLevel(logging?.DefaultSignalRLogLevel) ?? defaultLevel;
+        // Information unless asked for, whatever TraceLog says: trace logs can hold raw responses, and these leave the server.
+        var otlpLevel = ConvertLogLevel(logging?.DefaultOtlpLogLevel) ?? NLogLevel.Info;
 
         config.LoggingRules.Clear();
-        foreach (var levelRule in levelRules.Select(info => info.Rule))
+        foreach (var levelRule in levelRules.Select(info => info.Rule).Where(rule => rule.IsEnabled))
         {
-            if (ConvertLogLevel(levelRule.MaxLevel) is { } maxLevel)
+            if (levelRule.MaxLevel is not ELogLevel.None && ConvertLogLevel(levelRule.MaxLevel) is { } maxLevel)
                 config.LoggingRules.Add(new LoggingRule(levelRule.LoggerNamePattern, NLogLevel.Trace, maxLevel, targets.Void) { Final = true });
 
-            // Only the levels a target leaves out, so nothing is written twice.
-            if (levelRule.MinLevel is not (null or ELogLevel.None) && ConvertLogLevel(levelRule.MinLevel) is { } minLevel)
+            var minLevel = levelRule.MinLevel is not (null or ELogLevel.None) ? ConvertLogLevel(levelRule.MinLevel) : null;
+            var destination = NormalizeDestination(levelRule.Destination);
+            if (!LogDestination.IsValidName(destination) || _logsPath is null)
             {
+                // Only the levels a target leaves out, so nothing is written twice.
+                if (minLevel is null)
+                    continue;
+
                 foreach (var (target, targetLevel) in new[] { (targets.File, fileLevel), (targets.Console, consoleLevel), (targets.SignalR, signalRLevel) })
                 {
                     if (minLevel.Ordinal < targetLevel.Ordinal)
                         config.LoggingRules.Add(new LoggingRule(levelRule.LoggerNamePattern, minLevel, NLogLevel.FromOrdinal(targetLevel.Ordinal - 1), target));
                 }
+
+                continue;
             }
+
+            // The destination takes the messages it keeps from every later rule, the catch-alls included.
+            var destinationTargets = GetDestinationTargets(config, destination, targets);
+            foreach (var (target, targetLevel) in new[] { (destinationTargets.File, fileLevel), (targets.Console, consoleLevel), (destinationTargets.SignalR, signalRLevel) })
+                config.LoggingRules.Add(new LoggingRule(levelRule.LoggerNamePattern, Lowest(minLevel, targetLevel), NLogLevel.Fatal, target));
+            if (targets.Otlp.IsActive)
+                config.LoggingRules.Add(new LoggingRule(levelRule.LoggerNamePattern, otlpLevel, NLogLevel.Fatal, destinationTargets.Otlp));
+            config.LoggingRules.Add(new LoggingRule(levelRule.LoggerNamePattern, NLogLevel.Trace, NLogLevel.Fatal, targets.Void) { Final = true });
         }
 
         config.LoggingRules.Add(new LoggingRule("*", fileLevel, targets.File));
         config.LoggingRules.Add(new LoggingRule("*", consoleLevel, targets.Console));
         config.LoggingRules.Add(new LoggingRule("*", signalRLevel, targets.SignalR));
-
-        // Information unless asked for, whatever TraceLog says: trace logs can hold raw responses, and these leave the server.
         if (targets.Otlp.IsActive)
-            config.LoggingRules.Add(new LoggingRule("*", ConvertLogLevel(logging?.DefaultOtlpLogLevel) ?? NLogLevel.Info, targets.Otlp));
+            config.LoggingRules.Add(new LoggingRule("*", otlpLevel, targets.Otlp));
+
+        static NLogLevel Lowest(NLogLevel? minLevel, NLogLevel targetLevel)
+            => minLevel is not null && minLevel.Ordinal < targetLevel.Ordinal ? minLevel : targetLevel;
     }
+
+    /// <summary>
+    ///   Gets a log destination's targets from the configuration, adding them
+    ///   the first time: its own file, in a folder of its own under the logs
+    ///   folder, and the live log and OTLP export tagging what they get with
+    ///   it.
+    /// </summary>
+    private static DestinationTargets GetDestinationTargets(LoggingConfiguration config, string destination, LoggingTargets targets)
+    {
+        var fileName = GetDestinationTargetName("file", destination);
+        if (config.FindTargetByName<FileTarget>(fileName) is not { } file)
+        {
+            var directory = GetDestinationDirectoryPath(_logsPath!, destination);
+            file = new FileTarget(fileName)
+            {
+                FileName = Path.Join(directory, "${shortdate}.jsonl"),
+                ArchiveAboveSize = targets.File.ArchiveAboveSize,
+                ArchiveFileName = Path.Join(directory, "${shortdate}.{#####}.jsonl"),
+                KeepFileOpen = false,
+                Layout = GetJsonLayout(),
+            };
+            config.AddTarget(file);
+        }
+
+        var signalRName = GetDestinationTargetName("signalr", destination);
+        if (config.FindTargetByName<Target>(signalRName) is not { } signalR)
+        {
+            signalR = new LogDestinationStampTarget(signalRName, destination, targets.SignalR);
+            config.AddTarget(signalR);
+        }
+
+        var otlpName = GetDestinationTargetName("otlp", destination);
+        if (config.FindTargetByName<Target>(otlpName) is not { } otlp)
+        {
+            otlp = new LogDestinationStampTarget(otlpName, destination, targets.Otlp);
+            config.AddTarget(otlp);
+        }
+
+        return new(file, signalR, otlp);
+    }
+
+    private static string GetDestinationTargetName(string kind, string destination)
+        => $"{kind}:{destination}";
 
     private static NLogLevel? ConvertLogLevel(ELogLevel? logLevel)
         => logLevel.HasValue ? NLogLevel.FromString(logLevel.Value.ToNLogString()) : null;
 
     private static void ApplyMessageRedactionFilter(LoggingConfiguration config, LoggingTargets targets)
     {
+        // Every rule writing somewhere, a destination's included.
         foreach (var loggingRule in config.LoggingRules)
         {
-            var hasFileTarget = loggingRule.Targets.Contains(targets.File);
-            var hasConsoleTarget = loggingRule.Targets.Contains(targets.Console);
-            var hasSignalRTarget = loggingRule.Targets.Contains(targets.SignalR);
-            var hasOtlpTarget = loggingRule.Targets.Contains(targets.Otlp);
-            if (!hasFileTarget && !hasConsoleTarget && !hasSignalRTarget && !hasOtlpTarget)
+            if (loggingRule.Targets.All(target => target == targets.Void))
                 continue;
 
             loggingRule.FilterDefaultAction = FilterResult.Log;
@@ -1420,6 +1810,14 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     /// <param name="SignalR">The live log of the web UI.</param>
     /// <param name="Otlp">The OTLP export, or <c>null</c> when the configuration has none.</param>
     private sealed record LoggingTargets(Target Void, FileTarget File, ColoredConsoleTarget Console, Target SignalR, OtlpLogTarget Otlp);
+
+    /// <summary>
+    /// The targets of a log destination.
+    /// </summary>
+    /// <param name="File">Its own log file.</param>
+    /// <param name="SignalR">The live log, tagging what it gets with the destination.</param>
+    /// <param name="Otlp">The OTLP export, tagging what it gets with the destination.</param>
+    private sealed record DestinationTargets(FileTarget File, Target SignalR, Target Otlp);
 
     private static Layout GetConsoleLayout(LogSerializeFormat format)
         => format switch

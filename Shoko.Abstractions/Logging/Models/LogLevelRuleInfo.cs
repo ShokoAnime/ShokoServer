@@ -8,9 +8,16 @@ namespace Shoko.Abstractions.Logging.Models;
 public sealed class LogLevelRuleInfo
 {
     /// <summary>
-    ///   The rule.
+    ///   The rule in effect: <see cref="DeclaredRule"/> with the fields it
+    ///   leaves out inherited from <see cref="Replaces"/>.
     /// </summary>
     public required LogLevelRule Rule { get; init; }
+
+    /// <summary>
+    ///   The rule as its source declared it, or <c>null</c> when it is
+    ///   <see cref="Rule"/> itself.
+    /// </summary>
+    public LogLevelRule? DeclaredRule { get; init; }
 
     /// <summary>
     ///   Where the rule comes from.

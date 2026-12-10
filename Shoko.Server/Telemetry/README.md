@@ -75,6 +75,7 @@ libraries it ships. A disabled or failed plugin's are not, nor are sources named
 - Statements carry placeholders rather than values: string and number literals in hand-written SQL are replaced too. Double-quoted text is left alone, so a MySQL statement writing a value in double quotes keeps it.
 - `Settings.*` log lines are not exported.
 
+Every log carries the log destination it was written to as the `log.destination` attribute, `default` for the main log.
 Logs are exported as written, apart from those secrets. A stack trace in a log is not scrubbed, so treat your collector as
 you would your log files.
 

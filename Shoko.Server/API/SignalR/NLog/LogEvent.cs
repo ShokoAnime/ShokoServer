@@ -2,6 +2,7 @@ using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using NLog;
+using Shoko.Server.Logging;
 
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
@@ -51,6 +52,12 @@ public class LogEvent : EventArgs
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public string? Exception { get; init; }
 
+    /// <summary>
+    ///   The log destination the entry was written to, <c>default</c> for the
+    ///   main log.
+    /// </summary>
+    public string Destination { get; init; }
+
     internal LogEvent(LogEventInfo eventInfo, string renderedMessage, int threadID, int processID)
     {
         Level = eventInfo.Level.Ordinal switch
@@ -70,5 +77,6 @@ public class LogEvent : EventArgs
         ThreadID = threadID;
         Message = renderedMessage;
         Exception = eventInfo.Exception?.ToString();
+        Destination = LogDestinationStampTarget.GetDestination(eventInfo);
     }
 }

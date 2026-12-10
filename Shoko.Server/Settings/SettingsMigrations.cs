@@ -104,6 +104,7 @@ public static partial class SettingsMigrations
         { 35, (settings, _) => MigrateSentryOptOutEnvironmentVariable(settings, Environment.GetEnvironmentVariable("SENTRY_OPT_OUT")) },
         { 36, (settings, _) => MigrateAddWebmToDefaultVideoExtensions(settings) },
         { 37, (settings, paths) => MigrateImageMaintenanceToScheduledActions(settings, paths.DataPath) },
+        { 38, (settings, _) => MigrateLogLevelRulesWithNeitherLevelToDisabled(settings) },
     };
 
     /// <summary>
@@ -1560,5 +1561,32 @@ public static partial class SettingsMigrations
         queueObj.Remove("ConnectionString");
 
         return currentSettings.ToString();
+    }
+
+    /// <summary>
+    ///   Turns each custom log level rule with neither level, which turned
+    ///   off the earlier rule for its pattern, into a rule that is not
+    ///   enabled, since a level left out now keeps the earlier rule's.
+    /// </summary>
+    /// <param name="settings">The settings JSON.</param>
+    /// <returns>The migrated settings JSON.</returns>
+    internal static string MigrateLogLevelRulesWithNeitherLevelToDisabled(string settings)
+    {
+        var currentSettings = JObject.Parse(settings);
+        if (currentSettings["Logging"]?["LogLevelRules"] is not JArray rules)
+            return settings;
+
+        var changed = false;
+        foreach (var rule in rules.OfType<JObject>())
+        {
+            if (rule.TryGetValue("MinLevel", out var min) && min.Type is JTokenType.Null &&
+                rule.TryGetValue("MaxLevel", out var max) && max.Type is JTokenType.Null)
+            {
+                rule["IsEnabled"] = false;
+                changed = true;
+            }
+        }
+
+        return changed ? currentSettings.ToString() : settings;
     }
 }

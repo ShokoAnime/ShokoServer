@@ -59,6 +59,12 @@ public class LogEntry
     [System.Text.Json.Serialization.JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Exception { get; init; }
 
+    /// <summary>
+    ///   The log destination the entry was written to,
+    ///   <see cref="LogDestination.Default"/> for the main log.
+    /// </summary>
+    public string Destination { get; init; } = LogDestination.Default;
+
     /// <inheritdoc/>
     public override string ToString()
         => ToString(LogSerializeFormat.Simple);

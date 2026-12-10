@@ -340,14 +340,14 @@ public class LogServiceTests : IDisposable
                 PluginRule(plugin, "microsoft.entityframeworkcore.*", maxLevel: LogLevel.Warning),
                 PluginRule(plugin, "ModelContextProtocol.*", maxLevel: LogLevel.Debug),
             ],
-            [new() { LoggerNamePattern = "ModelContextProtocol.*", MaxLevel = null }]);
+            [new() { LoggerNamePattern = "ModelContextProtocol.*", MaxLevel = LogLevel.None }]);
 
         var efCore = Assert.Single(merged, rule => rule.Rule.LoggerNamePattern == "microsoft.entityframeworkcore.*");
         Assert.Equal((LogLevelRuleSource.Plugin, LogLevelRuleSource.Core, plugin), (efCore.Source, efCore.Replaces!.Source, efCore.Plugin!.ID));
         Assert.Equal(1, merged.ToList().IndexOf(efCore));
         var mcp = merged[^1];
         Assert.Equal(("ModelContextProtocol.*", LogLevelRuleSource.Custom, LogLevelRuleSource.Plugin), (mcp.Rule.LoggerNamePattern, mcp.Source, mcp.Replaces!.Source));
-        Assert.Null(mcp.Rule.MaxLevel);
+        Assert.Equal(LogLevel.None, mcp.Rule.MaxLevel);
         Assert.Equal(LogLevel.Debug, mcp.Replaces.Rule.MaxLevel);
         Assert.Equal(LogLevel.Information, efCore.Replaces.Rule.MaxLevel);
     }
@@ -423,6 +423,154 @@ public class LogServiceTests : IDisposable
     }
 
     [Fact]
+    public void MergeLogLevelRules_KeepsTheFieldsALaterRuleLeavesOut()
+    {
+        var plugin = Guid.NewGuid();
+        var merged = LogService.MergeLogLevelRules(
+            [PluginRule(plugin, "Relay.*", maxLevel: LogLevel.Debug, destination: "relay.requests")],
+            [
+                new() { LoggerNamePattern = "relay.*", MinLevel = null, MaxLevel = LogLevel.Information },
+                new() { LoggerNamePattern = "Chatty.*", MinLevel = LogLevel.Debug, MaxLevel = null },
+            ]);
+
+        var relay = Assert.Single(merged, rule => rule.Rule.LoggerNamePattern == "relay.*");
+        Assert.Equal(((LogLevel?)LogLevel.Information, "relay.requests"), (relay.Rule.MaxLevel, relay.Rule.Destination));
+        Assert.Null(relay.DeclaredRule!.Destination);
+        Assert.Equal(LogLevel.Debug, relay.Replaces!.Rule.MaxLevel);
+        var chatty = Assert.Single(merged, rule => rule.Rule.LoggerNamePattern == "Chatty.*");
+        Assert.Equal(LogDestination.Default, chatty.Rule.Destination);
+        Assert.Null(chatty.DeclaredRule!.Destination);
+    }
+
+    [Theory]
+    [InlineData(new string[0], "default")]
+    [InlineData(new[] { "*" }, "default,kaname.encode,kaname.preview,relay")]
+    [InlineData(new[] { "kaname.*" }, "kaname.encode,kaname.preview")]
+    [InlineData(new[] { "kaname.*", "!kaname.encode" }, "kaname.preview")]
+    [InlineData(new[] { "!kaname.encode" }, "default,kaname.preview,relay")]
+    [InlineData(new[] { "!default", "!kaname.*" }, "relay")]
+    [InlineData(new[] { "relay", "!relay" }, "")]
+    [InlineData(new[] { "d*", "re*y" }, "default,relay")]
+    public void ResolveDestinations_IncludesMatchesLessExclusions(string[] patterns, string expected)
+    {
+        var reads = LogService.ResolveDestinations(patterns);
+        Assert.Equal(expected, string.Join(',', new[] { "default", "kaname.encode", "kaname.preview", "relay" }.Where(reads)));
+    }
+
+    [Theory]
+    [InlineData("!")]
+    [InlineData("Kaname.*")]
+    [InlineData("kaname encode")]
+    [InlineData("")]
+    public void ResolveDestinations_RefusesAnInvalidPattern(string pattern)
+        => Assert.Throws<GenericValidationException>(() => LogService.ResolveDestinations([pattern]));
+
+    [Fact]
+    public void MergeByTime_InterleavesEachStreamInOrderAndBreaksTiesByStream()
+    {
+        var start = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+        LogEntry Entry(int seconds, string destination)
+            => new() { TimeStamp = start.AddSeconds(seconds), Level = LogLevel.Information, Logger = "A", Caller = "A", ThreadID = 1, ProcessID = 1, Message = $"{destination}{seconds}", Destination = destination };
+
+        var ascending = LogService.MergeByTime([[Entry(1, "a"), Entry(3, "a"), Entry(5, "a")], [Entry(2, "b"), Entry(3, "b"), Entry(6, "b")]], descending: false);
+        Assert.Equal(["a1", "b2", "a3", "b3", "a5", "b6"], ascending.Select(entry => entry.Message));
+
+        var descending = LogService.MergeByTime([[Entry(5, "a"), Entry(3, "a")], [Entry(6, "b"), Entry(3, "b"), Entry(1, "b")]], descending: true);
+        Assert.Equal(["b6", "a5", "a3", "b3", "b1"], descending.Select(entry => entry.Message));
+    }
+
+    [Fact]
+    public void InheritLogLevelRule_DropsAnInheritedLevelTheNewOneContradictsAndNoneClearsOne()
+    {
+        var earlier = new LogLevelRule { LoggerNamePattern = "A.*", MinLevel = LogLevel.Debug, MaxLevel = null, Destination = "a" };
+
+        var raised = LogService.InheritLogLevelRule(new() { LoggerNamePattern = "A.*", MaxLevel = LogLevel.Information }, earlier);
+        Assert.Equal(((LogLevel?)null, (LogLevel?)LogLevel.Information, "a"), (raised.MinLevel, raised.MaxLevel, raised.Destination));
+
+        var cleared = LogService.InheritLogLevelRule(new() { LoggerNamePattern = "A.*", MinLevel = LogLevel.None, Destination = LogDestination.Default }, earlier);
+        Assert.Equal(((LogLevel?)LogLevel.None, LogDestination.Default), (cleared.MinLevel, cleared.Destination));
+
+        var off = LogService.InheritLogLevelRule(new() { LoggerNamePattern = "A.*", IsEnabled = false }, earlier);
+        Assert.False(off.IsEnabled);
+        Assert.Null(off.Destination);
+    }
+
+    [Fact]
+    public void ApplyLoggingSettings_SendsADestinationsMessagesToItsOwnFileOnly()
+    {
+        var paths = new Mock<IApplicationPaths>();
+        paths.Setup(a => a.LogsPath).Returns(_tempDirectory);
+        LogService.InitLogger(paths.Object);
+        try
+        {
+            LogService.ApplyLoggingSettings(new()
+            {
+                DefaultFileLogLevel = LogLevel.Information,
+                LogLevelRules =
+                [
+                    new() { LoggerNamePattern = "Relay.*", MinLevel = LogLevel.Debug, MaxLevel = LogLevel.Trace, Destination = "relay" },
+                    new() { LoggerNamePattern = "Off.*", MaxLevel = LogLevel.Information, IsEnabled = false },
+                ],
+            });
+
+            Assert.Equal(["file:relay", "signalr:relay", "void"], TargetsFor("Relay.Client", NLog.LogLevel.Debug).Where(name => name is not "console" and not "otlp:relay").Order());
+            Assert.Equal(["void"], TargetsFor("Relay.Client", NLog.LogLevel.Trace));
+            Assert.DoesNotContain("file", TargetsFor("Relay.Client", NLog.LogLevel.Error));
+            Assert.Contains("file", TargetsFor("Off.Client", NLog.LogLevel.Info));
+
+            LogManager.GetLogger("Relay.Client").Info("hello");
+            LogManager.Flush();
+            var service = CreateService();
+            var file = service.GetCurrentLogFile("relay");
+            Assert.NotNull(file);
+            Assert.Equal("relay", file.Destination);
+            Assert.Equal(Path.Combine(_tempDirectory, "relay"), Path.GetDirectoryName(file.FullPath));
+            var entry = Assert.Single(service.ReadRange(new() { Destinations = ["relay"] }).Entries);
+            Assert.Equal(("hello", "relay"), (entry.Message, entry.Destination));
+            Assert.Equal(LogDestination.Default, service.GetLogDestinations()[0].Name);
+            Assert.Contains(service.GetLogDestinations(), destination => destination is { Name: "relay", IsUsed: true });
+
+            LogManager.GetLogger("Other.Client").Info("main hello");
+            LogManager.Flush();
+            Assert.Equal([(LogDestination.Default, "main hello")], service.ReadRange(new()).Entries.Where(e => e.Message.Contains("hello")).Select(e => (e.Destination, e.Message)));
+            Assert.Equal(
+                [(LogDestination.Default, "main hello"), ("relay", "hello")],
+                service.ReadRange(new() { Destinations = [LogDestination.All] }).Entries.Where(e => e.Message.Contains("hello")).Select(e => (e.Destination, e.Message)).Order());
+            Assert.Equal(
+                service.ReadRange(new() { Destinations = [LogDestination.All] }).Entries.Select(e => (e.Destination, e.Message)),
+                service.ReadRange(new() { Destinations = ["relay", LogDestination.Default] }).Entries.Select(e => (e.Destination, e.Message)));
+            Assert.Equal(
+                [(LogDestination.Default, "main hello")],
+                service.ReadRange(new() { Destinations = ["!relay"] }).Entries.Where(e => e.Message.Contains("hello")).Select(e => (e.Destination, e.Message)));
+        }
+        finally
+        {
+            LogService.ApplyLoggingSettings(new());
+        }
+    }
+
+    [Fact]
+    public void MigrateLogLevelRulesWithNeitherLevelToDisabled_DisablesOnlyRulesWithBothLevelsNull()
+    {
+        var migrated = Newtonsoft.Json.Linq.JObject.Parse(SettingsMigrations.MigrateLogLevelRulesWithNeitherLevelToDisabled(
+            """{"Logging":{"LogLevelRules":[{"LoggerNamePattern":"A.*","MinLevel":null,"MaxLevel":null},{"LoggerNamePattern":"B.*","MinLevel":null,"MaxLevel":"Debug"}]}}"""));
+
+        Assert.False(migrated["Logging"]!["LogLevelRules"]![0]!["IsEnabled"]!.ToObject<bool>());
+        Assert.Null(migrated["Logging"]!["LogLevelRules"]![1]!["IsEnabled"]);
+    }
+
+    [Theory]
+    [InlineData("aspnet", true)]
+    [InlineData("relay.vfs-generation", true)]
+    [InlineData("default", false)]
+    [InlineData("Relay", false)]
+    [InlineData("a.b.c", false)]
+    [InlineData("a..b", false)]
+    [InlineData("", false)]
+    public void IsValidName_TakesOneOrTwoLowercaseSegments(string name, bool expected)
+        => Assert.Equal(expected, LogDestination.IsValidName(name));
+
+    [Fact]
     public void Validate_RefusesAMinLevelNotAboveTheMaxLevel()
     {
         var result = LogLevelRuleConfiguration.Validate(
@@ -433,10 +581,10 @@ public class LogServiceTests : IDisposable
         Assert.Contains(nameof(LogLevelRuleConfiguration.MinLevel), result.ValidationErrors!.Keys);
     }
 
-    private static LogLevelRuleInfo PluginRule(Guid pluginID, string pattern, LogLevel? minLevel = null, LogLevel? maxLevel = null)
+    private static LogLevelRuleInfo PluginRule(Guid pluginID, string pattern, LogLevel? minLevel = null, LogLevel? maxLevel = null, string? destination = null)
         => new()
         {
-            Rule = new() { LoggerNamePattern = pattern, MinLevel = minLevel, MaxLevel = maxLevel },
+            Rule = new() { LoggerNamePattern = pattern, MinLevel = minLevel, MaxLevel = maxLevel, Destination = destination },
             Source = LogLevelRuleSource.Plugin,
             Plugin = PluginTestDoubles.InstalledPluginInfo(typeof(PluginTestDoubles.TestPlugin), pluginID),
         };

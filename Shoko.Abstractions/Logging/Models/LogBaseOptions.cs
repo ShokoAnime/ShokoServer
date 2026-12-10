@@ -93,6 +93,20 @@ public class LogBaseOptions
     public int? ThreadID { get; set; }
 
     /// <summary>
+    ///   The log destinations a range read or download reads, merged by
+    ///   time, as patterns <see cref="LogDestination.IsValidPattern"/>
+    ///   accepts: names as <see cref="LogDestination.Name"/> gives them,
+    ///   <see cref="LogDestination.Default"/> for the main log, <c>*</c>
+    ///   matching any run of characters (<see cref="LogDestination.All"/>
+    ///   for every destination), and <c>!</c> before a pattern to leave out
+    ///   what it matches. With only exclusions, every other destination is
+    ///   read; an exclusion wins over an inclusion. <c>null</c> or empty
+    ///   reads the main log. Reading a given file ignores it.
+    /// </summary>
+    /// <example><c>["kaname.*", "!kaname.encode"]</c> reads every destination under <c>kaname</c> but <c>kaname.encode</c>.</example>
+    public IReadOnlyList<string>? Destinations { get; set; }
+
+    /// <summary>
     ///   Indicates whether any filters are set.
     /// </summary>
     public bool HasFilters =>

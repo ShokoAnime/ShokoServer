@@ -97,4 +97,11 @@ public class LoggingSettings
     [List(ListType = DisplayListType.ComplexInline)]
     [EnvironmentVariable("LOGGING_LOG_LEVEL_RULES", AllowOverride = true)]
     public List<LogLevelRuleConfiguration> LogLevelRules { get; set; } = [];
+
+    /// <summary>
+    /// Log destinations declared with a name for people and their own retention. A rule may name a
+    /// destination nobody declared.
+    /// </summary>
+    [List(ListType = DisplayListType.ComplexInline)]
+    public List<LogDestinationConfiguration> Destinations { get; set; } = [];
 }

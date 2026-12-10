@@ -64,6 +64,11 @@ public class LogFile
     [Required]
     public DateTime LastModifiedAt { get; }
 
+    /// <summary>
+    /// The log destination the file belongs to, <c>default</c> for the main log.
+    /// </summary>
+    public string Destination { get; }
+
     public LogFile(LogFileInfo file)
     {
         ID = file.ID;
@@ -75,5 +80,6 @@ public class LogFile
         IsCompressed = file.IsCompressed;
         Format = file.Format.ToString().ToLowerInvariant();
         LastModifiedAt = file.LastModifiedAt.ToUniversalTime();
+        Destination = file.Destination;
     }
 }

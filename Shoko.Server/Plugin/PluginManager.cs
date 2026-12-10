@@ -745,7 +745,7 @@ public partial class PluginManager(ILogger<PluginManager> logger, ISystemService
             logger.LogInformation("Initialized plugin \"{Name}\". ({DllName}, {Version})", pluginInstance.Name, dllName, localPluginInfo.Version);
         }
 
-        LogService.SetPluginLogLevelRules(GetPluginLogLevelRules());
+        LogService.SetPluginLogLevelRules(GetPluginLogLevelRules(), GetPluginLogDestinations());
         _pluginsInitialized = true;
         PluginsInitialized?.Invoke(this, EventArgs.Empty);
 

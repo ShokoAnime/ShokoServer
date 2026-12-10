@@ -45,13 +45,13 @@ public interface ILogService
     /// <summary>
     ///   Adds a custom log level rule to the logging settings, or replaces
     ///   the one for the same pattern, compared ignoring case, in its place.
-    ///   It applies at once. A rule with neither level turns off a default
-    ///   rule for the same pattern.
+    ///   It applies at once, changing the fields it sets of the earlier rules
+    ///   for the same pattern. One that is not enabled turns them off.
     /// </summary>
     /// <param name="rule">The rule.</param>
     /// <exception cref="ArgumentException">
-    ///   The pattern is empty, or the minimum level is not above the maximum
-    ///   level.
+    ///   The pattern is empty, the minimum level is not above the maximum
+    ///   level, or the destination is not a valid name.
     /// </exception>
     void SetCustomLogLevelRule(LogLevelRule rule);
 
@@ -66,6 +66,45 @@ public interface ILogService
 
     #endregion
 
+    #region Destinations
+
+    /// <summary>
+    ///   Gets the log destinations the server knows of: the main log first,
+    ///   as <see cref="LogDestination.Default"/>, then those declared by the
+    ///   core, active plugins and the logging settings, those a rule in
+    ///   effect names, and those with files left in their folders.
+    /// </summary>
+    /// <returns>The destinations, by name.</returns>
+    IReadOnlyList<LogDestinationInfo> GetLogDestinations();
+
+    /// <summary>
+    ///   Gets the log destinations declared in the logging settings.
+    /// </summary>
+    /// <returns>The declared destinations.</returns>
+    IReadOnlyList<LogDestination> GetCustomLogDestinations();
+
+    /// <summary>
+    ///   Declares a log destination in the logging settings, or replaces the
+    ///   declaration with the same name. It applies at once, over a plugin's
+    ///   declaration of the same name.
+    /// </summary>
+    /// <param name="destination">The destination.</param>
+    /// <exception cref="ArgumentException">
+    ///   The name is not a valid destination name, or the retention is
+    ///   negative.
+    /// </exception>
+    void SetCustomLogDestination(LogDestination destination);
+
+    /// <summary>
+    ///   Removes a log destination declared in the logging settings. Rules
+    ///   naming it still write to it, and its files are kept.
+    /// </summary>
+    /// <param name="name">The destination's name.</param>
+    /// <returns><c>true</c> if there was such a declaration.</returns>
+    bool RemoveCustomLogDestination(string name);
+
+    #endregion
+
     #region Log File Operations
 
     /// <summary>
@@ -75,8 +114,8 @@ public interface ILogService
     int ProcessID { get; }
 
     /// <summary>
-    ///   Lists all available log files, in most recent order, with the current
-    ///   log file first.
+    ///   Lists all available log files, those of every destination included,
+    ///   in most recent order, with the current log file first.
     /// </summary>
     /// <returns>
     ///   The available log files.
@@ -90,6 +129,18 @@ public interface ILogService
     ///   The current log file info.
     /// </returns>
     LogFileInfo GetCurrentLogFile();
+
+    /// <summary>
+    ///   Gets the file a log destination is writing to now.
+    /// </summary>
+    /// <param name="destination">
+    ///   The destination's name, or <c>null</c> or
+    ///   <see cref="LogDestination.Default"/> for the main log.
+    /// </param>
+    /// <returns>
+    ///   The current file, or <c>null</c> when the destination has none.
+    /// </returns>
+    LogFileInfo? GetCurrentLogFile(string? destination);
 
     /// <summary>
     ///   Gets the log file info by it's identifier.
@@ -155,8 +206,10 @@ public interface ILogService
     #region Range Operations
 
     /// <summary>
-    ///   Reads entries across all readable log files in descending order.
-    ///   With optional date-range filtering and line-based paging.
+    ///   Reads entries across the readable files of the main log, or of the
+    ///   logs <see cref="LogBaseOptions.Destinations"/> names merged by time,
+    ///   in descending order, with optional date-range filtering and
+    ///   line-based paging.
     /// </summary>
     /// <param name="options">
     ///   Optional. When <c>null</c>, uses descending order, default limit, and no date or DSL filters.
@@ -170,7 +223,9 @@ public interface ILogService
     LogReadResult ReadRange(LogReadOptions? options = null);
 
     /// <summary>
-    ///   Opens a stream for downloading log entries across files in a date range.
+    ///   Opens a stream for downloading log entries across the files of the
+    ///   main log in a date range, or of the logs
+    ///   <see cref="LogBaseOptions.Destinations"/> names merged by time.
     /// </summary>
     /// <param name="options">
     ///   Optional. When <c>null</c>, uses <see cref="LogSerializeFormat.Simple"/> and default range behavior.
