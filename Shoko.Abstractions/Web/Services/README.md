@@ -150,6 +150,42 @@ public static void RegisterServices(IApplicationBuilder application, IApplicatio
 }
 ```
 
+### Documents your own listener serves
+
+An API you serve from a listener or application of your own, with its own
+serializer, servers and security, is one the server cannot describe. Write its
+OpenAPI document yourself, in JSON, and hand it to the server from
+`IPluginServiceRegistration.RegisterServices`:
+
+```csharp
+services.AddApiDocument<MyPlugin, SchemaDocumentWriter>("schema", "Schema API");
+// Or, for documents that come and go while the server runs:
+services.AddApiDocumentSource<MyPlugin, MyDocumentSource>();
+```
+
+- **The document is served as you write it.** Write OpenAPI JSON. The server
+  never generates, filters or rewrites it, apart from converting it to YAML when
+  asked for: the servers, paths and security schemes are yours.
+  An `IApiDocumentWriter` is resolved from the request's services each time
+  the document is asked for; an `IApiDocumentSource` lists its documents each
+  time the Swagger UI loads. Nothing is written at start-up.
+- **Names.** A name is one or more segments joined by dots, each of 1 to 64
+  characters of `a-z`, `0-9`, `-` and `_` (upper case is lowered), at most 128
+  characters in all. A last segment of `v` and digits (`v1`, `schema.v2`) is
+  kept for API versions and refused. `AddApiDocument` throws on a bad name; a
+  source's bad name is left out with a warning.
+- **Where.** The document is served at
+  `/<swagger prefix>/<namespace>.<name>/swagger.json` (`/swagger/template.schema/swagger.json`),
+  `<namespace>` being your plugin's namespace, or without one `plugin.` and
+  your plugin class's C# namespace in lower case, and as YAML at `swagger.yaml`
+  or `swagger.yml`, converted from your JSON. Anyone the server's own documents
+  are served to can read it.
+- **Label.** The Swagger UI lists it as your plugin's name followed by the
+  document's title (`Template Schema API`).
+- **"Try it out" calls your listener from the browser**, at the servers your
+  document names, so your listener has to allow the origins the server is
+  reached at over CORS, with the headers your API takes.
+
 ---
 
 ## Web UIs

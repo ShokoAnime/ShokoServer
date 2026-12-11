@@ -213,6 +213,7 @@ public static partial class APIExtensions
                 options.CustomSchemaIds(GetTypeName);
             });
         services.AddSwaggerGenNewtonsoftSupport();
+        services.AddSingleton(PluginApiDocuments.Create);
 
         // Describe the endpoints plugins map themselves, next to the controllers.
         services.AddEndpointsApiExplorer();
@@ -555,16 +556,19 @@ public static partial class APIExtensions
     /// <param name="apiExplorer">The described endpoints of the application.</param>
     /// <param name="swaggerPrefix">The path the Swagger documents are served under.</param>
     /// <param name="generatorOptions">The generator's options, holding every document it serves.</param>
+    /// <param name="pluginApiDocuments">The documents plugins write themselves.</param>
     /// <returns>
     /// The documents of the core APIs served, then every plugin document with controllers or any mapped endpoint,
-    /// then every other document the generator serves, such as one a plugin added itself, by its title or name.
+    /// then the documents plugins write themselves, then every other document the generator serves, such as one a
+    /// plugin added itself, by its title or name.
     /// </returns>
     private static IEnumerable<UrlDescriptor> ListSwaggerDocuments(
         IReadOnlyList<PluginSwaggerDocument> pluginDocuments,
         PluginDocumentInclusionPredicate predicate,
         IApiDescriptionGroupCollectionProvider apiExplorer,
         string swaggerPrefix,
-        SwaggerGeneratorOptions generatorOptions
+        SwaggerGeneratorOptions generatorOptions,
+        PluginApiDocuments pluginApiDocuments
     )
     {
         foreach (var (group, _, api) in _coreDocuments)
@@ -580,6 +584,9 @@ public static partial class APIExtensions
 
             yield return new() { Url = $"/{swaggerPrefix}/{document.Name}/swagger.json", Name = document.DisplayName };
         }
+
+        foreach (var document in pluginApiDocuments.List())
+            yield return new() { Url = $"/{swaggerPrefix}/{document.Name}/swagger.json", Name = document.Label };
 
         var known = _coreDocuments.Select(document => document.Group).Concat(pluginDocuments.Select(document => document.Name)).ToHashSet(StringComparer.Ordinal);
         foreach (var (name, info) in generatorOptions.SwaggerDocs.ToArray())
@@ -670,6 +677,13 @@ public static partial class APIExtensions
 
         if (webSettings.EnableSwaggerUI)
         {
+            // The documents plugins write themselves are served as they are, before Swashbuckle's route for the same path.
+            var pluginApiDocuments = app.ApplicationServices.GetRequiredService<PluginApiDocuments>();
+            app.Use(async (context, next) =>
+            {
+                if (!await pluginApiDocuments.TryServeAsync(context, webSettings.SwaggerUIPrefix))
+                    await next(context);
+            });
             app.UseSwagger(c =>
             {
                 if (webSettings.SwaggerUIPrefix is not "swagger")
@@ -723,7 +737,7 @@ public static partial class APIExtensions
                     var generatorOptions = app.ApplicationServices.GetRequiredService<IOptions<SwaggerGeneratorOptions>>().Value;
                     var predicate = new PluginDocumentInclusionPredicate(pluginManager, name => generatorOptions.SwaggerDocs.ContainsKey(name));
                     var apiExplorer = app.ApplicationServices.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
-                    options.ConfigObject.Urls = ListSwaggerDocuments(pluginDocuments, predicate, apiExplorer, webSettings.SwaggerUIPrefix, generatorOptions);
+                    options.ConfigObject.Urls = ListSwaggerDocuments(pluginDocuments, predicate, apiExplorer, webSettings.SwaggerUIPrefix, generatorOptions, pluginApiDocuments);
 
                     options.EnablePersistAuthorization();
                 });
