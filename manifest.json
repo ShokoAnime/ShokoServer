@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.20",
+      "tag": "v6.0.2-dev.20",
+      "commit": "cf7e4c961eb0b31953345089504b75f384c82271",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.20/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-11T11:14:01Z",
+      "releaseNotes": "\n`misc`: **Bump Microsoft.AspNetCore.Mvc.NewtonsoftJson from 10.0.12 to 10.0.16** ([#1490](https://github.com/ShokoAnime/ShokoServer/pull/1490)):\n\n---\nupdated-dependencies:\n- dependency-name: Microsoft.AspNetCore.Mvc.NewtonsoftJson\n  dependency-version: 10.0.16\n  dependency-type: direct:production\n...\n"
+    },
+    {
       "version": "6.0.2.19",
       "tag": "v6.0.2-dev.19",
       "commit": "6f3a88edf5f646be4d38039933582244011c9a08",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.6/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-30T13:49:34Z",
       "releaseNotes": "\n`repo` (`workflows`): **Build the solution, publishes and docker images on pull requests**:\n\nAdded a `Build` workflow for pull requests and pushes to `master`. The test workflows only built the test projects and what they reference, so the CLI, the tray service, the benchmarks, the publishes and the Docker images were never built before a merge.\n\n- Built `Shoko.Server.sln` in `Release` on Ubuntu and Windows, and `Shoko.Benchmarks` in its own `Benchmarks` configuration\n- Published the CLI and the tray service for the runtimes the releases ship\n- Built both Docker images without pushing them\n- Left out the secret injection, the web UI, the released plugins and MediaInfo, so it needs no secrets or downloads\n"
-    },
-    {
-      "version": "6.0.1.5",
-      "tag": "v6.0.1-dev.5",
-      "commit": "8203832dda7b8005d546d6cf2ceb7810b85f75bf",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.5/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-30T13:38:14Z",
-      "releaseNotes": "\n`fix` (`queue`): **Stop idle workers throwing on every poll tick**:\n\nEach idle tick threw a `TimeoutException` from `WaitAsync` and left a waiter on the wake channel; one wake wait now spans ticks, raced against `Task.Delay`.\n\n`fix` (`anidb`): **Keep the UDP ping and logout timers out of the caller's flow**:\n\nRestarting the timers in `SendInternalAsync` captured the calling job's context, so later pings and logouts landed in that job's trace.\n\n`fix` (`telemetry`): **Group connectivity probes under one span**:\n\nChecks run outside any span sent each probe as a trace of its own.\n\n`feat` (`telemetry`): **Tag API request spans with their caller and client address**.\n\n`fix` (`core`): **Record api token use off the request path** ([#1479](https://github.com/ShokoAnime/ShokoServer/pull/1479)).\n\n`fix`: **Syntax error in AuthTokensRepository.cs**.\n"
     }
   ]
 }
