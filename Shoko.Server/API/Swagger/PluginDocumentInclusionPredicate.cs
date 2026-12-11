@@ -21,7 +21,8 @@ namespace Shoko.Server.API.Swagger;
 /// <remarks>
 /// Document naming convention:
 /// - Server APIs: <c>v1</c>, <c>v2</c>, <c>v3</c>
-/// - Plugin APIs: <c>{DllName}-v1</c>, <c>{DllName}-v2</c>, <c>{DllName}-v3</c>
+/// - Plugin APIs: <c>{prefix}.v1</c>, <c>{prefix}.v2</c>, <c>{prefix}.v3</c>, the prefix being the plugin's
+///   namespace, or else <c>plugin.</c> and its plugin type's C# namespace in lower case
 /// Endpoints a plugin maps itself, rather than through a controller, only ever
 /// go in that plugin's documents, and the unversioned ones in its <c>v1</c> one.
 /// An endpoint or controller action whose group name names another document,
@@ -63,7 +64,7 @@ public partial class PluginDocumentInclusionPredicate
     /// <summary>
     /// Determines whether an API description should be included in the given Swagger document.
     /// </summary>
-    /// <param name="documentName">The name of the Swagger document (e.g., "v3", "ReleaseExporter-v3").</param>
+    /// <param name="documentName">The name of the Swagger document (e.g., "v3", "release-exporter.v3").</param>
     /// <param name="apiDesc">The API description to evaluate.</param>
     /// <returns>True if the API should be included in the document.</returns>
     public bool Include(string documentName, ApiDescription apiDesc)
@@ -88,28 +89,15 @@ public partial class PluginDocumentInclusionPredicate
             return controllerAssembly == _serverAssembly;
         }
 
-        // Plugin documents: "{DllName}-v0", "{DllName}-v1", etc.
-        if (documentName.EndsWith($"-{groupName}"))
-        {
-            var pluginDllName = documentName.Substring(0, documentName.Length - groupName.Length - 1);
+        // Plugin documents: "{prefix}.v1", "{prefix}.v2", etc.
+        if (!documentName.EndsWith($".{groupName}") || controllerAssembly == _serverAssembly)
+            return false;
 
-            // Controller must be from a plugin assembly (not the server assembly)
-            if (controllerAssembly == _serverAssembly)
-                return false;
+        // Find the plugin that owns this assembly
+        var pluginInfo = _pluginManager.GetPluginInfos()
+            .FirstOrDefault(p => p.IsEnabled && p.PluginType?.Assembly == controllerAssembly);
 
-            // Find the plugin that owns this assembly
-            var pluginInfo = _pluginManager.GetPluginInfos()
-                .FirstOrDefault(p => p.IsEnabled && p.PluginType?.Assembly == controllerAssembly);
-
-            if (pluginInfo is null)
-                return false;
-
-            // Match by DLL name (without extension)
-            var expectedDllName = Path.GetFileNameWithoutExtension(pluginInfo.DLLs[0]);
-            return pluginDllName.Equals(expectedDllName, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return false;
+        return pluginInfo is not null && documentName.Equals(PluginDocumentNames.GetName(pluginInfo, groupName), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -155,7 +143,7 @@ public partial class PluginDocumentInclusionPredicate
         var versionGroup = apiDesc.ApiVersion is { } apiVersion
             ? apiVersion.ToString(VersionGroupFormat, CultureInfo.InvariantCulture)
             : DefaultVersionGroup;
-        var expectedName = $"{Path.GetFileNameWithoutExtension(pluginInfo.DLLs[0])}-{versionGroup}";
+        var expectedName = PluginDocumentNames.GetName(pluginInfo, versionGroup);
         return documentName.Equals(expectedName, StringComparison.OrdinalIgnoreCase);
     }
 

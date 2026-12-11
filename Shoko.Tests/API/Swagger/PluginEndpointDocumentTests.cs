@@ -25,7 +25,7 @@ namespace Shoko.Tests.API.Swagger;
 /// </summary>
 public class PluginEndpointDocumentTests
 {
-    private const string PluginDocument = "SomePlugin-v1";
+    private const string PluginDocument = "plugin.shoko.tests.infrastructure.v1";
 
     private const string OtherDocument = "some-plugin-extra";
 
@@ -97,8 +97,9 @@ public class PluginEndpointDocumentTests
         Assert.True(_predicate.Include(PluginDocument, description));
         Assert.False(_predicate.Include("v1", description));
         Assert.False(_predicate.Include("v3", description));
-        Assert.False(_predicate.Include("OtherPlugin-v1", description));
-        Assert.False(_predicate.Include("SomePlugin-v3", description));
+        Assert.False(_predicate.Include("other-plugin.v1", description));
+        Assert.False(_predicate.Include("SomePlugin-v1", description));
+        Assert.False(_predicate.Include("plugin.shoko.tests.infrastructure.v3", description));
     }
 
     [Fact]

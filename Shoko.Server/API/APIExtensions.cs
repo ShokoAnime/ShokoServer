@@ -519,14 +519,13 @@ public static partial class APIExtensions
                 continue; //Skip the current assembly, as these are added separately.
 
             var pluginVersions = GetPluginApiVersions(assembly);
-            var dllName = Path.GetFileNameWithoutExtension(pluginInfo.DLLs[0]);
 
             foreach (var description in provider.ApiVersionDescriptions
                          .Where(d => pluginVersions.Contains(d.GroupName))
                          .OrderByDescending(a => a.ApiVersion))
             {
                 yield return new(
-                    $"{dllName}-{description.GroupName}",
+                    PluginDocumentNames.GetName(pluginInfo, description.GroupName),
                     $"{pluginInfo.Name} {description.GroupName.ToUpperInvariant()}",
                     CreateInfoForApiVersion(description, pluginInfo.Name),
                     HasControllers: true
@@ -539,7 +538,7 @@ public static partial class APIExtensions
             {
                 var groupName = PluginDocumentInclusionPredicate.DefaultVersionGroup;
                 yield return new(
-                    $"{dllName}-{groupName}",
+                    PluginDocumentNames.GetName(pluginInfo, groupName),
                     $"{pluginInfo.Name} {groupName.ToUpperInvariant()}",
                     CreateInfoForApiVersion(new ApiVersion(1, 0), isDeprecated: false, pluginInfo.Name),
                     HasControllers: false
@@ -622,7 +621,7 @@ public static partial class APIExtensions
     /// <summary>
     /// A plugin's Swagger document.
     /// </summary>
-    /// <param name="Name">The document name, <c>{DllName}-{version group}</c>.</param>
+    /// <param name="Name">The document name, <c>{plugin prefix}.{version group}</c>.</param>
     /// <param name="DisplayName">The name shown in the Swagger UI.</param>
     /// <param name="Info">The document's info block.</param>
     /// <param name="HasControllers">Whether the plugin has controllers for the document's version.</param>
@@ -681,6 +680,8 @@ public static partial class APIExtensions
             var pluginApiDocuments = app.ApplicationServices.GetRequiredService<PluginApiDocuments>();
             app.Use(async (context, next) =>
             {
+                if (TryRedirectLegacyPluginDocument(context, pluginManager, webSettings.SwaggerUIPrefix))
+                    return;
                 if (!await pluginApiDocuments.TryServeAsync(context, webSettings.SwaggerUIPrefix))
                     await next(context);
             });
@@ -797,6 +798,39 @@ public static partial class APIExtensions
         return app;
     }
 
+    /// <summary>
+    /// Redirects a request for a plugin's versioned document under its old name, <c>{DllName}-v{version}</c>, to its
+    /// name now, <c>{plugin prefix}.v{version}</c>, keeping the file asked for (<c>swagger.json</c>, <c>swagger.yaml</c> or
+    /// <c>swagger.yml</c>) and the query.
+    /// </summary>
+    /// <remarks>
+    /// Kept for links made before the rename. Remove at the next major version.
+    /// </remarks>
+    /// <param name="context">The request.</param>
+    /// <param name="pluginManager">The plugin manager.</param>
+    /// <param name="swaggerPrefix">The path the Swagger documents are served under.</param>
+    /// <returns><c>true</c> when the request was redirected.</returns>
+    private static bool TryRedirectLegacyPluginDocument(HttpContext context, IPluginManager pluginManager, string swaggerPrefix)
+    {
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method))
+            return false;
+        if (!context.Request.Path.StartsWithSegments($"/{swaggerPrefix}", StringComparison.OrdinalIgnoreCase, out var matched, out var rest) ||
+            rest.Value is not { } path || LegacyDocumentFileRegex().Match(path) is not { Success: true } match)
+            return false;
+
+        var documentName = match.Groups["name"].Value;
+        if (!PluginDocumentNames.TryGetLegacyName(
+                pluginManager.GetPluginInfos().Where(p => p is { IsEnabled: true, CanLoad: true } && p.PluginType?.Assembly != typeof(APIExtensions).Assembly),
+                documentName,
+                out var newName
+            ))
+            return false;
+
+        context.Response.StatusCode = StatusCodes.Status308PermanentRedirect;
+        context.Response.Headers.Location = $"{context.Request.PathBase}{matched}/{newName}/{match.Groups["file"].Value}{context.Request.QueryString}";
+        return true;
+    }
+
     private static string LongestCommonPathPrefix(IEnumerable<string> paths)
     {
         var arr = paths.ToArray();
@@ -876,6 +910,9 @@ public static partial class APIExtensions
 
     [GeneratedRegex(@"(?:[^ ]+\.)?v(?<version>\d+(?:\.\d+)?)?\.(?:Models?\.|DTOs?\.)|(?:[^ ]+\.)?API\.(?:Controllers?\.)?(?:v(?<version>\d+(?:\.\d+)?)\.(?:Models?\.|DTOs?\.)?)?", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.ECMAScript)]
     private static partial Regex PluginApiVersionRegex();
+
+    [GeneratedRegex(@"^/(?<name>[^/]+)/(?<file>swagger\.(?:json|ya?ml))$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex LegacyDocumentFileRegex();
 
     [GeneratedRegex(@"`\d+")]
     private static partial Regex GenericArityRegex();

@@ -69,6 +69,25 @@ public class PluginApiDocumentsTests
         Assert.Equal("plugin.shoko.tests.infrastructure.v1", PluginDocumentNames.GetName(PluginTestDoubles.PickedPluginInfo(Guid.NewGuid(), "My Plugin", null), "v1"));
     }
 
+    [Theory]
+    [InlineData("SomePlugin-v1", "my-plugin.v1")]
+    [InlineData("someplugin-V2.1", "my-plugin.v2.1")]
+    public void LegacyName_OfAPluginsVersionedDocument_IsRenamed(string legacyName, string expected)
+    {
+        var pluginInfo = PluginTestDoubles.PickedPluginInfo(Guid.NewGuid(), "My Plugin", "my-plugin");
+
+        Assert.True(PluginDocumentNames.TryGetLegacyName([pluginInfo], legacyName, out var newName));
+        Assert.Equal(expected, newName);
+    }
+
+    [Theory]
+    [InlineData("OtherPlugin-v1")]
+    [InlineData("SomePlugin-schema")]
+    [InlineData("SomePlugin")]
+    [InlineData("v3")]
+    public void LegacyName_OfAnythingElse_IsNotRenamed(string documentName)
+        => Assert.False(PluginDocumentNames.TryGetLegacyName([PluginTestDoubles.PickedPluginInfo(Guid.NewGuid(), "My Plugin", "my-plugin")], documentName, out _));
+
     [Fact]
     public void List_GivesWrittenDocumentsThenValidSourceDocuments()
     {

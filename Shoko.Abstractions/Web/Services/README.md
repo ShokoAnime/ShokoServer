@@ -108,10 +108,13 @@ nothing detects for you, so pick something unmistakably yours.
 ### Listing mapped endpoints in Swagger
 
 Your controllers are listed in your plugin's own Swagger documents, one per
-API version, named `<DllName>-<version>` after your main DLL (`Template-v1`).
-Endpoints you map yourself from `IPluginApplicationRegistration.RegisterServices`
-go in `<DllName>-v1`, with the unversioned controllers. None go in the core's
-documents.
+API version, named `<namespace>.<version>` after your plugin's namespace
+(`template.v1`), or, without one, after `plugin.` and your plugin class's C#
+namespace in lower case (`plugin.myplugin.v1` for `MyPlugin.Plugin`), so it
+never clashes with a namespace another plugin claimed. The old names,
+`<DllName>-<version>`, redirect to them for now. Endpoints you map yourself
+from `IPluginApplicationRegistration.RegisterServices` go in `<namespace>.v1`,
+with the unversioned controllers. None go in the core's documents.
 
 - **A route handler is listed as it is**, described from its signature, and is
   yours because its handler is in your assembly. `ExcludeFromDescription()`
