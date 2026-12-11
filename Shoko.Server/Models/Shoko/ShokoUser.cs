@@ -78,11 +78,17 @@ public class ShokoUser : IIdentity, IUser
         if (video is not VideoLocal shokoVideo)
             throw new ArgumentException("Expected VideoLocal", nameof(video));
         if (!HasRestrictions()) return true;
-        return shokoVideo.EpisodeCrossReferences
+
+        // Allow admins to look at files linked to no known anime, unrecognized ones and those in import limbo, so they can administer them.
+        var anime = shokoVideo.EpisodeCrossReferences
             .DistinctBy(xref => xref.AnimeID)
             .Select(xref => xref.AniDBAnime)
             .WhereNotNull()
-            .Any(AllowedAnime);
+            .ToList();
+        if (anime.Count is 0)
+            return IsAdmin is 1;
+
+        return anime.Any(AllowedAnime);
     }
 
     /// <summary>

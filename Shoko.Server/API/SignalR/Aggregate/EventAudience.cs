@@ -86,8 +86,9 @@ public sealed class EventAudience
     /// The users who may see a video, by the rule of
     /// <see cref="ShokoUser.IsAllowedToSee(IVideo)"/>: those who may see any
     /// known anime it is linked to. A video linked to no known anime, an
-    /// unrecognised one or one linked only to other sources among them, is
-    /// hidden from restricted users.
+    /// unrecognised one, one linked only to other sources or one in import
+    /// limbo among them, is shown to restricted admins, so they can
+    /// administer it, and hidden from other restricted users.
     /// </summary>
     /// <param name="video">The video, if any.</param>
     /// <param name="getAnime">Looks up an AniDB anime by ID.</param>
@@ -97,7 +98,7 @@ public sealed class EventAudience
         => new(
             () => (video?.CrossReferences.Select(xref => xref.AnidbAnimeID) ?? []).Concat(moreAnimeIDs?.Invoke() ?? []),
             getAnime,
-            Fallback.Hidden
+            Fallback.VisibleToAdmins
         );
 
     /// <summary>
@@ -170,9 +171,15 @@ public sealed class EventAudience
         if (ReferenceEquals(this, Everyone) || IsUnrestricted(user))
             return true;
 
-        var (anime, isVisible) = _resolved ??= Resolve();
+        var (anime, isLinked) = _resolved ??= Resolve();
         if (anime.Count is 0)
-            return isVisible;
+            return _fallback switch
+            {
+                Fallback.Visible => true,
+                Fallback.VisibleWhenUnlinked => !isLinked,
+                Fallback.VisibleToAdmins => user.IsAdmin,
+                _ => false,
+            };
 
         foreach (var entry in anime)
         {
@@ -187,11 +194,11 @@ public sealed class EventAudience
     /// Looks up the known anime behind the entity, and what a restricted user
     /// is told when none is known.
     /// </summary>
-    /// <returns>The known anime, and whether the entity is visible without any.</returns>
+    /// <returns>The known anime, and whether the entity is linked to any anime at all.</returns>
     private Resolution Resolve()
     {
         if (_getAnimeIDs is null || _getAnime is null)
-            return new([], _fallback is not Fallback.Hidden);
+            return new([], false);
 
         var anime = new List<IAnidbAnime>();
         var isLinked = false;
@@ -202,13 +209,7 @@ public sealed class EventAudience
                 anime.Add(entry);
         }
 
-        var isVisible = _fallback switch
-        {
-            Fallback.Visible => true,
-            Fallback.VisibleWhenUnlinked => !isLinked,
-            _ => false,
-        };
-        return new(anime, isVisible);
+        return new(anime, isLinked);
     }
 
     /// <summary>
@@ -227,8 +228,8 @@ public sealed class EventAudience
     /// The known anime behind the entity, looked up once per event.
     /// </summary>
     /// <param name="Anime">The known anime.</param>
-    /// <param name="IsVisible">Whether a restricted user may see the entity when none is known.</param>
-    private sealed record Resolution(IReadOnlyList<IAnidbAnime> Anime, bool IsVisible);
+    /// <param name="IsLinked">Whether the entity is linked to any anime at all, known or not.</param>
+    private sealed record Resolution(IReadOnlyList<IAnidbAnime> Anime, bool IsLinked);
 
     /// <summary>
     /// What a restricted user is told when none of the anime behind the entity
@@ -245,6 +246,11 @@ public sealed class EventAudience
         /// The entity is visible only when it is linked to no anime at all.
         /// </summary>
         VisibleWhenUnlinked,
+
+        /// <summary>
+        /// The entity is visible to admins only.
+        /// </summary>
+        VisibleToAdmins,
 
         /// <summary>
         /// The entity is hidden.
