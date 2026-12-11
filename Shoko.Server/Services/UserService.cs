@@ -31,7 +31,6 @@ public class UserService(
     IQueueScheduler _scheduler,
     ShokoUserRepository _userRepository,
     AuthTokensRepository _authTokensRepository,
-    AnimeSeriesRepository _seriesRepository,
     AnimeGroup_UserRepository _groupUserRepository,
     AnimeSeries_UserRepository _seriesUserRepository,
     AnimeEpisode_UserRepository _episodeUserRepository,
@@ -150,7 +149,6 @@ public class UserService(
 
         var isNew = user.ID is 0;
         var shouldSave = isNew;
-        var updateStats = isNew;
         var reason = UserSaveReason.None;
 
         // Return early if the model state was invalidated.
@@ -193,7 +191,6 @@ public class UserService(
                 }
 
                 shouldSave = true;
-                updateStats = true;
                 reason |= UserSaveReason.IsAnidbUser;
                 user.IsAniDBUser = 1;
             }
@@ -248,10 +245,9 @@ public class UserService(
                 _logger.LogError(ex, "An error occurred while trying to send the UserUpdated event; {Message}", ex.Message);
             }
 
-            if (updateStats)
-            {
-                await Task.WhenAll(_seriesRepository.GetAll().Select(ser => _scheduler.StartJob<RefreshAnimeStatsJob>(a => a.AnimeID = ser.AniDB_ID)));
-            }
+            // A new user has no watched stats stored yet; one job works them all out for them alone.
+            if (isNew)
+                await _scheduler.StartJob<RefreshUserStatsJob>(a => a.UserID = user.ID);
         }
 
         return user;

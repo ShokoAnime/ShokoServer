@@ -186,7 +186,6 @@ public class UserServiceApiTokenEventTests
                 null!,
                 Writable<ShokoUserRepository, ShokoUser>(u => u.ID, Users).Object,
                 tokens.Object,
-                null!,
                 Writable<AnimeGroup_UserRepository, AnimeGroup_User>(u => u.AnimeGroup_UserID).Object,
                 Writable<AnimeSeries_UserRepository, AnimeSeries_User>(u => u.AnimeSeries_UserID).Object,
                 Writable<AnimeEpisode_UserRepository, AnimeEpisode_User>(u => u.AnimeEpisode_UserID).Object,

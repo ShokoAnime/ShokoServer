@@ -1002,7 +1002,7 @@ public class UserDataService(
             UpdateWatchedStatsInternal(series, episodes, user, VideoUserDataSaveReason.None, videoLookup, videoUserDataLookup, episodeUserDataLookup, lockObj);
     }
 
-    private void UpdateSeriesWatchedStats(IShokoSeries series, IUser user, VideoUserDataSaveReason reason = VideoUserDataSaveReason.None)
+    internal void UpdateSeriesWatchedStats(IShokoSeries series, IUser user, VideoUserDataSaveReason reason = VideoUserDataSaveReason.None)
     {
         var episodes = series.Episodes;
         var videoLookup = series.VideoCrossReferences
