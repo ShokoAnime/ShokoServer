@@ -659,6 +659,11 @@ public static partial class APIExtensions
                     c.RouteTemplate = c.RouteTemplate.Replace("/swagger/", $"/{webSettings.SwaggerUIPrefix}/");
                 c.PreSerializeFilters.Add((swaggerDoc, _) =>
                 {
+                    // A document that names its servers, such as one for a listener of a plugin's own, keeps
+                    // them and its paths as they are. The core's own documents never name any.
+                    if (swaggerDoc.Servers is { Count: > 0 })
+                        return;
+
                     var commonPrefix = LongestCommonPathPrefix(swaggerDoc.Paths.Keys);
                     swaggerDoc.Servers ??= [];
                     if (commonPrefix.Length > 0 && commonPrefix != "/")
