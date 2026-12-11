@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.19",
+      "tag": "v6.0.2-dev.19",
+      "commit": "6f3a88edf5f646be4d38039933582244011c9a08",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.19/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-11T08:25:56Z",
+      "releaseNotes": "\n`feat` (`logging`): **Add log destinations and merge rules field by field**:\n\n- Added `Destination` and `IsEnabled` to `LogLevelRule`: a rule can write what it keeps to `logs/<destination>/`, and the live log and OTLP tag it\n- Added `AddLogDestination<TPlugin>`, `Logging.Destinations` and `ILogService.GetLogDestinations`, with per-destination retention\n- The main log is named `default`, in entries, files, OTLP and the rules in effect\n- A later rule for a pattern now keeps the fields it leaves out; `LogLevel.None` sets no level, and old rules with neither level were migrated to `IsEnabled = false`\n- Added `?destination=` to the current-file routes, comma-separated patterns with `*` and `!` exclusions to the range routes, merged by time, and `/api/v3/Logging/Destination`\n\n`fix` (`media`): **Add 360p and 240p to the 16:9 resolution table**.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.4**.\n\n`fix` (`users`): **Let restricted admins see files without a known anime**:\n\n- `IsAllowedToSee` now shows a video linked to no known anime, unrecognized or in import limbo, to an admin with restricted tags, so they can administer it\n- Video events follow the same rule, so the admin's live views update too\n"
+    },
+    {
       "version": "6.0.2.18",
       "tag": "v6.0.2-dev.18",
       "commit": "df8ec977db2a9b33c398e9fca8a4850c5a2f9d1e",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.5/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-30T13:38:14Z",
       "releaseNotes": "\n`fix` (`queue`): **Stop idle workers throwing on every poll tick**:\n\nEach idle tick threw a `TimeoutException` from `WaitAsync` and left a waiter on the wake channel; one wake wait now spans ticks, raced against `Task.Delay`.\n\n`fix` (`anidb`): **Keep the UDP ping and logout timers out of the caller's flow**:\n\nRestarting the timers in `SendInternalAsync` captured the calling job's context, so later pings and logouts landed in that job's trace.\n\n`fix` (`telemetry`): **Group connectivity probes under one span**:\n\nChecks run outside any span sent each probe as a trace of its own.\n\n`feat` (`telemetry`): **Tag API request spans with their caller and client address**.\n\n`fix` (`core`): **Record api token use off the request path** ([#1479](https://github.com/ShokoAnime/ShokoServer/pull/1479)).\n\n`fix`: **Syntax error in AuthTokensRepository.cs**.\n"
-    },
-    {
-      "version": "6.0.1.4",
-      "tag": "v6.0.1-dev.4",
-      "commit": "f8b58522f85a4903c870b4dc0ec0d91fd24d68e2",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.4/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-29T22:42:40Z",
-      "releaseNotes": "\n`fix` (`linking`): **Keep seasons the unmatched episodes are dated in when matching episodes**:\n\n- `FilterToCurrentSeasons` also kept every season with a candidate in the strict air-date window of a still-unmatched regular episode\n- Seasons whose titles only came close were no longer dropped after the first pass settled another season on exact titles\n\n`misc` (`tests`): **Root the managed folder path tests on every platform**:\n\n- `/mnt/tv` is not a rooted path on Windows, so four tests failed there\n"
     }
   ]
 }
