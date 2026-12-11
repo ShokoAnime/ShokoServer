@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Routing;
@@ -22,8 +24,10 @@ namespace Shoko.Server.API.Swagger;
 /// - Plugin APIs: <c>{DllName}-v1</c>, <c>{DllName}-v2</c>, <c>{DllName}-v3</c>
 /// Endpoints a plugin maps itself, rather than through a controller, only ever
 /// go in that plugin's documents, and the unversioned ones in its <c>v1</c> one.
+/// An endpoint or controller action whose group name names another document,
+/// one a plugin added itself, only ever goes in that document.
 /// </remarks>
-public class PluginDocumentInclusionPredicate
+public partial class PluginDocumentInclusionPredicate
 {
     /// <summary>
     /// The version group an unversioned mapped endpoint is listed under, the
@@ -40,9 +44,20 @@ public class PluginDocumentInclusionPredicate
 
     private readonly IPluginManager _pluginManager;
 
-    public PluginDocumentInclusionPredicate(IPluginManager pluginManager)
+    private readonly Func<string, bool>? _isDocument;
+
+    /// <summary>
+    /// Creates the predicate.
+    /// </summary>
+    /// <param name="pluginManager">The plugin manager.</param>
+    /// <param name="isDocument">
+    /// Tells whether a name is that of a Swagger document, for the group names
+    /// naming a document a plugin added itself. None are known when left out.
+    /// </param>
+    public PluginDocumentInclusionPredicate(IPluginManager pluginManager, Func<string, bool>? isDocument = null)
     {
         _pluginManager = pluginManager;
+        _isDocument = isDocument;
     }
 
     /// <summary>
@@ -53,6 +68,10 @@ public class PluginDocumentInclusionPredicate
     /// <returns>True if the API should be included in the document.</returns>
     public bool Include(string documentName, ApiDescription apiDesc)
     {
+        // A group name naming a document other than a version's own claims the description for that document alone.
+        if (NamesOtherDocument(apiDesc.GroupName))
+            return documentName.Equals(apiDesc.GroupName, StringComparison.Ordinal);
+
         var controllerType = GetControllerType(apiDesc);
         if (controllerType is null)
             return IncludeEndpoint(documentName, apiDesc);
@@ -118,6 +137,15 @@ public class PluginDocumentInclusionPredicate
         return pluginInfo is { IsEnabled: true } && !IsServer(pluginInfo) ? pluginInfo : null;
     }
 
+    /// <summary>
+    /// Tells whether a group name names a Swagger document other than one for
+    /// an API version, such as a document a plugin added itself.
+    /// </summary>
+    /// <param name="groupName">The group name of an API description.</param>
+    /// <returns><c>true</c> when the group name names such a document.</returns>
+    private bool NamesOtherDocument([NotNullWhen(true)] string? groupName)
+        => !string.IsNullOrEmpty(groupName) && !VersionGroupRegex().IsMatch(groupName) && _isDocument is not null && _isDocument(groupName);
+
     private bool IncludeEndpoint(string documentName, ApiDescription apiDesc)
     {
         if (GetEndpointOwner(apiDesc) is not { } pluginInfo)
@@ -147,4 +175,7 @@ public class PluginDocumentInclusionPredicate
 
         return null;
     }
+
+    [GeneratedRegex(@"^v\d+(?:\.\d+)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex VersionGroupRegex();
 }

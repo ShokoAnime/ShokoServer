@@ -27,6 +27,8 @@ public class PluginEndpointDocumentTests
 {
     private const string PluginDocument = "SomePlugin-v1";
 
+    private const string OtherDocument = "some-plugin-extra";
+
     private static readonly PluginDocumentInclusionPredicate _predicate = CreatePredicate();
 
     private static readonly MethodInfo _handler = typeof(PluginEndpointDocumentTests).GetMethod(nameof(Hello), BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -113,6 +115,23 @@ public class PluginEndpointDocumentTests
     }
 
     [Fact]
+    public void MappedEndpoint_NamingAnotherDocument_IsListedOnlyThere()
+    {
+        var description = Describe(CreateEndpoint(
+            "/api/plugin/SomePlugin/raw",
+            new HttpMethodMetadata(["POST"]),
+            new EndpointGroupNameAttribute(OtherDocument)
+        )).Single();
+        var claimed = CreateMinimalDescription(_handler);
+        claimed.GroupName = OtherDocument;
+
+        Assert.True(_predicate.Include(OtherDocument, description));
+        Assert.False(_predicate.Include(PluginDocument, description));
+        Assert.True(_predicate.Include(OtherDocument, claimed));
+        Assert.False(_predicate.Include(PluginDocument, claimed));
+    }
+
+    [Fact]
     public void RouteHandlerEndpoint_IsOwnedByTheAssemblyOfItsHandler()
     {
         var description = CreateMinimalDescription(_handler);
@@ -167,7 +186,7 @@ public class PluginEndpointDocumentTests
             PluginTestDoubles.CorePluginInfo(typeof(PluginDocumentInclusionPredicate), Guid.NewGuid()),
             PluginTestDoubles.InstalledPluginInfo(typeof(PluginTestDoubles.TestPlugin), Guid.NewGuid()),
         ]);
-        return new(pluginManager.Object);
+        return new(pluginManager.Object, name => name is OtherDocument or PluginDocument);
     }
 
     private static RouteEndpoint CreateEndpoint(string pattern, params object[] metadata)

@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Microsoft.OpenApi;
 using Newtonsoft.Json;
@@ -136,8 +137,10 @@ public static partial class APIExtensions
                 foreach (var document in GetPluginDocuments(pluginManager, provider))
                     options.SwaggerDoc(document.Name, document.Info);
 
-                // Use document inclusion predicate to separate server and plugin controllers.
-                options.DocInclusionPredicate(new PluginDocumentInclusionPredicate(pluginManager).Include);
+                // Use document inclusion predicate to separate server and plugin controllers. The documents are those
+                // of the final options, read once generating, as these options are copied into them.
+                var generatorOptions = new Lazy<SwaggerGeneratorOptions>(() => ISystemService.StaticServices.GetRequiredService<IOptions<SwaggerGeneratorOptions>>().Value);
+                options.DocInclusionPredicate(new PluginDocumentInclusionPredicate(pluginManager, name => generatorOptions.Value.SwaggerDocs.ContainsKey(name)).Include);
 
                 options.AddSecurityDefinition(AuthorizeOperationFilter.ApiKeyHeaderScheme,
                     new OpenApiSecurityScheme()
@@ -551,12 +554,17 @@ public static partial class APIExtensions
     /// <param name="predicate">Assigns the endpoints to the documents.</param>
     /// <param name="apiExplorer">The described endpoints of the application.</param>
     /// <param name="swaggerPrefix">The path the Swagger documents are served under.</param>
-    /// <returns>The documents of the core APIs served, then every plugin document with controllers or any mapped endpoint.</returns>
+    /// <param name="generatorOptions">The generator's options, holding every document it serves.</param>
+    /// <returns>
+    /// The documents of the core APIs served, then every plugin document with controllers or any mapped endpoint,
+    /// then every other document the generator serves, such as one a plugin added itself, by its title or name.
+    /// </returns>
     private static IEnumerable<UrlDescriptor> ListSwaggerDocuments(
         IReadOnlyList<PluginSwaggerDocument> pluginDocuments,
         PluginDocumentInclusionPredicate predicate,
         IApiDescriptionGroupCollectionProvider apiExplorer,
-        string swaggerPrefix
+        string swaggerPrefix,
+        SwaggerGeneratorOptions generatorOptions
     )
     {
         foreach (var (group, _, api) in _coreDocuments)
@@ -571,6 +579,15 @@ public static partial class APIExtensions
                 continue;
 
             yield return new() { Url = $"/{swaggerPrefix}/{document.Name}/swagger.json", Name = document.DisplayName };
+        }
+
+        var known = _coreDocuments.Select(document => document.Group).Concat(pluginDocuments.Select(document => document.Name)).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, info) in generatorOptions.SwaggerDocs.ToArray())
+        {
+            if (known.Contains(name))
+                continue;
+
+            yield return new() { Url = $"/{swaggerPrefix}/{name}/swagger.json", Name = string.IsNullOrWhiteSpace(info.Title) ? name : info.Title };
         }
     }
 
@@ -703,9 +720,10 @@ public static partial class APIExtensions
                     // may change while the server runs, and plugins map their endpoints after this runs, so a
                     // document only for mapped endpoints is left out while it has none.
                     var pluginDocuments = GetPluginDocuments(pluginManager, provider).ToList();
-                    var predicate = new PluginDocumentInclusionPredicate(pluginManager);
+                    var generatorOptions = app.ApplicationServices.GetRequiredService<IOptions<SwaggerGeneratorOptions>>().Value;
+                    var predicate = new PluginDocumentInclusionPredicate(pluginManager, name => generatorOptions.SwaggerDocs.ContainsKey(name));
                     var apiExplorer = app.ApplicationServices.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
-                    options.ConfigObject.Urls = ListSwaggerDocuments(pluginDocuments, predicate, apiExplorer, webSettings.SwaggerUIPrefix);
+                    options.ConfigObject.Urls = ListSwaggerDocuments(pluginDocuments, predicate, apiExplorer, webSettings.SwaggerUIPrefix, generatorOptions);
 
                     options.EnablePersistAuthorization();
                 });
