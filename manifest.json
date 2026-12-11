@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.21",
+      "tag": "v6.0.2-dev.21",
+      "commit": "b2421bde34f7d30569e36459d5c17cfa7f3e9a00",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.21/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-11T13:11:38Z",
+      "releaseNotes": "\n`fix` (`api`): **Keep the servers and paths of a Swagger document that names its servers**:\n\n- The pre-serialize filter returned early for a document whose `Servers` were already set, rather than adding a relative server and stripping its shared path prefix\n\n`feat` (`api`): **List every Swagger document and keep a document's claimed endpoints in it**:\n\n- `ListSwaggerDocuments` listed every other document of `SwaggerGeneratorOptions.SwaggerDocs`, such as one a plugin added itself, by its title or name\n- `PluginDocumentInclusionPredicate` put a description whose group name names such a document in that document only\n\n`feat` (`abstractions`): **Let plugins hand the Swagger UI API documents they write themselves**:\n\n- Added `AddApiDocument<TPlugin, TWriter>` and `AddApiDocumentSource<TPlugin, TSource>`, with `IApiDocumentWriter`, `IApiDocumentSource` and `ApiDocumentInfo`, in `Shoko.Abstractions.Web.OpenApi`\n- `PluginApiDocuments` listed them as `{plugin name} {title}` and served them as written at `/{prefix}/<namespace>.<name>/swagger.json`, ahead of Swashbuckle\n- The namespace fell back to the plugin type's C# namespace in lower case; invalid names were refused on registration and left out from a source\n\n`refactor` (`api`): **Name plugin Swagger documents after the plugin's namespace**:\n\n- Renamed a plugin's versioned documents from `{DllName}-v<n>` to `<namespace>.v<n>`, falling back to the plugin type's C# namespace in lower case, and kept their labels\n- Redirected the old document URLs with a `308` to the new names, until the next major version\n- Updated `PluginDocumentInclusionPredicate` and the plugin web README for the new names\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.5**.\n\n`fix` (`users`): **Refresh only a new user's watched stats when adding a user**:\n\n- Added `RefreshUserStatsJob`, which works out one user's watched stats for every series and then every group.\n- Adding a user now queues that one job, instead of a `RefreshAnimeStatsJob` per series that recomputed every user's stats and the missing episodes.\n- Making a user the AniDB user no longer refreshes any stats, as none depend on it.\n"
+    },
+    {
       "version": "6.0.2.20",
       "tag": "v6.0.2-dev.20",
       "commit": "cf7e4c961eb0b31953345089504b75f384c82271",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.7/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-30T14:02:14Z",
       "releaseNotes": "\n`repo` (`workflows`): **Rename the publish checks to build**:\n\nRenamed the `Publish` jobs of the `Build` workflow to `Build`, since they only check that each runtime builds and ship nothing.\n"
-    },
-    {
-      "version": "6.0.1.6",
-      "tag": "v6.0.1-dev.6",
-      "commit": "f1f21824aaaeacf11e0b5aa89e805eae6f50e37a",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.6/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-30T13:49:34Z",
-      "releaseNotes": "\n`repo` (`workflows`): **Build the solution, publishes and docker images on pull requests**:\n\nAdded a `Build` workflow for pull requests and pushes to `master`. The test workflows only built the test projects and what they reference, so the CLI, the tray service, the benchmarks, the publishes and the Docker images were never built before a merge.\n\n- Built `Shoko.Server.sln` in `Release` on Ubuntu and Windows, and `Shoko.Benchmarks` in its own `Benchmarks` configuration\n- Published the CLI and the tray service for the runtimes the releases ship\n- Built both Docker images without pushing them\n- Left out the secret injection, the web UI, the released plugins and MediaInfo, so it needs no secrets or downloads\n"
     }
   ]
 }
