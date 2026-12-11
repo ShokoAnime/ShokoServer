@@ -40,7 +40,9 @@ public static class MediaInfoUtility
         {1920 * 1080, "1080p"},
         {1280 * 720, "720p"},
         {1024 * 576, "576p"},
-        {853 * 480, "480p"}
+        {853 * 480, "480p"},
+        {640 * 360, "360p"},
+        {426 * 240, "240p"},
     };
 
     public static readonly IReadOnlyDictionary<int, string> ResolutionArea43 = new Dictionary<int, string>
