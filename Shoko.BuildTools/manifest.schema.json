@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/ShokoAnime/Shoko/master/Shoko.BuildTools/manifest.schema.json",
+  "$id": "https://raw.githubusercontent.com/ShokoAnime/ShokoServer/master/Shoko.BuildTools/manifest.schema.json",
   "title": "Shoko Plugin Manifest",
   "description": "Schema for Shoko plugin manifest files (manifest.json). Defines the plugin package metadata and its releases, with their dependencies.",
   "type": "object",
