@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.22",
+      "tag": "v6.0.2-dev.22",
+      "commit": "43376141770f8d34ebf683b6aa4910a0fbb9ceea",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.22/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-11T21:35:05Z",
+      "releaseNotes": "\n`repo`: **Update $id in manifest.schema.json** ([#1491](https://github.com/ShokoAnime/ShokoServer/pull/1491)).\n"
+    },
+    {
       "version": "6.0.2.21",
       "tag": "v6.0.2-dev.21",
       "commit": "b2421bde34f7d30569e36459d5c17cfa7f3e9a00",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.8/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-11-30T15:07:51Z",
       "releaseNotes": "\n`feat` (`anidb`): **Add a span for the rate limit wait**:\n\nAdded `anidb.rate_limit.wait` before each HTTP and UDP request, so the wait shows in traces apart from the request.\n"
-    },
-    {
-      "version": "6.0.1.7",
-      "tag": "v6.0.1-dev.7",
-      "commit": "13da28bf7e05424ea28d1e9cd092b79694b13311",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.7/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-11-30T14:02:14Z",
-      "releaseNotes": "\n`repo` (`workflows`): **Rename the publish checks to build**:\n\nRenamed the `Publish` jobs of the `Build` workflow to `Build`, since they only check that each runtime builds and ship nothing.\n"
     }
   ]
 }
