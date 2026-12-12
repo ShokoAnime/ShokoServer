@@ -60,6 +60,12 @@ public class RenameMoveFileLocationJob(IVideoRelocationService relocationService
             return;
         }
 
+        if (_location.VideoLocal is null)
+        {
+            _logger.LogWarning("The video file location has no video, skipping {FileName}; a scan of its managed folder repairs or removes it. (Video={VideoID}, Location={LocationID})", locationPath, _location.VideoID, _location.ID);
+            return;
+        }
+
         var result = await relocationService.AutoRelocateFile(_location);
         if (!result.Success)
             _logger.LogTrace(result.Error.Exception, "Unable to relocate video file; {ErrorMessage} (Video={VideoID}, Location={LocationID})", result.Error.Message, _location.VideoID, _location.ID);

@@ -644,6 +644,10 @@ public class VideoRelocationService(
         if (request is { Move: false, Rename: false })
             return RelocationResponse.FromError("Rename and Move are both set to false. Nothing to do.");
 
+        // A location whose video is gone cannot be named; a scan of its folder repairs or removes it.
+        if (file.Video is null)
+            return RelocationResponse.FromError($"The video file location has no video: {file.TryGetPath() ?? file.RelativePath} ({file.ID})");
+
         // make sure we can find the file
         var previousLocation = file.TryGetPath();
         if (previousLocation is null || !fileSystem.FileExists(previousLocation))
