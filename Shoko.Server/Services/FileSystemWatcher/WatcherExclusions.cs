@@ -15,7 +15,9 @@ namespace Shoko.Server.Services.FileSystemWatcher;
 ///   NFS) the report can come late or in batches. So a hold is only lifted
 ///   <see cref="GracePeriod"/> after it is released: <see cref="LocalGracePeriod"/>
 ///   on a local disk, <see cref="NetworkGracePeriod"/> on a share. Holds are counted per
-///   path, so two changes to one path at once do not lift each other's.
+///   path, so two changes to one path at once do not lift each other's. A
+///   folder can be held with everything below it, for a change that moves a
+///   whole folder; a case-only rename holds each spelling it passes through.
 /// </remarks>
 /// <param name="gracePeriod">How long a released hold still stands.</param>
 internal sealed class WatcherExclusions(TimeSpan gracePeriod)
@@ -32,6 +34,8 @@ internal sealed class WatcherExclusions(TimeSpan gracePeriod)
 
     private readonly Dictionary<string, int> _holds = new(StringComparer.Ordinal);
 
+    private readonly Dictionary<string, int> _folderHolds = new(StringComparer.Ordinal);
+
     /// <summary>
     ///   How long a released hold still stands.
     /// </summary>
@@ -45,7 +49,7 @@ internal sealed class WatcherExclusions(TimeSpan gracePeriod)
         get
         {
             lock (_holds)
-                return _holds.Count > 0;
+                return _holds.Count > 0 || _folderHolds.Count > 0;
         }
     }
 
@@ -57,40 +61,63 @@ internal sealed class WatcherExclusions(TimeSpan gracePeriod)
     public bool Contains(string path)
     {
         lock (_holds)
-            return _holds.ContainsKey(path);
+        {
+            if (_holds.ContainsKey(path))
+                return true;
+
+            foreach (var folder in _folderHolds.Keys)
+            {
+                if (path.StartsWith(folder, StringComparison.Ordinal) && (path.Length == folder.Length || IsSeparator(path[folder.Length])))
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     /// <summary>
     ///   Holds a path.
     /// </summary>
     /// <param name="path">The full path.</param>
-    public void Hold(string path)
+    /// <param name="includeSubPaths">Whether to hold everything below the path too, for a folder.</param>
+    public void Hold(string path, bool includeSubPaths = false)
     {
+        var holds = includeSubPaths ? _folderHolds : _holds;
+        path = includeSubPaths ? TrimSeparators(path) : path;
         lock (_holds)
-            _holds[path] = _holds.GetValueOrDefault(path) + 1;
+            holds[path] = holds.GetValueOrDefault(path) + 1;
     }
 
     /// <summary>
     ///   Releases a hold, which is lifted after the grace period.
     /// </summary>
     /// <param name="path">The full path.</param>
-    public void Release(string path)
+    /// <param name="includeSubPaths">Whether the hold was made with everything below the path.</param>
+    public void Release(string path, bool includeSubPaths = false)
     {
+        var holds = includeSubPaths ? _folderHolds : _holds;
+        path = includeSubPaths ? TrimSeparators(path) : path;
         // Housekeeping, so it never runs as the caller who happened to release.
         using (DetachedFlow.Suppress())
-            _ = Task.Delay(GracePeriod, CancellationToken.None).ContinueWith(_ => Lift(path), TaskScheduler.Default);
+            _ = Task.Delay(GracePeriod, CancellationToken.None).ContinueWith(_ => Lift(holds, path), TaskScheduler.Default);
     }
 
-    private void Lift(string path)
+    private void Lift(Dictionary<string, int> holds, string path)
     {
         lock (_holds)
         {
-            if (!_holds.TryGetValue(path, out var count))
+            if (!holds.TryGetValue(path, out var count))
                 return;
             if (count > 1)
-                _holds[path] = count - 1;
+                holds[path] = count - 1;
             else
-                _holds.Remove(path);
+                holds.Remove(path);
         }
     }
+
+    private static bool IsSeparator(char c)
+        => c == System.IO.Path.DirectorySeparatorChar || c == System.IO.Path.AltDirectorySeparatorChar;
+
+    private static string TrimSeparators(string path)
+        => path.Length > 1 ? path.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar) : path;
 }

@@ -299,11 +299,11 @@ public class RecoveringFileSystemWatcher : IDisposable
         }
     }
 
-    public void AddExclusion(string path)
-        => _exclusions.Hold(path);
+    public void AddExclusion(string path, bool includeSubPaths = false)
+        => _exclusions.Hold(path, includeSubPaths);
 
-    public void RemoveExclusion(string path)
-        => _exclusions.Release(path);
+    public void RemoveExclusion(string path, bool includeSubPaths = false)
+        => _exclusions.Release(path, includeSubPaths);
 
     public bool IsPathWatched(string path) => path.Contains(_path);
 

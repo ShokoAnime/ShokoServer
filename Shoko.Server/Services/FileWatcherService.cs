@@ -163,7 +163,10 @@ public class FileWatcherService
         });
     }
 
-    public void AddFileWatcherExclusion(string path)
+    /// <summary>
+    ///   Ignores changes to a path for now, and with <paramref name="includeSubPaths"/> to everything below it.
+    /// </summary>
+    public void AddFileWatcherExclusion(string path, bool includeSubPaths = false)
     {
         RecoveringFileSystemWatcher? watcher;
         lock (_watchersLock)
@@ -171,11 +174,14 @@ public class FileWatcherService
             watcher = _fileWatchers.FirstOrDefault(a => a.IsPathWatched(path));
         }
         if (watcher is null) return;
-        watcher.AddExclusion(path);
-        _logger.LogTrace("Added {Path} to filesystem watcher exclusions", path);
+        watcher.AddExclusion(path, includeSubPaths);
+        _logger.LogTrace("Added {Path} to filesystem watcher exclusions (IncludeSubPaths={IncludeSubPaths})", path, includeSubPaths);
     }
 
-    public void RemoveFileWatcherExclusion(string path)
+    /// <summary>
+    ///   Releases what <see cref="AddFileWatcherExclusion"/> held, after the watcher's grace period.
+    /// </summary>
+    public void RemoveFileWatcherExclusion(string path, bool includeSubPaths = false)
     {
         RecoveringFileSystemWatcher? watcher;
         lock (_watchersLock)
@@ -183,8 +189,8 @@ public class FileWatcherService
             watcher = _fileWatchers.FirstOrDefault(a => a.IsPathWatched(path));
         }
         if (watcher is null) return;
-        watcher.RemoveExclusion(path);
-        _logger.LogTrace("Removed {Path} from filesystem watcher exclusions", path);
+        watcher.RemoveExclusion(path, includeSubPaths);
+        _logger.LogTrace("Removed {Path} from filesystem watcher exclusions (IncludeSubPaths={IncludeSubPaths})", path, includeSubPaths);
     }
 
     public void StopWatchingFiles()

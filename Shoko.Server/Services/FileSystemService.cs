@@ -271,7 +271,7 @@ public partial class FileSystemService(ILogger<FileSystemService> logger, IServi
 
         if (IsCaseOnlyRename(source, destination, out var temporaryPath))
         {
-            Unwatched(() =>
+            UnwatchedFolders(() =>
             {
                 Directory.Move(PlatformUtility.EnsureUsablePath(source), PlatformUtility.EnsureUsablePath(temporaryPath));
                 Directory.Move(PlatformUtility.EnsureUsablePath(temporaryPath), PlatformUtility.EnsureUsablePath(destination));
@@ -286,7 +286,7 @@ public partial class FileSystemService(ILogger<FileSystemService> logger, IServi
         {
             // Renamed in one step on its own volume; a rename cannot cross volumes, so elsewhere it goes file by file.
             case null when GetStat(Path.GetDirectoryName(destination))?.Identity.VolumeID == sourceStat.Identity.VolumeID:
-                Unwatched(() => Directory.Move(PlatformUtility.EnsureUsablePath(source), PlatformUtility.EnsureUsablePath(destination)), source, destination);
+                UnwatchedFolders(() => Directory.Move(PlatformUtility.EnsureUsablePath(source), PlatformUtility.EnsureUsablePath(destination)), source, destination);
                 return;
             case null:
                 CreateDirectory(destination);
@@ -831,11 +831,26 @@ public partial class FileSystemService(ILogger<FileSystemService> logger, IServi
         }, paths);
 
     private T Unwatched<T>(Func<T> action, params string?[] paths)
+        => Unwatched(action, includeSubPaths: false, paths);
+
+    /// <summary>
+    ///   Runs a change to whole folders with the folders, and everything below
+    ///   them, hidden from the file watcher, so the files a folder move or
+    ///   rename carries along are not taken for files moved by hand.
+    /// </summary>
+    private void UnwatchedFolders(Action action, params string?[] paths)
+        => Unwatched(() =>
+        {
+            action();
+            return true;
+        }, includeSubPaths: true, paths);
+
+    private T Unwatched<T>(Func<T> action, bool includeSubPaths, string?[] paths)
     {
         var watcher = Watcher;
         var excluded = watcher is null ? [] : paths.OfType<string>().Where(path => path.Length > 0).Select(Path.GetFullPath).Distinct().ToList();
         foreach (var path in excluded)
-            watcher!.AddFileWatcherExclusion(path);
+            watcher!.AddFileWatcherExclusion(path, includeSubPaths);
         try
         {
             return action();
@@ -843,7 +858,7 @@ public partial class FileSystemService(ILogger<FileSystemService> logger, IServi
         finally
         {
             foreach (var path in excluded)
-                watcher!.RemoveFileWatcherExclusion(path);
+                watcher!.RemoveFileWatcherExclusion(path, includeSubPaths);
         }
     }
 

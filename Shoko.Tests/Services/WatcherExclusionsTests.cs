@@ -65,4 +65,22 @@ public class WatcherExclusionsTests
         Assert.False(exclusions.Contains("/media/A.mkv"));
         Assert.False(exclusions.Contains("/media"));
     }
+
+    [Fact]
+    public async Task AFolderHold_CoversEverythingBelowIt()
+    {
+        var exclusions = new WatcherExclusions(_grace);
+
+        exclusions.Hold("/media/Show/", includeSubPaths: true);
+
+        Assert.True(exclusions.Contains("/media/Show"));
+        Assert.True(exclusions.Contains("/media/Show/Season 1/a.mkv"));
+        Assert.False(exclusions.Contains("/media/show/a.mkv"));
+        Assert.False(exclusions.Contains("/media/Shows/a.mkv"));
+        Assert.False(exclusions.Contains("/media/a.mkv"));
+
+        exclusions.Release("/media/Show", includeSubPaths: true);
+        Assert.True(await Lifted(exclusions, "/media/Show/a.mkv"));
+        Assert.False(exclusions.Any);
+    }
 }
