@@ -454,7 +454,7 @@ public class VideoService : IVideoService
             return;
         }
 
-        if (!TryGetVideoAndLocation(managedFolder, relativePath, out var video, out var videoLocation))
+        if (!TryGetVideoAndLocation(managedFolder, ref relativePath, ref absolutePath, out var video, out var videoLocation))
         {
             // Logging occurs in TryGetVideoAndLocation.
             return;
@@ -613,11 +613,177 @@ public class VideoService : IVideoService
         }
     }
 
-    private bool TryGetVideoAndLocation(IManagedFolder managedFolder, string relativePath, [NotNullWhen(true)] out VideoLocal? video, [NotNullWhen(true)] out VideoLocal_Place? videoLocation)
+    /// <summary>
+    ///   Finds the location of a file whose stored path is spelled in another
+    ///   case than the path asked for, which a case-insensitive file system
+    ///   allows. While the file exists, a location only counts when its stored
+    ///   path leads to the same file, and the stored paths are spelled the way
+    ///   the disk does: the location's own, and those of every location below
+    ///   each folder spelled another way. Once the file is gone there is no
+    ///   spelling to follow, so a location stored under another case of the
+    ///   path is taken as it is, and only when the path's folders are on a
+    ///   case-insensitive file system.
+    /// </summary>
+    /// <param name="managedFolder">The managed folder.</param>
+    /// <param name="relativePath">
+    ///   The path, relative to the managed folder, as spelled on disk while
+    ///   the file exists.
+    /// </param>
+    /// <returns>The location, or <c>null</c>.</returns>
+    private VideoLocal_Place? FindLocationStoredInAnotherCase(IManagedFolder managedFolder, string relativePath)
+    {
+        var path = PlatformUtility.NormalizePath(relativePath, stripLeadingSlash: true);
+        if (path.Length is 0)
+            return null;
+
+        var candidates = _videoLocalPlaceRepository.GetByRelativePathIgnoringCase(managedFolder.ID, path);
+        if (candidates.Count is 0)
+            return null;
+
+        var identity = TryGetIdentity(Path.Join(managedFolder.Path, PlatformUtility.NormalizePath(path, platformFormat: true)));
+        if (identity is null)
+            return IsCaseInsensitiveAt(_fileSystem, managedFolder.Path, path) ? candidates[0] : null;
+
+        var location = candidates.FirstOrDefault(candidate => candidate.Path is { Length: > 0 } candidatePath && TryGetIdentity(candidatePath) == identity);
+        if (location is null)
+            return null;
+
+        _logger.LogInformation("Found the stored location {StoredPath} spelled as {DiskPath} on disk; following the disk. (Location={LocationID}, ManagedFolder={ManagedFolderID})", location.RelativePath, path, location.ID, managedFolder.ID);
+        return _videoLocalPlaceRepository.RespellLocation(location, path);
+    }
+
+    /// <summary>
+    ///   The path as the disk spells it: each segment spelled exactly as
+    ///   asked when that name is on disk, else the one name that differs only
+    ///   in case and leads to the same entry.
+    /// </summary>
+    /// <param name="fileSystem">The file system.</param>
+    /// <param name="rootPath">The managed folder's full path.</param>
+    /// <param name="relativePath">The path, relative to the managed folder, normalized.</param>
+    /// <param name="spellingOnDisk">The path spelled as on disk.</param>
+    /// <returns><c>true</c> when the path leads to an entry on disk.</returns>
+    internal static bool TryGetSpellingOnDisk(IFileSystem fileSystem, string rootPath, string relativePath, [NotNullWhen(true)] out string? spellingOnDisk)
+    {
+        spellingOnDisk = null;
+        var segments = relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length is 0)
+            return false;
+
+        try
+        {
+            var current = rootPath;
+            for (var index = 0; index < segments.Length; index++)
+            {
+                var isLast = index == segments.Length - 1;
+                var names = (isLast ? fileSystem.GetFilePaths(current) : fileSystem.GetDirectoryPaths(current))
+                    .Select(Path.GetFileName)
+                    .OfType<string>()
+                    .Where(name => string.Equals(name, segments[index], StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (!names.Contains(segments[index], StringComparer.Ordinal))
+                {
+                    var wanted = fileSystem.GetStat(Path.Join(current, segments[index]))?.Identity;
+                    if (wanted is null)
+                        return false;
+
+                    var match = names.FirstOrDefault(name => fileSystem.GetStat(Path.Join(current, name))?.Identity == wanted);
+                    if (match is null)
+                        return false;
+
+                    segments[index] = match;
+                }
+
+                current = Path.Join(current, segments[index]);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        spellingOnDisk = string.Join('/', segments);
+        return true;
+    }
+
+    /// <summary>
+    ///   Whether the folders of a path are on a case-insensitive file system:
+    ///   the deepest of them still on disk, with a name that has a case, leads
+    ///   to the same folder spelled in the opposite case.
+    /// </summary>
+    /// <param name="fileSystem">The file system.</param>
+    /// <param name="rootPath">The managed folder's full path.</param>
+    /// <param name="relativePath">The path, relative to the managed folder, normalized.</param>
+    /// <returns><c>true</c> when the file system is known to ignore case there.</returns>
+    internal static bool IsCaseInsensitiveAt(IFileSystem fileSystem, string rootPath, string relativePath)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(Path.Join(rootPath, PlatformUtility.NormalizePath(relativePath, platformFormat: true)));
+            while (!string.IsNullOrEmpty(folder))
+            {
+                var name = Path.GetFileName(folder);
+                var parent = Path.GetDirectoryName(folder);
+                var swapped = SwapCase(name);
+                if (!string.IsNullOrEmpty(parent) && !string.Equals(swapped, name, StringComparison.Ordinal) && fileSystem.GetStat(folder)?.Identity is { } identity)
+                    return fileSystem.GetStat(Path.Join(parent, swapped))?.Identity == identity;
+
+                folder = parent;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private static string SwapCase(string value)
+        => string.Create(value.Length, value, (span, source) =>
+        {
+            for (var index = 0; index < source.Length; index++)
+                span[index] = char.IsUpper(source[index]) ? char.ToLowerInvariant(source[index]) : char.ToUpperInvariant(source[index]);
+        });
+
+    private StatIdentity? TryGetIdentity(string path)
+    {
+        try
+        {
+            return _fileSystem.GetStat(path)?.Identity;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Could not read the on-disk identity of {Path}", path);
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///   Finds the video and location of a file, or makes new ones for a file
+    ///   not stored yet. A path asked for in another case than the disk spells
+    ///   it, as a case-insensitive file system allows, is spelled the way the
+    ///   disk does first, and both paths given are changed to it.
+    /// </summary>
+    /// <param name="managedFolder">The managed folder.</param>
+    /// <param name="relativePath">The path, relative to the managed folder, normalized.</param>
+    /// <param name="absolutePath">The full path.</param>
+    /// <param name="video">The video.</param>
+    /// <param name="videoLocation">The location.</param>
+    /// <returns><c>true</c> when the file is a video to handle.</returns>
+    private bool TryGetVideoAndLocation(IManagedFolder managedFolder, ref string relativePath, ref string absolutePath, [NotNullWhen(true)] out VideoLocal? video, [NotNullWhen(true)] out VideoLocal_Place? videoLocation)
     {
         // check if we have already processed this file
         video = null;
         videoLocation = _videoLocalPlaceRepository.GetByRelativePathAndManagedFolderID(relativePath, managedFolder.ID);
+        if (videoLocation is null && TryGetSpellingOnDisk(_fileSystem, managedFolder.Path, relativePath, out var spellingOnDisk)
+            && !string.Equals(spellingOnDisk, relativePath, StringComparison.Ordinal))
+        {
+            relativePath = spellingOnDisk;
+            absolutePath = Path.Join(managedFolder.Path, relativePath);
+            videoLocation = _videoLocalPlaceRepository.GetByRelativePathAndManagedFolderID(relativePath, managedFolder.ID);
+        }
+
+        videoLocation ??= FindLocationStoredInAnotherCase(managedFolder, relativePath);
         if (videoLocation is not null)
         {
             video = videoLocation.VideoLocal;

@@ -283,14 +283,33 @@ public class VideoRelocationGuardTests
     #region Case-only changes
 
     [Fact]
-    public void AFolderThatOnlyDiffersByCaseFromAnExistingOneIsReusedInsteadOfDuplicated()
+    public void AFolderOnDiskInAnotherCaseIsRenamedToTheRenamersSpelling()
     {
         using var harness = Create();
         harness.FileSystem
             .Setup(f => f.GetDirectoryPaths(It.IsAny<string>(), It.IsAny<FileSystemListingOptions?>(), It.IsAny<CancellationToken>()))
-            .Returns([Path.Combine(SourcePath, "Show")]);
+            .Returns([Path.Combine(SourcePath, "show")]);
 
-        Assert.Equal(Path.Combine("Show", "episode.mkv"), harness.Service.ReuseExistingFolderCase(SourcePath, Path.Combine("show", "episode.mkv")));
+        var result = harness.Service.ApplyFolderCase(harness.SourceFolder, SourcePath, Path.Combine("Show", "episode.mkv"));
+
+        Assert.Equal(Path.Combine("Show", "episode.mkv"), result);
+        harness.FileSystem.Verify(f => f.MoveDirectory(Path.Combine(SourcePath, "show"), Path.Combine(SourcePath, "Show"), false), Times.Once);
+    }
+
+    [Fact]
+    public void AFolderThatCannotBeRenamedKeepsItsSpellingOnDisk()
+    {
+        using var harness = Create();
+        harness.FileSystem
+            .Setup(f => f.GetDirectoryPaths(It.IsAny<string>(), It.IsAny<FileSystemListingOptions?>(), It.IsAny<CancellationToken>()))
+            .Returns([Path.Combine(SourcePath, "show")]);
+        harness.FileSystem
+            .Setup(f => f.MoveDirectory(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()))
+            .Throws(new IOException("in use"));
+
+        var result = harness.Service.ApplyFolderCase(harness.SourceFolder, SourcePath, Path.Combine("Show", "episode.mkv"));
+
+        Assert.Equal(Path.Combine("show", "episode.mkv"), result);
     }
 
     [Fact]
@@ -298,7 +317,8 @@ public class VideoRelocationGuardTests
     {
         using var harness = Create();
 
-        Assert.Equal(Path.Combine("show", "episode.mkv"), harness.Service.ReuseExistingFolderCase(SourcePath, Path.Combine("show", "episode.mkv")));
+        Assert.Equal(Path.Combine("show", "episode.mkv"), harness.Service.ApplyFolderCase(harness.SourceFolder, SourcePath, Path.Combine("show", "episode.mkv")));
+        harness.FileSystem.Verify(f => f.MoveDirectory(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
     }
 
     [Fact]

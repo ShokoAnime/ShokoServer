@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.Server.Repositories;
 using Shoko.Server.Utilities;
@@ -32,11 +35,11 @@ public static class CachedRepo
         where TKey : notnull
     {
         // Every cached repository stores its constructor arguments without dereferencing them, so
-        // nulls are safe for the read-only use this harness supports.
+        // nulls are safe for the read-only use this harness supports; a logger gets a null logger.
         var constructor = typeof(TRepo).GetConstructors()
             .OrderBy(c => c.GetParameters().Length)
             .First();
-        var repository = (TRepo)constructor.Invoke(new object?[constructor.GetParameters().Length]);
+        var repository = (TRepo)constructor.Invoke(ConstructorArguments(constructor));
 
         repository.Cache = new PocoCache<TKey, TEntity>(entities ?? [], keySelector);
         repository.PopulateIndexes();
@@ -62,15 +65,34 @@ public static class CachedRepo
         var constructor = typeof(TRepo).GetConstructors()
             .OrderBy(c => c.GetParameters().Length)
             .First();
-        var mock = new Mock<TRepo>(new object[constructor.GetParameters().Length]) { CallBase = true };
+        var mock = new Mock<TRepo>(ConstructorArguments(constructor)!) { CallBase = true };
         var repository = mock.Object;
 
         repository.Cache = new PocoCache<TKey, TEntity>(entities ?? [], keySelector);
         repository.PopulateIndexes();
 
         mock.Setup(r => r.Save(It.IsAny<TEntity>())).Callback<TEntity>(entity => repository.Cache.Update(entity));
+        mock.Setup(r => r.Save(It.IsAny<IReadOnlyCollection<TEntity>>())).Callback<IReadOnlyCollection<TEntity>>(entities =>
+        {
+            foreach (var entity in entities)
+                repository.Cache.Update(entity);
+        });
         mock.Setup(r => r.Delete(It.IsAny<TEntity>())).Callback<TEntity>(entity => repository.Cache.Remove(entity));
 
         return mock;
     }
+
+    /// <summary>
+    ///   The arguments a repository is built with: a null logger for each
+    ///   logger it takes, so the code that logs can run, and <c>null</c> for
+    ///   the rest.
+    /// </summary>
+    private static object?[] ConstructorArguments(ConstructorInfo constructor)
+        => [.. constructor.GetParameters().Select(parameter => parameter.ParameterType switch
+        {
+            { IsGenericType: true } type when type.GetGenericTypeDefinition() == typeof(ILogger<>)
+                => Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(type.GetGenericArguments())),
+            var type when type == typeof(ILogger) => NullLogger.Instance,
+            _ => null,
+        })];
 }

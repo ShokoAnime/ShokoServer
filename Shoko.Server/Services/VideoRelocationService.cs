@@ -1049,7 +1049,15 @@ public class VideoRelocationService(
                 "Could not find or access the video file in the file system!"
             ), true);
 
-        var newRelativePath = ReuseExistingFolderCase(folderPath, Path.GetRelativePath(folderPath, fullPath));
+        var newRelativePath = ApplyFolderCase(request.ManagedFolder, folderPath, Path.GetRelativePath(folderPath, fullPath));
+
+        // Renaming a folder above the file carried its stored path along.
+        if (!string.Equals(oldRelativePath, place.RelativePath, StringComparison.Ordinal))
+        {
+            oldRelativePath = place.RelativePath;
+            oldFullPath = Path.GetFullPath(Path.Combine(dropFolder.Path, oldRelativePath));
+        }
+
         var newFolderPath = Path.GetDirectoryName(newRelativePath);
         var newFullPath = Path.Combine(folderPath, newRelativePath);
         var newFileName = Path.GetFileName(newRelativePath);
@@ -1298,10 +1306,17 @@ public class VideoRelocationService(
     }
 
     /// <summary>
-    /// Reuses existing folders that differ only by case, so a case-sensitive
-    /// file system doesn't get a second, case-variant folder.
+    ///   Gives the folders of a new relative path the spelling the renamer
+    ///   asked for. A folder already on disk under another case is renamed to
+    ///   it, and the stored paths of the locations below it follow; one that
+    ///   cannot be renamed keeps its spelling on disk, so the file never ends
+    ///   up in a second, case-variant folder.
     /// </summary>
-    internal string ReuseExistingFolderCase(string rootPath, string relativePath)
+    /// <param name="managedFolder">The managed folder the path is in.</param>
+    /// <param name="rootPath">The managed folder's full path.</param>
+    /// <param name="relativePath">The new path, relative to the managed folder.</param>
+    /// <returns>The new path, with the folders spelled as they are on disk now.</returns>
+    internal string ApplyFolderCase(IManagedFolder managedFolder, string rootPath, string relativePath)
     {
         var directory = Path.GetDirectoryName(relativePath);
         if (string.IsNullOrEmpty(directory))
@@ -1311,23 +1326,53 @@ public class VideoRelocationService(
         var current = rootPath;
         for (var i = 0; i < segments.Length; i++)
         {
-            if (!fileSystem.DirectoryExists(Path.Combine(current, segments[i])))
-            {
-                var match = fileSystem.GetDirectoryPaths(current)
-                    .Select(Path.GetFileName)
-                    .Where(name => string.Equals(name, segments[i], StringComparison.OrdinalIgnoreCase))
-                    .Order(StringComparer.Ordinal)
-                    .FirstOrDefault();
-                if (match is null)
-                    break;
+            var names = fileSystem.GetDirectoryPaths(current)
+                .Select(Path.GetFileName)
+                .OfType<string>()
+                .Where(name => string.Equals(name, segments[i], StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (names.Count is 0)
+                break;
 
-                segments[i] = match;
+            if (!names.Contains(segments[i], StringComparer.Ordinal))
+            {
+                var existing = names.Order(StringComparer.Ordinal).First();
+                if (!TryRenameFolder(managedFolder, rootPath, Path.Combine(current, existing), Path.Combine(current, segments[i])))
+                    segments[i] = existing;
             }
 
             current = Path.Combine(current, segments[i]);
         }
 
         return Path.Combine(Path.Combine(segments), Path.GetFileName(relativePath));
+    }
+
+    /// <summary>
+    ///   Renames a folder to another spelling of its name, with the file
+    ///   watcher looking away, and has the stored paths below it follow.
+    /// </summary>
+    /// <returns><c>true</c> when the folder was renamed.</returns>
+    private bool TryRenameFolder(IManagedFolder managedFolder, string rootPath, string from, string to)
+    {
+        // On a case-insensitive file system both spellings name the one folder, so a path stored under any spelling of it follows.
+        var sameFolder = TryGetStatIdentity(from) is { } fromIdentity && TryGetStatIdentity(to) is { } toIdentity && fromIdentity == toIdentity;
+        try
+        {
+            fileSystem.MoveDirectory(from, to);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not rename the folder {FromPath} to {ToPath}; keeping its current spelling.", from, to);
+            return false;
+        }
+
+        logger.LogInformation("Renamed the folder {FromPath} to {ToPath}.", from, to);
+        videoLocalPlace.RespellFolder(
+            managedFolder.ID,
+            Path.GetRelativePath(rootPath, to),
+            sameFolder ? null : Path.GetRelativePath(rootPath, from)
+        );
+        return true;
     }
 
     private void SetLinuxPermissions(string path)
