@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using Shoko.Abstractions.Core.Services;
 using Shoko.Abstractions.Metadata.Enums;
+using Shoko.Abstractions.Metadata.Services;
 
 namespace Shoko.Abstractions.Metadata.Containers;
 
@@ -38,7 +40,16 @@ public interface IWithTitles
     ///   in no known language, used as it is; without one, that title made
     ///   sortable.
     /// </remarks>
-    ITitle SortTitle { get; }
+    /// <value>
+    ///   Worked out by <see cref="IMetadataTextManager.GetSortTitle"/>, unless
+    ///   the implementation gives its own.
+    /// </value>
+    // A default member cannot be given services, and plugins built before
+    // this member was added implement the interface without it.
+#pragma warning disable CS0618
+    ITitle SortTitle
+        => ((IMetadataTextManager)ISystemService.StaticServices.GetService(typeof(IMetadataTextManager))!).GetSortTitle(this);
+#pragma warning restore CS0618
 
     /// <summary>
     ///   The language the entry was first made or named in, as a plain
