@@ -1082,9 +1082,7 @@ public class VideoRelocationService(
             // A valid rename on a case-sensitive file system, or the same file on a case-insensitive one.
             if (fileSystem.FileExists(newFullPath))
             {
-                var oldUid = TryGetStatIdentity(oldFullPath);
-                var newUid = TryGetStatIdentity(newFullPath);
-                if (oldUid is null || newUid is null)
+                if (!fileSystem.TryGetIdentity(oldFullPath, out var oldUid) || !fileSystem.TryGetIdentity(newFullPath, out var newUid))
                 {
                     logger.LogWarning(
                         "Resolved to relocate {OldFilePath} to {NewFilePath}, which only differs by case, but could not tell if they are the same file. Aborting.",
@@ -1359,7 +1357,7 @@ public class VideoRelocationService(
     private bool TryRenameFolder(IManagedFolder managedFolder, string rootPath, string from, string to)
     {
         // On a case-insensitive file system both spellings name the one folder, so a path stored under any spelling of it follows.
-        var sameFolder = TryGetStatIdentity(from) is { } fromIdentity && TryGetStatIdentity(to) is { } toIdentity && fromIdentity == toIdentity;
+        var sameFolder = fileSystem.TryGetIdentity(from, out var fromIdentity) && fileSystem.TryGetIdentity(to, out var toIdentity) && fromIdentity == toIdentity;
         try
         {
             fileSystem.MoveDirectory(from, to);
@@ -1645,8 +1643,9 @@ public class VideoRelocationService(
         {
             return fileSystem.GetStat(linkPath, followSymbolicLinks: false) is SymbolicLinkStat
                 && fileSystem.GetStat(filePath, followSymbolicLinks: false) is not SymbolicLinkStat
-                && fileSystem.GetStat(linkPath)?.Identity is { } identity
-                && fileSystem.GetStat(filePath)?.Identity == identity;
+                && fileSystem.TryGetIdentity(linkPath, out var identity)
+                && fileSystem.TryGetIdentity(filePath, out var fileIdentity)
+                && fileIdentity == identity;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1667,19 +1666,6 @@ public class VideoRelocationService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
-        }
-    }
-
-    private StatIdentity? TryGetStatIdentity(string path)
-    {
-        try
-        {
-            return fileSystem.GetStat(path)?.Identity;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            logger.LogDebug(ex, "Could not read the on-disk identity of {Path}", path);
-            return null;
         }
     }
 }

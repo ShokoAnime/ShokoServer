@@ -640,11 +640,10 @@ public class VideoService : IVideoService
         if (candidates.Count is 0)
             return null;
 
-        var identity = TryGetIdentity(Path.Join(managedFolder.Path, PlatformUtility.NormalizePath(path, platformFormat: true)));
-        if (identity is null)
+        if (!_fileSystem.TryGetIdentity(Path.Join(managedFolder.Path, PlatformUtility.NormalizePath(path, platformFormat: true)), out var identity))
             return IsCaseInsensitiveAt(_fileSystem, managedFolder.Path, path) ? candidates[0] : null;
 
-        var location = candidates.FirstOrDefault(candidate => candidate.Path is { Length: > 0 } candidatePath && TryGetIdentity(candidatePath) == identity);
+        var location = candidates.FirstOrDefault(candidate => _fileSystem.TryGetIdentity(candidate.Path, out var candidateIdentity) && candidateIdentity == identity);
         if (location is null)
             return null;
 
@@ -682,11 +681,10 @@ public class VideoService : IVideoService
                     .ToList();
                 if (!names.Contains(segments[index], StringComparer.Ordinal))
                 {
-                    var wanted = fileSystem.GetStat(Path.Join(current, segments[index]))?.Identity;
-                    if (wanted is null)
+                    if (!fileSystem.TryGetIdentity(Path.Join(current, segments[index]), out var wanted))
                         return false;
 
-                    var match = names.FirstOrDefault(name => fileSystem.GetStat(Path.Join(current, name))?.Identity == wanted);
+                    var match = names.FirstOrDefault(name => fileSystem.TryGetIdentity(Path.Join(current, name), out var identity) && identity == wanted);
                     if (match is null)
                         return false;
 
@@ -716,23 +714,16 @@ public class VideoService : IVideoService
     /// <returns><c>true</c> when the file system is known to ignore case there.</returns>
     internal static bool IsCaseInsensitiveAt(IFileSystem fileSystem, string rootPath, string relativePath)
     {
-        try
+        var folder = Path.GetDirectoryName(Path.Join(rootPath, PlatformUtility.NormalizePath(relativePath, platformFormat: true)));
+        while (!string.IsNullOrEmpty(folder))
         {
-            var folder = Path.GetDirectoryName(Path.Join(rootPath, PlatformUtility.NormalizePath(relativePath, platformFormat: true)));
-            while (!string.IsNullOrEmpty(folder))
-            {
-                var name = Path.GetFileName(folder);
-                var parent = Path.GetDirectoryName(folder);
-                var swapped = SwapCase(name);
-                if (!string.IsNullOrEmpty(parent) && !string.Equals(swapped, name, StringComparison.Ordinal) && fileSystem.GetStat(folder)?.Identity is { } identity)
-                    return fileSystem.GetStat(Path.Join(parent, swapped))?.Identity == identity;
+            var name = Path.GetFileName(folder);
+            var parent = Path.GetDirectoryName(folder);
+            var swapped = SwapCase(name);
+            if (!string.IsNullOrEmpty(parent) && !string.Equals(swapped, name, StringComparison.Ordinal) && fileSystem.TryGetIdentity(folder, out var identity))
+                return fileSystem.TryGetIdentity(Path.Join(parent, swapped), out var swappedIdentity) && swappedIdentity == identity;
 
-                folder = parent;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
+            folder = parent;
         }
 
         return false;
@@ -744,19 +735,6 @@ public class VideoService : IVideoService
             for (var index = 0; index < source.Length; index++)
                 span[index] = char.IsUpper(source[index]) ? char.ToLowerInvariant(source[index]) : char.ToUpperInvariant(source[index]);
         });
-
-    private StatIdentity? TryGetIdentity(string path)
-    {
-        try
-        {
-            return _fileSystem.GetStat(path)?.Identity;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogDebug(ex, "Could not read the on-disk identity of {Path}", path);
-            return null;
-        }
-    }
 
     /// <summary>
     ///   Finds the video and location of a file, or makes new ones for a file
