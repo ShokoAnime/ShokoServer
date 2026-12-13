@@ -396,7 +396,7 @@ public sealed class MetadataModelBuilder(
             titles = titles.Where(title => language.Contains(title.Language));
 
         return [.. titles
-            .Select(title => new Title(title, null, (ITitle?)null)
+            .Select(title => new Title(title)
             {
                 Type = title.Type,
                 // Compared as texts, since a source may give its default a

@@ -54,27 +54,26 @@ public class Title
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public bool? Synthesized { get; init; }
 
-    public Title(ITitle title, string? mainTitle = null, string? preferredTitle = null)
+    /// <summary>
+    ///   Makes the DTO of a title.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <param name="mainTitle">The entry's default title, marked as <see cref="Default"/>.</param>
+    /// <param name="preferredTitle">The entry's preferred title, marked as <see cref="Preferred"/>.</param>
+    /// <param name="englishIsMain">
+    ///   Whether only the American English title may be the default one, and
+    ///   the main one, with every other title of no type, as for a TMDB entry.
+    /// </param>
+    public Title(ITitle title, string? mainTitle = null, ITitle? preferredTitle = null, bool englishIsMain = false)
     {
-        Name = title.Value;
-        Language = title.LanguageCode;
-        Type = title.Type;
-        // A sort title is never the name, even when it reads the same.
+        // A sort title is never the name, even when it reads the same, and stays one.
         var isSort = title.Type is TitleType.Sort;
-        Default = !isSort && !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
-        Preferred = !isSort && !string.IsNullOrEmpty(preferredTitle) && string.Equals(title.Value, preferredTitle);
-        Source = "AniDB";
-    }
-
-    public Title(ITitle title, string? mainTitle = null, ITitle? preferredTitle = null)
-    {
         Name = title.Value;
         Language = title.Language.GetString();
-        Default = title.Type is not TitleType.Sort && title.Language is TitleLanguage.EnglishAmerican &&
+        Default = !isSort && (!englishIsMain || title.Language is TitleLanguage.EnglishAmerican) &&
             !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
-        // The English title is a TMDB entry's main one, and a sort title stays one.
-        Type = title.Type is TitleType.Sort ? TitleType.Sort : Default ? TitleType.Main : TitleType.None;
+        Type = englishIsMain && !isSort ? Default ? TitleType.Main : TitleType.None : title.Type;
         Preferred = title.Equals(preferredTitle);
-        Source = "TMDB";
+        Source = title.Source.Name;
     }
 }

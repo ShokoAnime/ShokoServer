@@ -124,8 +124,11 @@ public class AnidbAnime
             ShokoID = series?.AnimeSeriesID;
             Type = anime.AnimeType;
             Title = series?.Title ?? anime.Title;
+            var preferredTitle = includeTitles
+                ? (series is not null ? series.PreferredTitle : anime.PreferredTitle)
+                : null;
             Titles = includeTitles
-                ? anime.Titles.Select(title => new Title(title, anime.MainTitle, Title)).ToList()
+                ? anime.Titles.Select(title => new Title(title, anime.MainTitle, preferredTitle)).ToList()
                 : null;
             Description = anime.Description;
             Restricted = anime.IsRestricted;
@@ -147,9 +150,12 @@ public class AnidbAnime
         {
             Type = AnimeType.Unknown;
             Title = titleResult.Title;
+            var preferredTitle = includeTitles
+                ? titleResult.PreferredTitle
+                : null;
             Titles = includeTitles
                 ? titleResult.Titles.Select(
-                    title => new Title(title, titleResult.DefaultTitle.Value, Title)
+                    title => new Title(title, titleResult.DefaultTitle.Value, preferredTitle)
                     {
                         Language = title.LanguageCode,
                         Name = title.Title,

@@ -296,7 +296,7 @@ public static class APIv3_Extensions
             titles = titles.WhereInLanguages(language);
 
         return titles
-            .Select(title => new Title(title, mainTitle, preferredTitle))
+            .Select(title => new Title(title, mainTitle, preferredTitle, englishIsMain: true))
             .OrderByDescending(title => title.Preferred)
             .ThenByDescending(title => title.Default)
             .ThenBy(title => title.Language)

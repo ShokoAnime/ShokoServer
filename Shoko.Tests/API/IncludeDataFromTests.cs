@@ -96,6 +96,7 @@ public class IncludeDataFromTests
         titleMock.SetupGet(t => t.Language).Returns(TitleLanguage.English);
         titleMock.SetupGet(t => t.LanguageCode).Returns("en");
         titleMock.SetupGet(t => t.Type).Returns(TitleType.Main);
+        titleMock.SetupGet(t => t.Source).Returns(id.Source);
         var titled = entry.As<IWithTitles>();
         titled.SetupGet(t => t.Title).Returns(title);
         titled.SetupGet(t => t.Titles).Returns([titleMock.Object]);

@@ -71,6 +71,7 @@ public class AnidbEpisode
     public AnidbEpisode(AniDB_Episode ep)
     {
         var defaultTitle = ep.DefaultTitle;
+        var preferredTitle = ep.PreferredTitle;
         var mainTitle = ep.Title;
         var titles = ep.GetTitles();
         ID = ep.EpisodeID;
@@ -82,7 +83,7 @@ public class AnidbEpisode
         Rating = new Rating { MaxValue = 10, Value = ep.RatingDouble, Votes = ep.VotesInt, Source = "AniDB" };
         Title = mainTitle;
         Titles = titles
-            .Select(a => new Title(a, defaultTitle.Value, mainTitle))
+            .Select(a => new Title(a, defaultTitle.Value, preferredTitle))
             .ToList();
     }
 }

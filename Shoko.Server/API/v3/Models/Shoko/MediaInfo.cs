@@ -523,7 +523,7 @@ public class MediaInfo
             // A title the file gave no language is "unk", and was reported as none.
             Language = shown.LanguageCode is "unk" ? TitleLanguage.None : shown.Language;
             Titles = info.Titles
-                .Select(title => new Title(title, null, (ITitle?)null)
+                .Select(title => new Title(title)
                 {
                     Type = title.Type,
                     Default = ITitle.Equals(title, info.DefaultTitle),
