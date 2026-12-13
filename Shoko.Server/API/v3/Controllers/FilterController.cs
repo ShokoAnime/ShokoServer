@@ -342,7 +342,7 @@ public class FilterController(
         // Return the series with no group filter applied.
         if (filterID is 0)
             return UnfilteredSeries(includeMissing)
-                .OrderBy(series => series.Title.ToSortName())
+                .OrderBy(series => series.SortTitle.Value)
                 .ThenBy(series => series.AniDB_ID)
                 .ToListResult(series => new Series(series, User.ID, randomImages), page, pageSize);
 

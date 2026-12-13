@@ -105,6 +105,8 @@ public class AnimeSeason(IShokoSeries series, EpisodeType episodeType, int seaso
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ((IWithTitles)this).OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     /// <summary>
     ///   What the season's own entries call it, empty when nothing does.
     /// </summary>

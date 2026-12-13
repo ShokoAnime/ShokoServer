@@ -153,6 +153,8 @@ public class Metadata_Character : ICharacter, IMetadataStoreRow<Metadata_Charact
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ExtraData?.OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation

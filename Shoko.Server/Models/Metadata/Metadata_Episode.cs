@@ -256,6 +256,8 @@ public class Metadata_Episode : IEpisode<ISeries, IEpisode>, IMetadataStoreRow<M
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ((IWithTitles)this).OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation

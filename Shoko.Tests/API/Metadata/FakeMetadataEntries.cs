@@ -89,6 +89,8 @@ public static class FakeMetadataEntries
 
         public ITitle? PreferredTitle => DefaultTitle;
 
+        public ITitle SortTitle => DefaultTitle;
+
         public IReadOnlyList<ITitle> Titles { get; set; } = [new FakeTitle(title)];
 
         public ITitle? OriginalTitle => null;
@@ -197,6 +199,8 @@ public static class FakeMetadataEntries
         public ITitle DefaultTitle => new FakeTitle(Title);
 
         public ITitle? PreferredTitle => DefaultTitle;
+
+        public ITitle SortTitle => DefaultTitle;
 
         public IReadOnlyList<ITitle> Titles { get; set; } = [];
 

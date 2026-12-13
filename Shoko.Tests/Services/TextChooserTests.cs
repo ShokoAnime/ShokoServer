@@ -88,6 +88,19 @@ public class TextChooserTests
         Assert.Equal("Kept", TextChooser.ChooseTitle(titles, Choice([TitleLanguage.English]))?.Value);
     }
 
+    [Fact]
+    public void ASortTitleIsNeverChosenNotEvenWhenPickedOrTheOnlyOneInTheLanguage()
+    {
+        IReadOnlyList<ITitle> titles =
+        [
+            Title("Sorted", _tmdb, TitleLanguage.English, TitleType.Sort, TextPreference.Overall),
+            Title("Kept", _anidb, TitleLanguage.Japanese),
+        ];
+
+        Assert.Equal("Kept", TextChooser.ChooseTitle(titles, Choice([TitleLanguage.English, TitleLanguage.Japanese], synonyms: true))?.Value);
+        Assert.Null(TextChooser.OriginalTitle(titles, "en"));
+    }
+
     #endregion
 
     #region Walk

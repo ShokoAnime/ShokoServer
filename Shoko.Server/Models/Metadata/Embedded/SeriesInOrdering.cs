@@ -153,6 +153,9 @@ internal sealed class SeriesInOrdering(ISeries series, IOrdering ordering) : ISe
     /// <inheritdoc />
     public ITitle? OriginalTitle => series.OriginalTitle;
 
+    /// <inheritdoc />
+    public ITitle SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation

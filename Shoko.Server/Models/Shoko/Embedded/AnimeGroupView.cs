@@ -31,6 +31,8 @@ public sealed class AnimeGroupView
 
     private string? _name;
 
+    private ITitle? _sortTitle;
+
     private string? _description;
 
     private IReadOnlyList<AnimeSeries>? _series;
@@ -180,9 +182,36 @@ public sealed class AnimeGroupView
             : MainSeries?.Title ?? string.Empty;
 
     /// <summary>
-    ///   The sort name made from <see cref="Name"/>.
+    ///   The title the group is sorted by as the user sees it: the group's own
+    ///   sort title, chosen for or made from <see cref="Name"/> when the view
+    ///   names the group after another main series.
     /// </summary>
-    public string SortName => AnimeGroup.ToGroupSortName(Name);
+    public ITitle SortTitle => _sortTitle ??= HasGroupMainSeries
+        ? ((IWithTitles)Group).SortTitle
+        : TextAccess.Manager.SortTitleOf(Group, NameTitle);
+
+    /// <summary>
+    ///   The sort name made from <see cref="SortTitle"/>.
+    /// </summary>
+    public string SortName => AnimeGroup.ToGroupSortName(SortTitle.Value);
+
+    /// <summary>
+    ///   The title behind <see cref="Name"/> when the view names the group
+    ///   after another main series than the group's.
+    /// </summary>
+    private ITitle NameTitle
+        => Group.CustomTitle is { Value: { } custom } title && !string.IsNullOrWhiteSpace(custom)
+            ? title
+            : MainSeries is { } main
+                ? main.PreferredTitle ?? main.DefaultTitle
+                : new TitleStub
+                {
+                    Source = MetadataSource.Shoko,
+                    Language = TitleLanguage.Unknown,
+                    LanguageCode = "unk",
+                    Value = string.Empty,
+                    Type = TitleType.Main,
+                };
 
     /// <summary>
     ///   The group's overview: the one a user gave it, else the preferred

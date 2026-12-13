@@ -86,6 +86,9 @@ public partial class ChapterInfo : IChapterInfo
     public ITitle? OriginalTitle => null;
 
     /// <inheritdoc />
+    public ITitle SortTitle => Models.TextAccess.Manager.GetSortTitle(this);
+
+    /// <inheritdoc />
     public TimeSpan Timestamp { get; }
 
     #endregion

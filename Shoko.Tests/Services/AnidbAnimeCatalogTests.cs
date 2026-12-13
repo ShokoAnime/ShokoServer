@@ -171,6 +171,17 @@ public class AnidbAnimeCatalogTests
                     },
                 });
             textManager
+                .Setup(manager => manager.GetSortTitle(It.IsAny<IWithTitles>()))
+                .Returns((IWithTitles entry) => new TitleStub
+                {
+                    Source = MetadataSource.AniDB,
+                    Language = TitleLanguage.English,
+                    LanguageCode = "en",
+                    Type = TitleType.Sort,
+                    IsSynthesized = true,
+                    Value = textManager.Object.GetPreferredTitle(entry)!.Value.ToSortName(),
+                });
+            textManager
                 .Setup(manager => manager.GetPreferredOverview(It.IsAny<IWithOverviews>()))
                 .Returns((IWithOverviews entry) => new TextStub
                 {

@@ -150,7 +150,9 @@ public class AniDB_Creator : ICreator
 
     TitleLanguage? IWithTitles.OriginalLanguage => TextChooser.OriginalLanguage(((IWithTitles)this).OriginalLanguageCode, ((IWithTitles)this).OriginalCountryCode);
 
-    ITitle? IWithTitles.OriginalTitle => ((IWithTitles)this).Titles.FirstOrDefault(title => title.LanguageCode is "ja");
+    ITitle? IWithTitles.OriginalTitle => ((IWithTitles)this).Titles.FirstOrDefault(title => title.LanguageCode is "ja" && title.Type is not TitleType.Sort);
+
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
 
     #endregion
 

@@ -179,6 +179,8 @@ public class Metadata_Movie : IMovie, IMetadataStoreRow<Metadata_Movie>, IMetada
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     string? IWithTitles.OriginalCountryCode => ExtraData?.OriginalCountryCode;
 
     TitleLanguage? IWithTitles.OriginalLanguage => TextChooser.OriginalLanguage(OriginalLanguageCode, ExtraData?.OriginalCountryCode);

@@ -102,6 +102,8 @@ public class AniDB_Season(IAnidbAnime anime, EpisodeType episodeType, int season
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ((IWithTitles)this).OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     IText? IWithOverviews.DefaultOverview
         => seasonNumber is 0
             ? new TextStub

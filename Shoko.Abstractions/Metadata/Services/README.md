@@ -304,7 +304,9 @@ a Shoko series or episode by hand, as the API's title override does: the text
 goes under `user`, preferred over every other, a second call changes it in
 place, `null` hands the entry back to its linked entries, and a change raises
 the series' or episode's updated event. Groups are named through
-`IShokoGroupManager.UpdateGroup`.
+`IShokoGroupManager.UpdateGroup`. `SetCustomSortTitle` sorts any entry by a
+typed title the same way (see [sort titles](#sort-titles)), a Shoko group's
+included.
 
 ## Main titles and synthesized ones
 
@@ -338,6 +340,24 @@ its language. Picking something that is not a stored text of the entry (the
 row's default, another entry's text, a typed value) stores a `user` copy; a
 copy of another stored text follows it through `ReferenceID` and goes when it
 goes.
+
+## Sort titles
+
+A title of type `TitleType.Sort` is only for sorting the entry and is never
+chosen as its name: the chooser, `ChooseTitle`, the default and original
+titles and a user's overall pick all pass it by, and `SetPreferredTitle`
+refuses one. It stays in the lists that hold it. A preference on one only ranks
+it among the entry's sort titles.
+
+`IWithTitles.SortTitle` (`GetSortTitle`) reads the entry's own enabled sort
+titles, of any source, in the language of its preferred title (else its
+default) or in no known language: that language first, then one a user marked
+as preferred, then the one stored first, used as it is. Without one, it is a
+synthesized `Sort` title made from that preferred or default title by dropping
+leading punctuation, articles and movie markers and folding accents, never
+stored or listed. A Shoko group reads only its own sort titles, never its main
+series'. `SetCustomSortTitle` keeps a user's typed one under `user` in no known
+language, changes it in place, and removes it for `null` or blank.
 
 ## How a text is chosen
 

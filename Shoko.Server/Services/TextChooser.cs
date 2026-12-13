@@ -25,7 +25,7 @@ internal static class TextChooser
     /// <summary>
     ///   Chooses a title out of candidates.
     /// </summary>
-    /// <param name="candidates">The candidates, in any order. Disabled and synthesized ones are skipped.</param>
+    /// <param name="candidates">The candidates, in any order. Disabled, synthesized and sort titles are skipped.</param>
     /// <param name="choice">The orders to walk and the fallbacks.</param>
     /// <returns>The title, or <c>null</c> when nothing qualifies and there is no fallback.</returns>
     internal static ITitle? ChooseTitle(IReadOnlyList<ITitle> candidates, TitleChoice choice)
@@ -34,7 +34,7 @@ internal static class TextChooser
     /// <summary>
     ///   Chooses a title out of candidates, reading every source alike.
     /// </summary>
-    /// <param name="candidates">The candidates, in any order. Disabled and synthesized ones are skipped.</param>
+    /// <param name="candidates">The candidates, in any order. Disabled, synthesized and sort titles are skipped.</param>
     /// <param name="choice">The orders to walk and the fallbacks.</param>
     /// <returns>The title, or <c>null</c> when nothing qualifies and there is no fallback.</returns>
     private static ITitle? ChooseTitleFor(IReadOnlyList<ITitle> candidates, TitleChoice choice)
@@ -44,7 +44,7 @@ internal static class TextChooser
     ///   Chooses a title out of candidates by a selection's steps, the one
     ///   walk every title choice goes through.
     /// </summary>
-    /// <param name="candidates">The candidates, in any order. Disabled and synthesized ones are skipped.</param>
+    /// <param name="candidates">The candidates, in any order. Disabled, synthesized and sort titles are skipped.</param>
     /// <param name="selection">The steps to walk.</param>
     /// <param name="main">
     ///   The entry's default title, which answers <c>x-main</c> for its
@@ -53,7 +53,7 @@ internal static class TextChooser
     /// <returns>The title, or <c>null</c> when no step finds one.</returns>
     internal static ITitle? ChooseTitle(IReadOnlyList<ITitle> candidates, TitleSelection selection, ITitle? main = null)
     {
-        var enabled = candidates.Where(title => title.IsEnabled && !title.IsSynthesized).ToList();
+        var enabled = candidates.Where(IsChoosable).ToList();
         if (selection.UsePreferences && enabled.FirstOrDefault(title => title.Preference is TextPreference.Overall) is { } overall)
             return overall;
 
@@ -126,7 +126,7 @@ internal static class TextChooser
     /// <summary>
     ///   The title a list answers with, the one rule for every source: its
     ///   first main, official or untyped title, else, when synonyms are
-    ///   allowed, its first title of any other type.
+    ///   allowed, its first title of any other type but a sort title.
     /// </summary>
     /// <remarks>
     ///   Untyped titles count as a user's own and most of AniDB's episode
@@ -140,6 +140,8 @@ internal static class TextChooser
         ITitle? other = null;
         foreach (var title in titles)
         {
+            if (title.Type is TitleType.Sort)
+                continue;
             if (IsRanked(title))
                 return title;
             other ??= title;
@@ -147,6 +149,16 @@ internal static class TextChooser
 
         return useSynonyms ? other : null;
     }
+
+    /// <summary>
+    ///   Whether a title may be chosen as an entry's name at all: enabled,
+    ///   stored or given by a source rather than synthesized, and not a sort
+    ///   title.
+    /// </summary>
+    /// <param name="title">The title.</param>
+    /// <returns>Whether it may be chosen.</returns>
+    internal static bool IsChoosable(ITitle title)
+        => title.IsEnabled && !title.IsSynthesized && title.Type is not TitleType.Sort;
 
     /// <summary>
     ///   Whether a title's type lets it be preferred without synonyms: main,
@@ -162,7 +174,7 @@ internal static class TextChooser
     ///   the language, else its first synonym in it. The default answer of
     ///   every model's <c>OriginalTitle</c>.
     /// </summary>
-    /// <param name="titles">The entry's titles, in list order. Disabled and synthesized ones are skipped.</param>
+    /// <param name="titles">The entry's titles, in list order. Disabled, synthesized and sort titles are skipped.</param>
     /// <param name="languageCode">The original language's code, or <c>null</c> when unknown.</param>
     /// <returns>The title, or <c>null</c> when the language is unknown or no title is in it.</returns>
     internal static ITitle? OriginalTitle(IReadOnlyList<ITitle> titles, string? languageCode)
@@ -172,7 +184,7 @@ internal static class TextChooser
 
         // A title in a regional form of the language, such as zh-TW for zh, counts after an exact one.
         var code = languageCode.Trim();
-        var enabled = titles.Where(title => title.IsEnabled && !title.IsSynthesized).ToList();
+        var enabled = titles.Where(IsChoosable).ToList();
         var exact = enabled.Where(title => string.Equals(title.LanguageCode, code, StringComparison.OrdinalIgnoreCase)).ToList();
         var regional = enabled.Where(title => title.LanguageCode.StartsWith($"{code}-", StringComparison.OrdinalIgnoreCase)).ToList();
         return Ranked(exact, false) ?? Ranked(regional, false) ?? Ranked(exact, true) ?? Ranked(regional, true);
@@ -198,13 +210,13 @@ internal static class TextChooser
     ///   ranked sources and before <c>user</c>. Real episode titles come
     ///   before generic ones.
     /// </remarks>
-    /// <param name="candidates">The candidates, in list order. Disabled and synthesized ones are skipped.</param>
+    /// <param name="candidates">The candidates, in list order. Disabled, synthesized and sort titles are skipped.</param>
     /// <param name="ownSource">The entry's own source.</param>
     /// <param name="choice">The orders to walk. Its default and synthesized title are not used.</param>
     /// <returns>The title, or <c>null</c> when none is picked or in a preferred language.</returns>
     internal static ITitle? ChooseStoredTitle(IReadOnlyList<ITitle> candidates, MetadataSource ownSource, TitleChoice choice)
     {
-        var enabled = candidates.Where(title => title.IsEnabled && !title.IsSynthesized).ToList();
+        var enabled = candidates.Where(IsChoosable).ToList();
         var own = enabled.Where(title => title.Source == ownSource).ToList();
         bool?[] passes = choice.RankGeneric ? [false, true] : [null];
         if (choice.SourceOrder.Contains(ownSource))

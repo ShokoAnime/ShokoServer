@@ -194,7 +194,8 @@ public sealed class TextCache : ICachedRepository
 
     /// <summary>
     ///   The value of the title one source set for an entry as its overall
-    ///   preferred title, such as the name the core gives an AniDB tag.
+    ///   preferred title, such as the name the core gives an AniDB tag. A
+    ///   sort title never names the entry.
     /// </summary>
     /// <param name="entity">The entry.</param>
     /// <param name="source">The source that set it.</param>
@@ -206,7 +207,7 @@ public sealed class TextCache : ICachedRepository
             return null;
 
         foreach (var row in rows)
-            if (row is { Kind: TextKind.Title, IsEnabled: true, Preference: TextPreference.Overall } && row.Source == sourceIndex)
+            if (row is { Kind: TextKind.Title, IsEnabled: true, Preference: TextPreference.Overall, TitleType: not TitleType.Sort } && row.Source == sourceIndex)
                 return row.Value;
 
         return null;

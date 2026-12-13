@@ -210,6 +210,8 @@ public class Metadata_Series : ISeries<ISeries, IEpisode>, IMetadataStoreRow<Met
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     string? IWithTitles.OriginalCountryCode => ExtraData?.OriginalCountryCode;
 
     TitleLanguage? IWithTitles.OriginalLanguage => TextChooser.OriginalLanguage(OriginalLanguageCode, ExtraData?.OriginalCountryCode);

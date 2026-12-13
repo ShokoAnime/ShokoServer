@@ -114,6 +114,8 @@ public class MetadataTextManagerStoreTests
 
         public ITitle? PreferredTitle => DefaultTitle;
 
+        public ITitle SortTitle => DefaultTitle;
+
         public IReadOnlyList<ITitle> Titles => titles;
 
         public string? OriginalLanguageCode => null;

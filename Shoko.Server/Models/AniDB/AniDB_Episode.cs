@@ -238,6 +238,8 @@ public class AniDB_Episode : IEpisode, IAnidbEpisode, IInlineTextSource
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ((IWithTitles)this).OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IInlineTextSource Implementation

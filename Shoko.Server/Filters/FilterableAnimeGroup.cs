@@ -5,6 +5,7 @@ using System.Linq;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.Filtering;
 using Shoko.Abstractions.Metadata;
+using Shoko.Abstractions.Metadata.Containers;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Server.Extensions;
 using Shoko.Server.MediaInfo;
@@ -46,7 +47,7 @@ public sealed class FilterableAnimeGroup(AnimeGroup group, DateTime now, AnimeGr
 
     public string Name => GroupName;
 
-    public string SortName => GroupName.ToSortName();
+    public string SortName => (_view?.SortTitle ?? ((IWithTitles)group).SortTitle).Value;
 
     public string MainName => GroupName;
 

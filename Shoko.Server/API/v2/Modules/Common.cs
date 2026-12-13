@@ -2899,8 +2899,8 @@ public class Common : BaseController
             allGroups.Values.ForEach(a => CheckGroupNameFuzzy(a, query, distLevenshtein, limit));
 
             groups = distLevenshtein.Keys.OrderBy(a => distLevenshtein[a])
-                .ThenBy(a => allGroups[a].Name.ToSortName().Length)
-                .ThenBy(a => allGroups[a].Name.ToSortName()).ToList();
+                .ThenBy(a => allGroups[a].SortTitle.Value.Length)
+                .ThenBy(a => allGroups[a].SortTitle.Value).ToList();
             foreach (var grp in groups)
             {
                 if (offset == 0)

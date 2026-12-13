@@ -107,6 +107,9 @@ public class AnimeEpisode : IShokoEpisode, IEquatable<AnimeEpisode>
     /// <inheritdoc />
     public ITitle? OriginalTitle => TextChooser.OriginalTitle(Titles, OriginalLanguageCode);
 
+    /// <inheritdoc />
+    public ITitle SortTitle => TextManager.GetSortTitle(this);
+
     public IText? PreferredOverview => TextManager.PreferredDescriptionOf(this);
 
     private static MetadataTextManager TextManager

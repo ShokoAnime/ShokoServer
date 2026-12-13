@@ -153,6 +153,9 @@ public class AnimeSeries : IShokoSeries
     /// <inheritdoc />
     public ITitle? OriginalTitle => TextChooser.OriginalTitle(Titles, ((IWithTitles)this).OriginalLanguageCode);
 
+    /// <inheritdoc />
+    public ITitle SortTitle => TextManager.GetSortTitle(this);
+
     /// <summary>
     ///   The overview the user's picks and language settings choose for the
     ///   series.

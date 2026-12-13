@@ -15,6 +15,7 @@ using Shoko.Abstractions.Metadata.Shoko;
 using Shoko.Abstractions.Metadata.Stub;
 using Shoko.Abstractions.Metadata.Text;
 using Shoko.Abstractions.Metadata.Text.Options;
+using Shoko.Server.Extensions;
 using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Interfaces;
 using Shoko.Server.Models.Metadata;
@@ -780,8 +781,8 @@ public class MetadataTextManager : IMetadataTextManager
     /// <param name="entry">The entry, when it was found.</param>
     /// <returns>
     ///   The default on its row, else its source's enabled main title, else
-    ///   the one synthesized for an entry with titles, else its first, or
-    ///   <c>null</c>.
+    ///   the one synthesized for an entry with titles, else its first that is
+    ///   not a sort title, or <c>null</c>.
     /// </returns>
     private ITitle? StoredDefaultTitle(MetadataGuid entityID, object? entry)
     {
@@ -791,7 +792,7 @@ public class MetadataTextManager : IMetadataTextManager
 
         return OwnMainTitle(entityID)
             ?? SynthesizedDefaultTitle(entityID, entry)
-            ?? _textStore.GetTitles(entityID, entityID.Source).FirstOrDefault(stored => stored.IsEnabled);
+            ?? _textStore.GetTitles(entityID, entityID.Source).FirstOrDefault(stored => stored.IsEnabled && stored.Type is not TitleType.Sort);
     }
 
     /// <summary>
@@ -1282,8 +1283,8 @@ public class MetadataTextManager : IMetadataTextManager
     /// <exception cref="ArgumentNullException"><paramref name="entityID"/> or <paramref name="text"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException">
     ///   The text's value is blank and <paramref name="allowBlank"/> is
-    ///   <c>false</c>, or a new pick is a generic title the core synthesizes for
-    ///   the entry.
+    ///   <c>false</c>, a title is a sort title, or a new pick is a generic
+    ///   title the core synthesizes for the entry.
     /// </exception>
     private IText SetPreferred(MetadataGuid entityID, TextKind kind, IText text, bool forLanguageOnly, bool allowBlank)
     {
@@ -1291,6 +1292,8 @@ public class MetadataTextManager : IMetadataTextManager
         ArgumentNullException.ThrowIfNull(text);
         if (!allowBlank && string.IsNullOrWhiteSpace(text.Value))
             throw new ArgumentException("A preferred text must have a value.", nameof(text));
+        if (kind is TextKind.Title && text is ITitle { Type: TitleType.Sort })
+            throw new ArgumentException("A sort title is never an entry's name, so it cannot be preferred as one.", nameof(text));
 
         var preference = forLanguageOnly ? TextPreference.Language : TextPreference.Overall;
         var checkedText = MetadataTextStore.Check(text, nameof(text));
@@ -1355,7 +1358,9 @@ public class MetadataTextManager : IMetadataTextManager
         var cleared = new List<MetadataTextRow>();
         foreach (var sibling in _textStore.Cache.GetRows(entityID))
         {
-            if (sibling.Kind != row.Kind || sibling.ID == row.RowID || sibling.Preference != row.Preference)
+            // A sort title's preference ranks it among the sort titles alone, and a name's among the names.
+            if (sibling.Kind != row.Kind || sibling.ID == row.RowID || sibling.Preference != row.Preference ||
+                (sibling.TitleType is TitleType.Sort) != (row.TitleType is TitleType.Sort))
                 continue;
 
             var copy = _textStore.Cache.ToRow(entityID, sibling);
@@ -1553,26 +1558,42 @@ public class MetadataTextManager : IMetadataTextManager
 
     /// <inheritdoc />
     public bool SetCustomTitle(MetadataGuid entityID, string? title)
-        => SetShokoText(entityID, () => SetCustomTitleCore(entityID, title));
+        => SetShokoText(entityID, () => SetCustomTitleCore(entityID, title), false);
 
     /// <inheritdoc />
     public bool SetCustomOverview(MetadataGuid entityID, string? overview)
-        => SetShokoText(entityID, () => SetCustomOverviewCore(entityID, overview));
+        => SetShokoText(entityID, () => SetCustomOverviewCore(entityID, overview), false);
 
-    /// <summary>
-    ///   Sets a text a user gave a Shoko series or episode, then saves the
-    ///   series or raises the episode's update, as a change of its name does.
-    /// </summary>
-    /// <param name="entityID">The Shoko series or episode.</param>
-    /// <param name="set">Sets the text, telling whether it changed.</param>
-    /// <returns><c>true</c> when the text changed.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="entityID"/> is <c>null</c>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="entityID"/> does not name a stored Shoko series or episode.</exception>
-    private bool SetShokoText(MetadataGuid entityID, Func<bool> set)
+    /// <inheritdoc />
+    public bool SetCustomSortTitle(MetadataGuid entityID, string? title)
     {
         ArgumentNullException.ThrowIfNull(entityID);
+
+        return entityID.Source == MetadataSource.Shoko
+            ? SetShokoText(entityID, () => SetCustomSortTitleCore(entityID, title), true)
+            : SetCustomSortTitleCore(entityID, title);
+    }
+
+    /// <summary>
+    ///   Sets a text a user gave a Shoko series, episode or group, then saves
+    ///   the series or group or raises the episode's update, as a change of
+    ///   its name does.
+    /// </summary>
+    /// <param name="entityID">The Shoko series, episode or group.</param>
+    /// <param name="set">Sets the text, telling whether it changed.</param>
+    /// <param name="allowGroups">Whether a group may be given the text here, rather than only through the group manager.</param>
+    /// <returns><c>true</c> when the text changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="entityID"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">
+    ///   <paramref name="entityID"/> does not name a stored Shoko series or
+    ///   episode, or a group when <paramref name="allowGroups"/> is set.
+    /// </exception>
+    private bool SetShokoText(MetadataGuid entityID, Func<bool> set, bool allowGroups)
+    {
+        ArgumentNullException.ThrowIfNull(entityID);
+        var kinds = allowGroups ? "series, episode or group" : "series or episode";
         if (entityID.Source != MetadataSource.Shoko || !entityID.TryGetNumericID<int>(out var localID))
-            throw new ArgumentException($"\"{entityID}\" does not name a Shoko series or episode.", nameof(entityID));
+            throw new ArgumentException($"\"{entityID}\" does not name a Shoko {kinds}.", nameof(entityID));
 
         if (entityID.EntityType == MetadataEntityType.Series && _metadataService.GetShokoSeriesByID(localID) is AnimeSeries series)
         {
@@ -1593,7 +1614,18 @@ public class MetadataTextManager : IMetadataTextManager
             return true;
         }
 
-        throw new ArgumentException($"\"{entityID}\" does not name a stored Shoko series or episode.", nameof(entityID));
+        if (allowGroups && entityID.EntityType == MetadataEntityType.Collection && _metadataService.GetShokoGroupByID(localID) is AnimeGroup group)
+        {
+            if (!set())
+                return false;
+
+            group.DateTimeUpdated = DateTime.Now;
+            RepoFactory.AnimeGroup.Save(group, false);
+            ShokoEventHandler.Instance.OnGroupUpdated(group, UpdateReason.Updated);
+            return true;
+        }
+
+        throw new ArgumentException($"\"{entityID}\" does not name a stored Shoko {kinds}.", nameof(entityID));
     }
 
     /// <summary>
@@ -1658,7 +1690,9 @@ public class MetadataTextManager : IMetadataTextManager
         => new() { Source = MetadataSource.User, Language = TitleLanguage.Unknown, LanguageCode = "unk", Value = value };
 
     /// <summary>
-    ///   The enabled text of a kind an entry prefers over every other.
+    ///   The enabled text of a kind an entry prefers over every other. A sort
+    ///   title a user marked as preferred is only preferred among the sort
+    ///   titles, so it is never the one.
     /// </summary>
     /// <param name="entityID">The entry.</param>
     /// <param name="kind">Titles or overviews.</param>
@@ -1670,10 +1704,235 @@ public class MetadataTextManager : IMetadataTextManager
 
         _memos.Record(entityID);
         foreach (var row in _textStore.Cache.GetRows(entityID))
-            if (row.Kind == kind && row.IsEnabled && row.Preference is TextPreference.Overall)
+            if (row.Kind == kind && row.IsEnabled && row.Preference is TextPreference.Overall && row.TitleType is not TitleType.Sort)
                 return _textStore.Cache.ToText(entityID, row, _textStore.Cache.ValueOf(row));
 
         return null;
+    }
+
+    #endregion
+
+    #region Sort Titles
+
+    /// <inheritdoc />
+    public ITitle GetSortTitle(IWithTitles entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        return entry switch
+        {
+            AnimeSeries series => SortTitleOf(series),
+            AnimeGroup group => SortTitleOf(group),
+            IMetadata metadata => SortTitleFrom(metadata.ID, BasisOf(entry)),
+            _ => SortTitleFrom(null, BasisOf(entry)),
+        };
+    }
+
+    /// <summary>
+    ///   The title behind a series' <see cref="IWithTitles.SortTitle"/>,
+    ///   remembered until its texts or its preferred title change.
+    /// </summary>
+    /// <param name="series">The series.</param>
+    /// <returns>The sort title.</returns>
+    internal ITitle SortTitleOf(AnimeSeries series)
+        => _memos.TryGet<ITitle>(ref series.TextMemo, TextMemoSlot.SortTitle, Generation, out var remembered) ? remembered : WorkSortTitleOf(series);
+
+    /// <summary>
+    ///   Works out, and remembers, what <see cref="SortTitleOf(AnimeSeries)"/> hands back.
+    /// </summary>
+    /// <param name="series">The series.</param>
+    /// <returns>The value.</returns>
+    private ITitle WorkSortTitleOf(AnimeSeries series)
+        => _memos.Get<ITitle>(((IMetadata)series).ID, TextMemoSlot.SortTitle, Generation, () => SortTitleFrom(((IMetadata)series).ID, BasisOf(series)),
+            () => SynthesizedSortTitle(DefaultTitleOf(series)), ref series.TextMemo);
+
+    /// <summary>
+    ///   The title behind a group's <see cref="IWithTitles.SortTitle"/>: one
+    ///   stored on the group itself, else one made from the name a user gave
+    ///   it or its main series' title. The main series' own sort title is not
+    ///   read, as the group is not named by it.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <exception cref="InvalidOperationException">
+    ///   Thrown when no user named the group, it has no series to take a name
+    ///   from and names no main anime that exists.
+    /// </exception>
+    /// <returns>The sort title.</returns>
+    internal ITitle SortTitleOf(AnimeGroup group)
+    {
+        if (_memos.TryGet<ITitle>(ref group.TextMemo, TextMemoSlot.SortTitle, Generation, out var remembered))
+            return remembered;
+
+        // A new group whose first series is not stored yet is sorted by its
+        // pending name, which is not remembered.
+        if (PendingGroupNameOf(group) is { } pending)
+            return SortTitleFrom(((IMetadata)group).ID, new TitleStub
+            {
+                Source = MetadataSource.Shoko,
+                Language = TitleLanguage.Unknown,
+                LanguageCode = "unk",
+                Value = pending,
+                Type = TitleType.Main,
+            });
+
+        return _memos.Get<ITitle>(((IMetadata)group).ID, TextMemoSlot.SortTitle, Generation, () =>
+        {
+            var groupID = ((IMetadata)group).ID;
+            if (CustomTitleOf(groupID) is { } custom && !string.IsNullOrWhiteSpace(custom.Value))
+                return SortTitleFrom(groupID, custom);
+
+            var main = RequireMainSeriesOf(group);
+            return SortTitleFrom(groupID, BasisOf(main));
+        }, () => throw new InvalidOperationException($"Group {group.AnimeGroupID}'s sort title depends on itself."), ref group.TextMemo);
+    }
+
+    /// <summary>
+    ///   A group's sort title as a view of it names it, when the view's main
+    ///   series is another than the group's, as for a user who may not see
+    ///   the group's own. Not remembered.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <param name="basis">The title the view names the group by.</param>
+    /// <returns>The sort title.</returns>
+    internal ITitle SortTitleOf(AnimeGroup group, ITitle basis)
+        => SortTitleFrom(((IMetadata)group).ID, basis);
+
+    /// <summary>
+    ///   The title a sort title is chosen for or made from: the entry's
+    ///   preferred title, else its default one.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>The title.</returns>
+    private static ITitle BasisOf(IWithTitles entry)
+        => entry.PreferredTitle ?? entry.DefaultTitle;
+
+    /// <summary>
+    ///   An entry's sort title: its own best stored sort title for the basis,
+    ///   else one made from the basis.
+    /// </summary>
+    /// <remarks>
+    ///   A candidate is an enabled stored title of the entry itself, of any
+    ///   source, of type <see cref="TitleType.Sort"/> with a value, in the
+    ///   basis' language or in no known language. The basis' language comes
+    ///   first, then a title a user marked as preferred, then the lowest ID.
+    /// </remarks>
+    /// <param name="entityID">The entry, or <c>null</c> when it has no stored texts.</param>
+    /// <param name="basis">The title the entry is called by.</param>
+    /// <returns>The sort title.</returns>
+    private ITitle SortTitleFrom(MetadataGuid? entityID, ITitle basis)
+    {
+        if (entityID is null || _textStore is null)
+            return SynthesizedSortTitle(basis);
+
+        _memos.Record(entityID);
+        ITitle? best = null;
+        (int Language, int Preference, int ID) bestRank = default;
+        foreach (var row in _textStore.Cache.GetRows(entityID))
+        {
+            if (row.Kind is not TextKind.Title || row.TitleType is not TitleType.Sort || !row.IsEnabled || string.IsNullOrWhiteSpace(row.Value))
+                continue;
+
+            var title = (ITitle)_textStore.Cache.ToText(entityID, row, row.Value);
+            var language = title.Language == basis.Language ? 0 : title.Language is TitleLanguage.Unknown or TitleLanguage.None ? 1 : -1;
+            if (language < 0)
+                continue;
+
+            var rank = (language, row.Preference is TextPreference.None ? 1 : 0, row.ID);
+            if (best is null || rank.CompareTo(bestRank) < 0)
+                (best, bestRank) = (title, rank);
+        }
+
+        return best ?? SynthesizedSortTitle(basis);
+    }
+
+    /// <summary>
+    ///   A sort title made from the title an entry is called by, as
+    ///   <see cref="Extensions.Models.ToSortName"/> makes a name sortable. It
+    ///   is never stored or listed.
+    /// </summary>
+    /// <param name="basis">The title the entry is called by.</param>
+    /// <returns>The title, in the basis' language and of its source.</returns>
+    private static TitleStub SynthesizedSortTitle(ITitle basis)
+        => new()
+        {
+            Source = basis.Source,
+            Language = basis.Language,
+            LanguageCode = basis.LanguageCode,
+            CountryCode = basis.CountryCode,
+            EntityID = basis.EntityID,
+            Value = (basis.Value ?? string.Empty).ToSortName(),
+            Type = TitleType.Sort,
+            IsSynthesized = true,
+        };
+
+    /// <summary>
+    ///   The sort title a user typed for an entry, in no known language.
+    /// </summary>
+    /// <param name="entityID">The entry.</param>
+    /// <returns>The first such title, enabled or not, or <c>null</c> when there is none.</returns>
+    private ITitle? CustomSortTitleOf(MetadataGuid entityID)
+    {
+        if (_textStore is null)
+            return null;
+
+        foreach (var row in _textStore.Cache.GetRows(entityID))
+        {
+            if (row.Kind is not TextKind.Title || row.TitleType is not TitleType.Sort)
+                continue;
+
+            var title = (ITitle)_textStore.Cache.ToText(entityID, row, row.Value ?? string.Empty);
+            if (title is { ReferenceID: null, Language: TitleLanguage.Unknown } && title.Source == MetadataSource.User)
+                return title;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///   Sorts an entry by a title a user typed, or hands its sorting back to
+    ///   the title it is called by, without saving any model.
+    /// </summary>
+    /// <remarks>
+    ///   The title is stored as the entry's <c>user</c> sort title in no known
+    ///   language; one typed before is changed in place, and enabled again.
+    /// </remarks>
+    /// <param name="entityID">The entry.</param>
+    /// <param name="value">The sort title, or <c>null</c> or blank to remove it.</param>
+    /// <returns><c>true</c> when the sort title changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="entityID"/> is <c>null</c>.</exception>
+    internal bool SetCustomSortTitleCore(MetadataGuid entityID, string? value)
+    {
+        ArgumentNullException.ThrowIfNull(entityID);
+
+        var current = CustomSortTitleOf(entityID);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            if (current is null)
+                return false;
+
+            RemoveText(current);
+            return true;
+        }
+
+        if (current is not null)
+        {
+            if (string.Equals(current.Value, value, StringComparison.Ordinal) && current.IsEnabled)
+                return false;
+
+            ChangeText(current, new() { Value = value, IsEnabled = true });
+            return true;
+        }
+
+        AddText(entityID, new()
+        {
+            Kind = TextKind.Title,
+            Source = MetadataSource.User,
+            Language = TitleLanguage.Unknown,
+            LanguageCode = "unk",
+            TitleType = TitleType.Sort,
+            Value = value,
+        });
+        return true;
     }
 
     #endregion

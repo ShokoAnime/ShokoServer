@@ -973,4 +973,9 @@ internal enum TextMemoSlot
     ///   A Shoko entry's default overview.
     /// </summary>
     DefaultOverview,
+
+    /// <summary>
+    ///   The title a Shoko series or group is sorted by.
+    /// </summary>
+    SortTitle,
 }

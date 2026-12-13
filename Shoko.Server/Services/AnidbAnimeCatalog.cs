@@ -103,7 +103,7 @@ public class AnidbAnimeCatalog(
             return [.. filtered.Select(entry => (entry.Anime, entry.Series))];
 
         var entries = filtered
-            .Select(entry => new Entry(entry.Anime, entry.Series, (entry.Title ?? GetTitle(entry.Anime, entry.Series)).ToSortName().ToLowerInvariant()))
+            .Select(entry => new Entry(entry.Anime, entry.Series, textManager.GetSortTitle((IWithTitles?)entry.Series ?? entry.Anime).Value.ToLowerInvariant()))
             .ToList();
 
         var orderBy = options.OrderBy ?? (inSeasons is null ? AnidbAnimeListOrder.Title : AnidbAnimeListOrder.AirDate);
@@ -148,7 +148,7 @@ public class AnidbAnimeCatalog(
         var channelAirings = options.ChannelIDs is { Count: > 0 } channelIDs ? GetChannelAirings(channelIDs, now) : null;
         var layout = GetLayout(options);
         var members = new Dictionary<(int Year, YearlySeason Season), List<Member>>();
-        foreach (var (anime, series, _) in Filter(options, inSeasons: null, GetFilteredAnimeIDs(options)))
+        foreach (var (anime, series) in Filter(options, inSeasons: null, GetFilteredAnimeIDs(options)))
         {
             if (anime.SeasonSpan is not { } span)
                 continue;
@@ -377,13 +377,14 @@ public class AnidbAnimeCatalog(
 
     /// <summary>
     ///   Every cached anime passing the filters, the cheap ones first, so a
-    ///   title is only worked out for an anime that got that far.
+    ///   title is only worked out for an anime that got that far. A title
+    ///   prefix matches the title shown or the one sorted by.
     /// </summary>
     /// <param name="options">The filters other than the seasons and the filter.</param>
     /// <param name="inSeasons">The season filter, if any.</param>
     /// <param name="filteredAnimeIDs">The anime the filter passed, in its order, or <c>null</c> for every anime.</param>
-    /// <returns>The anime, with their series, and their titles when the prefix needed them.</returns>
-    private IEnumerable<(AniDB_Anime Anime, AnimeSeries? Series, string? Title)> Filter(
+    /// <returns>The anime, with their series.</returns>
+    private IEnumerable<(AniDB_Anime Anime, AnimeSeries? Series)> Filter(
         AnidbAnimeListOptions options,
         Func<AniDB_Anime, bool>? inSeasons,
         IReadOnlyList<int>? filteredAnimeIDs
@@ -408,13 +409,13 @@ public class AnidbAnimeCatalog(
 
             if (prefix is null)
             {
-                yield return (anime, series, null);
+                yield return (anime, series);
                 continue;
             }
 
-            var title = GetTitle(anime, series);
-            if (title.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                yield return (anime, series, title);
+            IWithTitles entry = series is not null ? series : anime;
+            if (GetTitle(anime, series).StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || textManager.GetSortTitle(entry).Value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                yield return (anime, series);
         }
     }
 

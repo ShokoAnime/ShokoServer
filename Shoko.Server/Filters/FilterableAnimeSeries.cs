@@ -39,7 +39,7 @@ public sealed class FilterableAnimeSeries(AnimeSeries series, DateTime now) : IF
 
     public string Name => series.Title;
 
-    public string SortName => series.Title.ToSortName();
+    public string SortName => series.SortTitle.Value;
 
     public string MainName => _anime?.MainTitle ?? string.Empty;
 

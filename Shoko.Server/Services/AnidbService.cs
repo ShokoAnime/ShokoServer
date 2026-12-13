@@ -1425,6 +1425,8 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
 
         public ITitle? OriginalTitle => null;
 
+        public ITitle SortTitle => Models.TextAccess.Manager.GetSortTitle(this);
+
         /// <inheritdoc/>
         public string MatchedTitle { get; init; } = searchResult.Match;
 

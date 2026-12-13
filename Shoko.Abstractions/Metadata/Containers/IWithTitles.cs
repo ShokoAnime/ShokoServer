@@ -30,6 +30,17 @@ public interface IWithTitles
     IReadOnlyList<ITitle> Titles { get; }
 
     /// <summary>
+    ///   The title the entry is sorted by, never shown as its name.
+    /// </summary>
+    /// <remarks>
+    ///   The entry's own <see cref="TitleType.Sort"/> title in the language
+    ///   of <see cref="PreferredTitle"/>, else <see cref="DefaultTitle"/>, or
+    ///   in no known language, used as it is; without one, that title made
+    ///   sortable.
+    /// </remarks>
+    ITitle SortTitle { get; }
+
+    /// <summary>
     ///   The language the entry was first made or named in, as a plain
     ///   language code such as <c>ja</c>, when known.
     /// </summary>

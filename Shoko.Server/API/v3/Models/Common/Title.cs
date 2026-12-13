@@ -59,8 +59,10 @@ public class Title
         Name = title.Value;
         Language = title.LanguageCode;
         Type = title.Type;
-        Default = !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
-        Preferred = !string.IsNullOrEmpty(preferredTitle) && string.Equals(title.Value, preferredTitle);
+        // A sort title is never the name, even when it reads the same.
+        var isSort = title.Type is TitleType.Sort;
+        Default = !isSort && !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
+        Preferred = !isSort && !string.IsNullOrEmpty(preferredTitle) && string.Equals(title.Value, preferredTitle);
         Source = "AniDB";
     }
 
@@ -68,9 +70,10 @@ public class Title
     {
         Name = title.Value;
         Language = title.Language.GetString();
-        Default = title.Language is TitleLanguage.EnglishAmerican && !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
-        // The English title is a TMDB entry's main one.
-        Type = Default ? TitleType.Main : TitleType.None;
+        Default = title.Type is not TitleType.Sort && title.Language is TitleLanguage.EnglishAmerican &&
+            !string.IsNullOrEmpty(mainTitle) && string.Equals(title.Value, mainTitle);
+        // The English title is a TMDB entry's main one, and a sort title stays one.
+        Type = title.Type is TitleType.Sort ? TitleType.Sort : Default ? TitleType.Main : TitleType.None;
         Preferred = title.Equals(preferredTitle);
         Source = "TMDB";
     }

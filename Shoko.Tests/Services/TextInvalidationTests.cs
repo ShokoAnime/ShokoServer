@@ -266,6 +266,27 @@ public class TextInvalidationTests
     }
 
     [Fact]
+    public void ASortTitleOrANewNameReachesTheSortNamesAtOnce()
+    {
+        using var world = new World();
+        var seriesID = ((IMetadata)world.Series).ID;
+        Assert.Equal("OLD NAME", world.Group.SortName);
+
+        Assert.True(world.Manager.SetCustomSortTitleCore(seriesID, "Zed"));
+        Assert.Equal("Zed", new FilterableAnimeSeries(world.Series, DateTime.Now).SortName);
+        // The group is sorted by its own sort titles, never its main series'.
+        Assert.Equal("OLD NAME", world.Group.SortName);
+
+        Assert.True(world.Manager.SetCustomSortTitleCore(seriesID, null));
+        Assert.True(world.Manager.SetCustomTitleCore(seriesID, "The Picked"));
+        Assert.Equal("Picked", world.Series.SortTitle.Value);
+        Assert.Equal("PICKED", world.Group.SortName);
+
+        Assert.True(world.Manager.SetCustomSortTitleCore(((IMetadata)world.Group).ID, "aardvark"));
+        Assert.Equal("AARDVARK", world.Group.SortName);
+    }
+
+    [Fact]
     public void AnEpisodeReadsItsAnidbTitleAndAnOverviewSavedOnItsRow()
     {
         using var world = new World();

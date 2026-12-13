@@ -71,6 +71,15 @@ public interface IMetadataTextManager
     ITitle? GetPreferredTitle(IWithTitles entry);
 
     /// <summary>
+    ///   The title an entry is sorted by, as
+    ///   <see cref="IWithTitles.SortTitle"/> describes it.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <returns>The title, stored or synthesized.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="entry"/> is <c>null</c>.</exception>
+    ITitle GetSortTitle(IWithTitles entry);
+
+    /// <summary>
     ///   Every overview an entry has.
     /// </summary>
     /// <param name="entry">The entry.</param>
@@ -108,7 +117,7 @@ public interface IMetadataTextManager
     ///   way the core picks for its own entries.
     /// </summary>
     /// <remarks>
-    ///   Disabled and synthesized candidates are skipped. A user's picks win
+    ///   Disabled, synthesized and sort titles are skipped. A user's picks win
     ///   when <see cref="TitleSelection.UsePreferences"/> is set.
     /// </remarks>
     /// <param name="titles">The candidates, in any order.</param>
@@ -441,7 +450,8 @@ public interface IMetadataTextManager
     /// <returns>The stored title that now carries the preference.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="entityID"/> or <paramref name="title"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException">
-    ///   The title's value is blank, or a copy would store a generic title
+    ///   The title's value is blank, it is of type <see cref="TitleType.Sort"/>,
+    ///   which is never an entry's name, or a copy would store a generic title
     ///   carrying the episode's or season's own number.
     /// </exception>
     ITitle SetPreferredTitle(MetadataGuid entityID, ITitle title, bool forLanguageOnly = false);
@@ -525,6 +535,26 @@ public interface IMetadataTextManager
     /// <exception cref="ArgumentNullException"><paramref name="entityID"/> is <c>null</c>.</exception>
     /// <exception cref="ArgumentException"><paramref name="entityID"/> does not name a stored Shoko series or episode.</exception>
     bool SetCustomOverview(MetadataGuid entityID, string? overview);
+
+    /// <summary>
+    ///   Sorts an entry by a title a user typed, or hands its sorting back to
+    ///   the title it is called by.
+    /// </summary>
+    /// <remarks>
+    ///   Stored as a <c>user</c> <see cref="TitleType.Sort"/> title in no
+    ///   known language, changed in place when there is one. A Shoko series,
+    ///   episode or group raises its updated event.
+    /// </remarks>
+    /// <param name="entityID">The entry.</param>
+    /// <param name="title">The sort title, or <c>null</c> or blank to remove it.</param>
+    /// <returns><c>true</c> when the sort title changed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="entityID"/> is <c>null</c>.</exception>
+    /// <exception cref="ArgumentException">
+    ///   <paramref name="entityID"/> names a Shoko entry that is not a stored
+    ///   series, episode or group, or the title is a generic one the core
+    ///   synthesizes for the episode or season.
+    /// </exception>
+    bool SetCustomSortTitle(MetadataGuid entityID, string? title);
 
     #endregion
 

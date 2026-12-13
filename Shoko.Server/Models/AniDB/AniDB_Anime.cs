@@ -638,6 +638,8 @@ public class AniDB_Anime : IAnidbAnime, IInlineTextSource
     // AniDB's official title in the language its main title is a transcription of.
     ITitle? IWithTitles.OriginalTitle => GetOriginalTitleOf(Titles);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IInlineTextSource Implementation

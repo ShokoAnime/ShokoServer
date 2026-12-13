@@ -171,7 +171,9 @@ never stored (`ITitle.IsSynthesized`): an episode's or season's generic name,
 such as `Episode 5`, `Staffel 2` or `Specials`, or `<source> <kind> <id>` for
 any other kind. For an episode or season whose only name is generic, storing
 nothing is the better choice, as the core synthesizes it in the user's languages;
-the stores leave such titles out when they carry the entry's own number. The rules are in
+the stores leave such titles out when they carry the entry's own number. A
+title of type `TitleType.Sort` only sorts the entry (`IWithTitles.SortTitle`)
+and is never chosen as its name. The rules are in
 [`IMetadataTextManager`](Services/README.md#imetadatatextmanager) and
 [managing texts](Services/README.md#managing-texts).
 

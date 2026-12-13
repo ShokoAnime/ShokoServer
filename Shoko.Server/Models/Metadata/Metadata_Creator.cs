@@ -166,6 +166,8 @@ public class Metadata_Creator : ICreator, IMetadataStoreRow<Metadata_Creator>, I
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ExtraData?.OriginalLanguageCode);
 
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation

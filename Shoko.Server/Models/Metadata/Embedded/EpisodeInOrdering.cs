@@ -191,6 +191,9 @@ public abstract class EpisodeInOrdering(IEpisode episode) : IEpisodeOrderingInfo
     /// <inheritdoc />
     public ITitle? OriginalTitle => TextChooser.OriginalTitle(Titles, OriginalLanguageCode);
 
+    /// <inheritdoc />
+    public ITitle SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation

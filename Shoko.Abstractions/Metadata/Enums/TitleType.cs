@@ -52,5 +52,11 @@ public enum TitleType : byte
     /// </summary>
     [XmlEnum("kana")]
     KanjiReading = 6,
+
+    /// <summary>
+    /// A title used only to sort the entry, never shown as its name.
+    /// </summary>
+    [XmlEnum("sort")]
+    Sort = 7,
 }
 

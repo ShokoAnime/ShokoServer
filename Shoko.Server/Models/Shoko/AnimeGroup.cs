@@ -77,20 +77,21 @@ public class AnimeGroup : IShokoGroup
     private static readonly Logger _logger = LogManager.GetCurrentClassLogger();
 
     /// <summary>
-    ///   A predictable sort name, made from <see cref="GroupName"/>, that
-    ///   stuffs everything that's not between A-Z under #.
-    /// </summary>
-    public string SortName => ToGroupSortName(GroupName);
-
-    /// <summary>
-    ///   Makes a group's sort name from its name, stuffing everything that's
+    ///   A predictable sort name, made from the group's
+    ///   <see cref="IWithTitles.SortTitle"/>, that stuffs everything that's
     ///   not between A-Z under #.
     /// </summary>
-    /// <param name="name">The group's name.</param>
+    public string SortName => ToGroupSortName(((IWithTitles)this).SortTitle.Value);
+
+    /// <summary>
+    ///   Makes a group's sort name from its sort title, upper-cased, stuffing
+    ///   everything that's not between A-Z under #.
+    /// </summary>
+    /// <param name="sortTitle">The value of the group's sort title.</param>
     /// <returns>The sort name.</returns>
-    internal static string ToGroupSortName(string name)
+    internal static string ToGroupSortName(string sortTitle)
     {
-        var sortName = name.ToSortName().ToUpperInvariant();
+        var sortName = sortTitle.ToUpperInvariant();
         var initialChar = (short)(sortName.Length > 0 ? sortName[0] : ' ');
         return initialChar is >= 65 and <= 90 ? sortName : "#" + sortName;
     }
@@ -460,6 +461,8 @@ public class AnimeGroup : IShokoGroup
     TitleLanguage? IWithTitles.OriginalLanguage => TextChooser.OriginalLanguage(((IWithTitles)this).OriginalLanguageCode, ((IWithTitles)this).OriginalCountryCode);
 
     ITitle? IWithTitles.OriginalTitle => TextChooser.OriginalTitle(((IWithTitles)this).Titles, ((IWithTitles)this).OriginalLanguageCode);
+
+    ITitle IWithTitles.SortTitle => TextAccess.Manager.GetSortTitle(this);
 
     ITitle IWithTitles.DefaultTitle => CustomTitle ?? RequireMainSeries().DefaultTitle;
 

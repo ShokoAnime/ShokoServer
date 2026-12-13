@@ -132,21 +132,20 @@ public class SeriesController(
         [FromQuery] string startsWith = "",
         [FromQuery, ModelBinder(typeof(MetadataSourceSetModelBinder))] HashSet<MetadataSource>? includeDataFrom = null)
     {
-        startsWith = startsWith.ToLowerInvariant();
         var user = User;
         return _animeSeries.GetAll()
-            .Select(series => (series, seriesName: series.Title.ToLowerInvariant()))
+            .Select(series => (series, title: series.Title, sortTitle: series.SortTitle.Value))
             .Where(tuple =>
             {
-                var (series, seriesName) = tuple;
-                if (!string.IsNullOrEmpty(startsWith) && !seriesName.StartsWith(startsWith))
+                var (series, title, sortTitle) = tuple;
+                if (!string.IsNullOrEmpty(startsWith) && !title.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase) && !sortTitle.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
                 }
 
                 return user.AllowedSeries(series);
             })
-            .OrderBy(a => a.seriesName.ToSortName())
+            .OrderBy(a => a.sortTitle)
             .ThenBy(a => a.series.AniDB_ID)
             .ToListResult(tuple => new Series(tuple.series, user.ID, includeDataFrom: includeDataFrom), page, pageSize);
     }
@@ -429,7 +428,7 @@ public class SeriesController(
                 .ToListResult(searchResult => new Series(searchResult.Result, User.ID, includeDataFrom: includeDataFrom), page, pageSize);
         }
         return query
-            .OrderBy(series => series.Title.ToLowerInvariant().ToSortName())
+            .OrderBy(series => series.SortTitle.Value)
             .ThenBy(series => series.AniDB_ID)
             .ToListResult(series => new Series(series, User.ID, includeDataFrom: includeDataFrom), page, pageSize);
     }
@@ -474,7 +473,7 @@ public class SeriesController(
                 .ToListResult(searchResult => new Series(searchResult.Result, User.ID, includeDataFrom: includeDataFrom), page, pageSize);
         }
         return query
-            .OrderBy(series => series.Title.ToLowerInvariant().ToSortName())
+            .OrderBy(series => series.SortTitle.Value)
             .ThenBy(series => series.AniDB_ID)
             .ToListResult(series => new Series(series, User.ID, includeDataFrom: includeDataFrom), page, pageSize);
     }

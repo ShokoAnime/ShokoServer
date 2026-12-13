@@ -119,6 +119,9 @@ public sealed class StoredOrderingGroup<TSeries, TEpisode>(
     /// <inheritdoc />
     public ITitle? OriginalTitle => TextChooser.OriginalTitle(Titles, OriginalLanguageCode);
 
+    /// <inheritdoc />
+    public ITitle SortTitle => TextAccess.Manager.GetSortTitle(this);
+
     #endregion
 
     #region IWithOverviews Implementation
