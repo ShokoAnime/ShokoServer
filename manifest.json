@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.25",
+      "tag": "v6.0.2-dev.25",
+      "commit": "ea41afd539d6349668f6b63160e8b2f38f8c07e1",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.25/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-14T01:48:01Z",
+      "releaseNotes": "\n`fix` (`tests`): **Match paths in `PathCaseOnDiskTests` with either separator**:\n\n- Windows joins the paths the code asks for with `\\`, which the mock file system compared against its `/` entries\n"
+    },
+    {
       "version": "6.0.2.24",
       "tag": "v6.0.2-dev.24",
       "commit": "27119eead876c83ef40f322846370d2d7d6d4a13",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.11/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-02T03:19:47Z",
       "releaseNotes": "\n`fix`: **Restore the AniDB links a release lost, and show its files until then**:\n\n- A file whose release names an AniDB episode without a `CrossRef_File_Episode` row is now in import limbo, so the unrecognized files utility lists it\n- Saving a release identical to the stored one rebuilds its missing link rows instead of returning early\n- \"Download Missing Metadata for Files\" restores the missing link rows of every release\n\n`fix`: **Keep the AniDB links of files whose anime is not fetched yet**:\n\n- \"Remove Missing Files\" no longer deletes the `CrossRef_File_Episode` rows whose AniDB anime or episode is not stored; it left their releases linked to nothing, where neither the unrecognized files nor import limbo found them\n\n`fix` (`anidb`): **Leave manual links naming an AniDB file out of the add-all-manual-links sweep**.\n"
-    },
-    {
-      "version": "6.0.1.10",
-      "tag": "v6.0.1-dev.10",
-      "commit": "58a98abaed7eec19a8b5d9a507a7e3ae9f306ada",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.10/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-02T01:25:44Z",
-      "releaseNotes": "\n`fix` (`api`): **Count the dashboard's duplicate files as the duplicate files routes do**:\n\n- `FilesWithDuplicateLocations` counted a video's locations; it now counts the videos the `/api/v3/DuplicateFiles` routes list: more than one file group (hard and symbolic links of one file are one group while `Import.GroupLinkedFiles` is on), with a group the keep flags do not prefer.\n\nCloses #1482\n\n`fix` (`relocation`): **Refuse a destination holding another release's file**:\n\n- When a different known file sat at the destination and it was not an older version from the same group, the move fell through to success: nothing moved, yet the subtitles were moved and the new name recorded. It now returns an error.\n\n`fix`: **Delete the files auto-management finds redundant, not only their records**:\n\n- With `AllowDeletion` on, a redundant file now goes from disk with its subtitles and the folders it leaves empty, then its record; before, only the record went, leaving a file Shoko no longer knew about that blocked the better release's move into its place.\n- A file that cannot be deleted, such as on a read-only file system, keeps its record, and the run goes on.\n\nCloses #1481\n\n`fix` (`telemetry`): **End the cache lookup span before fetching on a miss**:\n\n- `AnidbReleaseProvider` and `ReleaseManifestReader` kept the `cache.lookup` span open through the fetch on a miss, so a slow or failed fetch counted as the lookup's. The fetch now runs after the span ends, and the manifest's stale copy after a failed fetch is a lookup of its own.\n\n`fix` (`anidb`): **Stop a MyList sync plan once its caller gives up**:\n\n- `GetEntriesAsync` and the cache refresh no longer swallow the caller's cancellation and fall back to the cache\n- A plan checks the token between its steps; a sync still runs to the end\n"
     }
   ]
 }
