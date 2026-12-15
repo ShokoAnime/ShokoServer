@@ -82,6 +82,29 @@ public class MetadataLinkChangeTracker(ILogger<MetadataLinkChangeTracker>? logge
     }
 
     /// <summary>
+    ///   Begins an operation for a metadata batch, joining the open one
+    ///   whatever reason it gives. An open operation without a reason of its
+    ///   own takes up the one given; one with a reason keeps it.
+    /// </summary>
+    /// <param name="reason">
+    ///   Why the links are written, or <c>null</c> for the reason of the open
+    ///   operation or the flow.
+    /// </param>
+    /// <returns>
+    ///   The operation, or a scope that does nothing when the flow is in one
+    ///   already that it joins.
+    /// </returns>
+    internal IDisposable BeginBatch(MetadataLinkChangeReason? reason = null)
+    {
+        if (_operation.Value is not { IsOpen: true } open)
+            return Begin(reason);
+
+        if (reason is { } given)
+            open.TakeUp(given);
+        return Scope.None;
+    }
+
+    /// <summary>
     ///   Sets the reason for the links written in the current flow that no
     ///   operation gives one for.
     /// </summary>
@@ -313,12 +336,29 @@ public class MetadataLinkChangeTracker(ILogger<MetadataLinkChangeTracker>? logge
         /// <summary>
         ///   Why the links are written.
         /// </summary>
-        public MetadataLinkChangeReason Reason => reason;
+        public MetadataLinkChangeReason Reason { get; private set; } = reason;
 
         /// <summary>
         ///   Whether the reason was given rather than taken from the flow.
         /// </summary>
-        public bool ReasonGiven => reasonGiven;
+        public bool ReasonGiven { get; private set; } = reasonGiven;
+
+        /// <summary>
+        ///   Takes up a reason given by a batch joining it, unless it was
+        ///   given one already.
+        /// </summary>
+        /// <param name="given">The reason.</param>
+        public void TakeUp(MetadataLinkChangeReason given)
+        {
+            lock (_changes)
+            {
+                if (!IsOpen || ReasonGiven)
+                    return;
+
+                Reason = given;
+                ReasonGiven = true;
+            }
+        }
 
         /// <summary>
         ///   Whether writes still join it.
@@ -357,7 +397,7 @@ public class MetadataLinkChangeTracker(ILogger<MetadataLinkChangeTracker>? logge
 
             if (tracker._operation.Value == this)
                 tracker._operation.Value = parent is { IsOpen: true } ? parent : null;
-            tracker.Raise(reason, changes, actor);
+            tracker.Raise(Reason, changes, actor);
         }
     }
 

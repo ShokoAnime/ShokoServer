@@ -4,6 +4,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Extensions;
@@ -102,6 +103,10 @@ public class MetadataService : IMetadataService
 
     private readonly Lazy<MetadataMerger>? _merger;
 
+    private readonly MetadataLinkChangeTracker _linkChanges;
+
+    private readonly MetadataUpdateBatch _updates;
+
     public MetadataService(
         AnimeGroupRepository groupRepository,
         AnimeSeriesRepository seriesRepository,
@@ -129,9 +134,13 @@ public class MetadataService : IMetadataService
         ILogger<MetadataService> logger,
         Lazy<MetadataCollectionRefreshScheduler>? collectionScheduler = null,
         Lazy<AnimeSeriesService>? seriesService = null,
-        Lazy<MetadataMerger>? merger = null
+        Lazy<MetadataMerger>? merger = null,
+        MetadataLinkChangeTracker? linkChanges = null,
+        MetadataUpdateBatch? updates = null
     )
     {
+        _linkChanges = linkChanges ?? new();
+        _updates = updates ?? new();
         _groupRepository = groupRepository;
         _seriesRepository = seriesRepository;
         _episodeRepository = episodeRepository;
@@ -178,6 +187,52 @@ public class MetadataService : IMetadataService
         ShokoEventHandler.Instance.CollectionUpdated -= OnCollectionUpdated;
         ShokoEventHandler.Instance.GroupUpdated -= OnGroupUpdated;
     }
+
+    #region Batches
+
+    /// <inheritdoc />
+    public IDisposable BeginBatch(MetadataBatchOptions? options = null)
+    {
+        var links = _linkChanges.BeginBatch(options?.LinkChangeReason);
+        try
+        {
+            return new Batch(_updates.Begin(), links);
+        }
+        catch
+        {
+            links.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///   A metadata batch: the update batch and the link change operation
+    ///   it began, ended together.
+    /// </summary>
+    /// <param name="updates">The update batch.</param>
+    /// <param name="links">The link change operation.</param>
+    private sealed class Batch(IDisposable updates, IDisposable links) : IDisposable
+    {
+        private int _disposed;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) is not 0)
+                return;
+
+            try
+            {
+                updates.Dispose();
+            }
+            finally
+            {
+                links.Dispose();
+            }
+        }
+    }
+
+    #endregion
 
     #region Resource Providers
 

@@ -42,6 +42,27 @@ public interface IMetadataService
 
     #endregion
 
+    #region Batches
+
+    /// <summary>
+    ///   Begins a batch, so the writes made in the current flow until it is
+    ///   disposed are told of together: each entry whose texts changed is
+    ///   told of as updated once, through the event of its own kind, and the
+    ///   links written are reported in one
+    ///   <see cref="IMetadataLinkingService.LinksChanged"/> event.
+    /// </summary>
+    /// <remarks>
+    ///   A batch begun inside an open one joins it, and everything is told of
+    ///   once the outermost batch is disposed, for the actor who began it. An
+    ///   entry whose texts were added and removed again in the batch is not
+    ///   told of.
+    /// </remarks>
+    /// <param name="options">How the batch tells of its writes, or <c>null</c> to take every option from the outer batch or the flow.</param>
+    /// <returns>The batch, to dispose once the writes are done.</returns>
+    IDisposable BeginBatch(MetadataBatchOptions? options = null);
+
+    #endregion
+
     #region Lookup
 
     /// <summary>

@@ -18,7 +18,6 @@ using Shoko.Server.API.v3.Helpers;
 using Shoko.Server.API.v3.Models.Common;
 using Shoko.Server.API.v3.Models.TextManagement;
 using Shoko.Server.API.v3.Models.TextManagement.Input;
-using Shoko.Server.Services;
 using Shoko.Server.Settings;
 
 namespace Shoko.Server.API.v3.Controllers;
@@ -35,18 +34,12 @@ namespace Shoko.Server.API.v3.Controllers;
 /// </remarks>
 /// <param name="textManager">The text manager.</param>
 /// <param name="metadataService">Finds the entries the routes name.</param>
-/// <param name="updates">Gathers the texts a route writes, so each entry is told of as updated once.</param>
 /// <param name="settingsProvider">The settings provider.</param>
 [ApiController]
 [Route("/api/v{version:apiVersion}/Text/Management"), Tags("Text")]
 [ApiV3]
 [Authorize("admin")]
-public class TextManagementController(
-    IMetadataTextManager textManager,
-    IMetadataService metadataService,
-    MetadataUpdateBatch updates,
-    ISettingsProvider settingsProvider
-) : BaseController(settingsProvider)
+public class TextManagementController(IMetadataTextManager textManager, IMetadataService metadataService, ISettingsProvider settingsProvider) : BaseController(settingsProvider)
 {
     private const string TextNotFound = "The requested text does not exist.";
     private const string EntityNotFound = "The requested entity does not exist.";
@@ -178,7 +171,7 @@ public class TextManagementController(
     {
         var results = new List<ManagedText>();
         var errors = new List<string>();
-        using var batch = updates.Begin();
+        using var batch = metadataService.BeginBatch();
         foreach (var item in body.Texts)
         {
             if (item.Kind is not { } kind || item.ID is not { } textID)

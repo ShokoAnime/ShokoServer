@@ -7,6 +7,7 @@ using Shoko.Abstractions.Metadata;
 using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Metadata.Events;
 using Shoko.Abstractions.Metadata.Services;
+using Shoko.Abstractions.Metadata.Storage;
 using Shoko.Abstractions.Metadata.Text;
 using Shoko.Abstractions.User;
 using Shoko.Server;
@@ -260,6 +261,98 @@ public class MetadataUpdateBatchTests
         Assert.Equal(1, harness.Updates(_anidbSeries));
         Assert.Equal(0, harness.Updates(_shokoSeries));
         harness.SeriesRepository.Verify(repository => repository.Save(It.IsAny<AnimeSeries>()), Times.Never);
+    }
+
+    #endregion
+
+    #region Metadata Batches
+
+    /// <summary>
+    /// The metadata service, for its batches, over the harness' update batch
+    /// and a link change tracker of its own.
+    /// </summary>
+    private static MetadataService Service(Harness harness, MetadataLinkChangeTracker links)
+        => new(
+            groupRepository: null!,
+            seriesRepository: null!,
+            episodeRepository: null!,
+            videoRepository: null!,
+            userRepository: null!,
+            filterRepository: null!,
+            channelRepository: null!,
+            anidbSeriesRepository: null!,
+            anidbEpisodeRepository: null!,
+            anidbCreatorRepository: null!,
+            anidbCharacterRepository: null!,
+            anidbTagRepository: null!,
+            seriesStore: null!,
+            movieStore: null!,
+            collectionStore: Mock.Of<IMetadataCollectionStore>(),
+            peopleStore: null!,
+            tagStore: null!,
+            studioStore: null!,
+            orderings: null!,
+            customTagRepository: null!,
+            xrefCustomTagRepository: null!,
+            crossReferences: Mock.Of<IMetadataCrossReferenceStore>(),
+            providerManager: new(() => Mock.Of<IMetadataProviderManager>()),
+            logger: NullLogger<MetadataService>.Instance,
+            linkChanges: links,
+            updates: harness.Store.Updates
+        );
+
+    private static MetadataLinkChangeTracker.LinkRowChange Link(string providerID)
+        => new(MetadataEntityType.Series, TestSources.Plugin, ShokoSeriesID, null, new(TestSources.Plugin, MetadataEntityType.Series, providerID), null, MatchRating.UserVerified);
+
+    [Fact]
+    public void AMetadataBatchTellsOfItsTextsAndLinksTogether()
+    {
+        using var harness = new Harness();
+        var links = new MetadataLinkChangeTracker();
+        var reports = new List<MetadataLinksChangedEventArgs>();
+        links.Changed += (_, args) => reports.Add(args);
+        var service = Service(harness, links);
+
+        using (service.BeginBatch())
+        {
+            harness.Manager.AddText(_pluginSeries, Title("One"));
+            links.Record([Link("batch-1")]);
+            using (service.BeginBatch())
+            {
+                harness.Manager.AddText(_pluginSeries, Overview("Two."));
+                links.Record([Link("batch-2")]);
+            }
+
+            harness.Manager.AddText(_pluginMovie, Title("Three"));
+            Assert.Empty(reports);
+            Assert.Empty(harness.SeriesUpdates);
+        }
+
+        Assert.Equal(1, harness.Updates(_pluginSeries));
+        Assert.Equal(1, harness.Updates(_pluginMovie));
+        var report = Assert.Single(reports);
+        Assert.Equal(["batch-1", "batch-2"], report.Changes.Select(change => change.ProviderID!.ID));
+    }
+
+    [Fact]
+    public void AnInnerBatchGivesTheOuterOneTheReasonItLeftOut()
+    {
+        using var harness = new Harness();
+        var links = new MetadataLinkChangeTracker();
+        var reports = new List<MetadataLinksChangedEventArgs>();
+        links.Changed += (_, args) => reports.Add(args);
+        var service = Service(harness, links);
+
+        using (service.BeginBatch())
+        {
+            using (service.BeginBatch(new() { LinkChangeReason = MetadataLinkChangeReason.Manual }))
+                links.Record([Link("batch-1")]);
+
+            using (service.BeginBatch(new() { LinkChangeReason = MetadataLinkChangeReason.AutoLink }))
+                links.Record([Link("batch-2")]);
+        }
+
+        Assert.Equal(MetadataLinkChangeReason.Manual, Assert.Single(reports).Reason);
     }
 
     #endregion
