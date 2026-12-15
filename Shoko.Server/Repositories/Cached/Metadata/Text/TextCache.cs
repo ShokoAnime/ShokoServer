@@ -425,7 +425,7 @@ public sealed class TextCache : ICachedRepository
         if (saved.Count is 0 && deleted.Count is 0)
             return [];
 
-        var changes = new Dictionary<MetadataGuid, (HashSet<TextKind> Kinds, HashSet<MetadataSource> Sources)>();
+        var changes = new Dictionary<MetadataGuid, (HashSet<TextKind> Kinds, HashSet<MetadataSource> Sources, Dictionary<(TextKind, int), TextRowChange> Rows)>();
         lock (_writeLock)
         {
             var state = _state;
@@ -434,7 +434,7 @@ public sealed class TextCache : ICachedRepository
                 var key = KeyOf(group.Key, create: true)!.Value;
                 var rows = new List<TextRow>(state.Entries.Get(key) ?? []);
                 if (!changes.TryGetValue(group.Key, out var change))
-                    changes[group.Key] = change = ([], []);
+                    changes[group.Key] = change = ([], [], []);
 
                 foreach (var (row, saving) in group)
                 {
@@ -448,6 +448,8 @@ public sealed class TextCache : ICachedRepository
 
                     change.Kinds.Add(row.Kind);
                     change.Sources.Add(row.Source);
+                    if (index >= 0 || saving)
+                        change.Rows[(row.Kind, row.RowID)] = !saving ? TextRowChange.Removed : index >= 0 ? TextRowChange.Updated : TextRowChange.Added;
                     if (!saving)
                     {
                         if (row.Kind is TextKind.Overview)
@@ -466,7 +468,7 @@ public sealed class TextCache : ICachedRepository
             }
         }
 
-        return [.. changes.Select(pair => new TextEntityChange(pair.Key, pair.Value.Kinds, pair.Value.Sources))];
+        return [.. changes.Select(pair => new TextEntityChange(pair.Key, pair.Value.Kinds, pair.Value.Sources, pair.Value.Rows))];
     }
 
     /// <summary>

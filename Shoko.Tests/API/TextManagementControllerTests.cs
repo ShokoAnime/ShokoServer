@@ -74,7 +74,7 @@ public class TextManagementControllerTests
         public ServerSettings Settings { get; } = new();
 
         public TextManagementController Controller()
-            => new(Text.Object, Metadata.Object, new StubSettingsProvider(Settings))
+            => new(Text.Object, Metadata.Object, new MetadataUpdateBatch(), new StubSettingsProvider(Settings))
             {
                 ControllerContext = new()
                 {

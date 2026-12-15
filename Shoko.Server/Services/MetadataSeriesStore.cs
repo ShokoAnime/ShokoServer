@@ -157,6 +157,9 @@ public class MetadataSeriesStore(
         foreach (var episode in episodes.Values)
             numbers[episode.ID] = new(episode.EpisodeNumber, episode.Type, episode.ID.Source.IsCore);
 
+        // The texts of the series, its seasons and its episodes are written
+        // with them, and told of with their events.
+        using var batch = textStore.Updates.Begin();
         var removed = new List<MetadataGuid>();
         int count;
         lock (_writeLock)
@@ -278,6 +281,7 @@ public class MetadataSeriesStore(
             // anything under it changed.
             var seriesStored = seriesChange is UpdateReason.None ? storedSeries! : seriesRow;
             RaiseEvents(seriesStored, seriesChange is UpdateReason.None ? UpdateReason.Updated : seriesChange, seasonChanges, episodeChanges);
+            textStore.Updates.Cover([.. texts.Select(entry => entry.Entry)]);
 
             // The links to an episode that was added or changed carry its
             // season and numbers, so they are brought in step.

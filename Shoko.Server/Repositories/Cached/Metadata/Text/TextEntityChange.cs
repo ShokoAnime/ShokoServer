@@ -10,4 +10,10 @@ namespace Shoko.Server.Repositories.Cached.Metadata.Text;
 /// <param name="EntityID">The entry.</param>
 /// <param name="Kinds">Which kinds of text changed.</param>
 /// <param name="Sources">The sources whose texts changed.</param>
-internal sealed record TextEntityChange(MetadataGuid EntityID, IReadOnlySet<TextKind> Kinds, IReadOnlySet<MetadataSource> Sources);
+/// <param name="Rows">What became of each stored text the write touched, by kind and ID.</param>
+internal sealed record TextEntityChange(
+    MetadataGuid EntityID,
+    IReadOnlySet<TextKind> Kinds,
+    IReadOnlySet<MetadataSource> Sources,
+    IReadOnlyDictionary<(TextKind Kind, int ID), TextRowChange> Rows
+);

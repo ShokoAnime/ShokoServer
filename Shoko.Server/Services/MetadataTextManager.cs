@@ -66,6 +66,8 @@ public class MetadataTextManager : IMetadataTextManager
 
     private readonly AniDBTitleHelper? _titleHelper;
 
+    private readonly MetadataUpdateBatch _updates;
+
     /// <summary>
     ///   What was worked out per entry, and what it was worked out from.
     /// </summary>
@@ -88,6 +90,8 @@ public class MetadataTextManager : IMetadataTextManager
         _textStore = textStore;
         _logger = logger;
         _titleHelper = titleHelper;
+        _updates = textStore?.Updates ?? new();
+        _updates.Updated += OnEntriesUpdated;
         if (textStore?.Cache is { } cache)
         {
             cache.Changed += OnTextsChanged;
@@ -144,8 +148,8 @@ public class MetadataTextManager : IMetadataTextManager
     }
 
     /// <summary>
-    ///   Drops what was worked out for the entries a write changed, and tells
-    ///   the listeners.
+    ///   Drops what was worked out for the entries a write changed, tells the
+    ///   listeners, and hands the entries to the flow's update batch.
     /// </summary>
     /// <param name="sender">The text cache.</param>
     /// <param name="changes">What changed, per entry.</param>
@@ -155,6 +159,88 @@ public class MetadataTextManager : IMetadataTextManager
         {
             Forget(change.EntityID);
             EntityTextsChanged?.Invoke(this, new() { EntityID = change.EntityID, Kinds = change.Kinds, Sources = change.Sources });
+        }
+
+        _updates.Record(changes);
+    }
+
+    /// <summary>
+    ///   The batch the text writes of a flow are gathered in.
+    /// </summary>
+    internal MetadataUpdateBatch Updates => _updates;
+
+    /// <summary>
+    ///   Tells of each entry whose texts a batch changed as updated, through
+    ///   the event of its own kind.
+    /// </summary>
+    /// <param name="sender">The update batch.</param>
+    /// <param name="updates">The entries, one update each.</param>
+    private void OnEntriesUpdated(object? sender, IReadOnlyList<MetadataUpdateBatch.MetadataEntryUpdate> updates)
+    {
+        foreach (var update in updates)
+        {
+            try
+            {
+                RaiseUpdated(update.EntityID);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Telling of the text update of {Entry} failed.", update.EntityID);
+            }
+        }
+    }
+
+    /// <summary>
+    ///   Tells of an entry as updated, through the event of its own kind. A
+    ///   Shoko series or group is saved first, as a change of its name is. An
+    ///   entry that is gone, or of a kind without an event, is passed by, and
+    ///   no entry built on another is told of with it.
+    /// </summary>
+    /// <param name="entityID">The entry.</param>
+    private void RaiseUpdated(MetadataGuid entityID)
+    {
+        var events = ShokoEventHandler.Instance;
+        if (entityID.Source == MetadataSource.Shoko)
+        {
+            if (!entityID.TryGetNumericID<int>(out var localID))
+                return;
+
+            if (entityID.EntityType == MetadataEntityType.Series && _metadataService.GetShokoSeriesByID(localID) is AnimeSeries series)
+            {
+                RepoFactory.AnimeSeries.Save(series);
+                events.OnSeriesUpdated(series, UpdateReason.Updated);
+            }
+            else if (entityID.EntityType == MetadataEntityType.Episode && _metadataService.GetShokoEpisodeByID(localID) is AnimeEpisode { AnimeSeries: { } episodeSeries } episode)
+            {
+                events.OnEpisodeUpdated(episodeSeries, episode, UpdateReason.Updated);
+            }
+            else if (entityID.EntityType == MetadataEntityType.Collection && _metadataService.GetShokoGroupByID(localID) is AnimeGroup group)
+            {
+                group.DateTimeUpdated = DateTime.Now;
+                RepoFactory.AnimeGroup.Save(group, false);
+                events.OnGroupUpdated(group, UpdateReason.Updated);
+            }
+
+            return;
+        }
+
+        switch (_metadataService.GetEntry(entityID))
+        {
+            case ISeries series when entityID.EntityType == MetadataEntityType.Series:
+                events.OnSeriesUpdated(series, UpdateReason.Updated);
+                break;
+            case ISeason season when entityID.EntityType == MetadataEntityType.Season:
+                events.OnSeasonUpdated(season.Series, season, UpdateReason.Updated);
+                break;
+            case IEpisode episode when entityID.EntityType == MetadataEntityType.Episode:
+                events.OnEpisodeUpdated(episode.Series, episode, UpdateReason.Updated);
+                break;
+            case IMovie movie when entityID.EntityType == MetadataEntityType.Movie:
+                events.OnMovieUpdated(movie, UpdateReason.Updated);
+                break;
+            case ICollection collection when entityID.EntityType == MetadataEntityType.Collection:
+                events.OnCollectionUpdated(collection, UpdateReason.Updated);
+                break;
         }
     }
 
@@ -1017,7 +1103,8 @@ public class MetadataTextManager : IMetadataTextManager
     {
         ArgumentNullException.ThrowIfNull(entityID);
 
-        return _textStore.RemoveEntry(entityID, source);
+        using (_updates.Begin())
+            return _textStore.RemoveEntry(entityID, source);
     }
 
     /// <summary>
@@ -1569,15 +1656,16 @@ public class MetadataTextManager : IMetadataTextManager
     {
         ArgumentNullException.ThrowIfNull(entityID);
 
-        return entityID.Source == MetadataSource.Shoko
-            ? SetShokoText(entityID, () => SetCustomSortTitleCore(entityID, title), true)
-            : SetCustomSortTitleCore(entityID, title);
+        if (entityID.Source == MetadataSource.Shoko)
+            return SetShokoText(entityID, () => SetCustomSortTitleCore(entityID, title), true);
+
+        using (_updates.Begin())
+            return SetCustomSortTitleCore(entityID, title);
     }
 
     /// <summary>
-    ///   Sets a text a user gave a Shoko series, episode or group, then saves
-    ///   the series or group or raises the episode's update, as a change of
-    ///   its name does.
+    ///   Sets a text a user gave a Shoko series, episode or group, in one
+    ///   batch, so the entry is told of as updated once.
     /// </summary>
     /// <param name="entityID">The Shoko series, episode or group.</param>
     /// <param name="set">Sets the text, telling whether it changed.</param>
@@ -1595,37 +1683,14 @@ public class MetadataTextManager : IMetadataTextManager
         if (entityID.Source != MetadataSource.Shoko || !entityID.TryGetNumericID<int>(out var localID))
             throw new ArgumentException($"\"{entityID}\" does not name a Shoko {kinds}.", nameof(entityID));
 
-        if (entityID.EntityType == MetadataEntityType.Series && _metadataService.GetShokoSeriesByID(localID) is AnimeSeries series)
-        {
-            if (!set())
-                return false;
+        var exists = entityID.EntityType == MetadataEntityType.Series ? _metadataService.GetShokoSeriesByID(localID) is AnimeSeries
+            : entityID.EntityType == MetadataEntityType.Episode ? _metadataService.GetShokoEpisodeByID(localID) is AnimeEpisode { AnimeSeries: not null }
+            : allowGroups && entityID.EntityType == MetadataEntityType.Collection && _metadataService.GetShokoGroupByID(localID) is AnimeGroup;
+        if (!exists)
+            throw new ArgumentException($"\"{entityID}\" does not name a stored Shoko {kinds}.", nameof(entityID));
 
-            RepoFactory.AnimeSeries.Save(series);
-            ShokoEventHandler.Instance.OnSeriesUpdated(series, UpdateReason.Updated);
-            return true;
-        }
-
-        if (entityID.EntityType == MetadataEntityType.Episode && _metadataService.GetShokoEpisodeByID(localID) is AnimeEpisode { AnimeSeries: { } episodeSeries } episode)
-        {
-            if (!set())
-                return false;
-
-            ShokoEventHandler.Instance.OnEpisodeUpdated(episodeSeries, episode, UpdateReason.Updated);
-            return true;
-        }
-
-        if (allowGroups && entityID.EntityType == MetadataEntityType.Collection && _metadataService.GetShokoGroupByID(localID) is AnimeGroup group)
-        {
-            if (!set())
-                return false;
-
-            group.DateTimeUpdated = DateTime.Now;
-            RepoFactory.AnimeGroup.Save(group, false);
-            ShokoEventHandler.Instance.OnGroupUpdated(group, UpdateReason.Updated);
-            return true;
-        }
-
-        throw new ArgumentException($"\"{entityID}\" does not name a stored Shoko {kinds}.", nameof(entityID));
+        using (_updates.Begin())
+            return set();
     }
 
     /// <summary>

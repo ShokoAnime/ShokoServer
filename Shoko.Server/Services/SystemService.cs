@@ -733,6 +733,7 @@ public class SystemService : ISystemService
             services.AddSingleton<MetadataEntryLocks>();
             services.AddSingleton<IMetadataService, MetadataService>();
             services.AddSingleton<MetadataLinkChangeTracker>();
+            services.AddSingleton<MetadataUpdateBatch>();
             services.AddSingleton<MetadataCrossReferenceStore>();
             services.AddSingleton<IMetadataCrossReferenceStore>(provider => provider.GetRequiredService<MetadataCrossReferenceStore>());
             services.AddSingleton<MetadataTextStore>();

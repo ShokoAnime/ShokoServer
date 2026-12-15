@@ -329,6 +329,54 @@ public class MetadataEntityStoreTests
     }
 
     [Fact]
+    public void ASaveChangingTextsIsToldOfOncePerEntry()
+    {
+        var tables = new Tables();
+        using var scope = tables.Scope();
+        var store = tables.SeriesStore();
+        var movies = tables.MovieStore();
+        var metadata = new Mock<IMetadataService>();
+        metadata.Setup(m => m.GetEntry(It.IsAny<MetadataGuid>())).Returns((MetadataGuid id) =>
+            (IMetadata?)store.GetSeries(id) ?? (IMetadata?)store.GetSeason(id) ?? (IMetadata?)store.GetEpisode(id) ?? movies.GetMovie(id));
+        // A manager that finds the stored entries, so their text writes would be told of.
+        TestTextManager.Build(tables.TextStore, metadata.Object);
+        var data = Series("s1", Episode("e1", "s1-1", 1, "First"));
+        var movie = new MetadataMovieData { ID = ID(MetadataEntityType.Movie, "m1"), Titles = [Title("A Movie")] };
+        store.SaveSeries(data);
+        movies.SaveMovie(movie);
+
+        using var events = new Events(data.ID);
+        using var movieEvents = new Events(movie.ID);
+        var episodeEvents = 0;
+        void OnEpisode(object? sender, EpisodeInfoUpdatedEventArgs args)
+        {
+            if (args.EpisodeInfo.ID == ID(MetadataEntityType.Episode, "e1"))
+                Interlocked.Increment(ref episodeEvents);
+        }
+
+        ShokoEventHandler.Instance.EpisodeUpdated += OnEpisode;
+        try
+        {
+            store.SaveSeries(data with
+            {
+                Titles = [Title("Renamed")],
+                Episodes = [Episode("e1", "s1-1", 1, "First, renamed")],
+            });
+            movies.SaveMovie(movie with { Titles = [Title("A Renamed Movie")] });
+        }
+        finally
+        {
+            ShokoEventHandler.Instance.EpisodeUpdated -= OnEpisode;
+        }
+
+        var update = Assert.Single(events.Series);
+        Assert.Equal(["e1"], update.Episodes.Select(episode => episode.EpisodeInfo.ID.ID));
+        Assert.Equal(1, episodeEvents);
+        Assert.Empty(events.Seasons);
+        Assert.Single(movieEvents.Movies);
+    }
+
+    [Fact]
     public void ASpecialsAiringPlaceIsKeptInSeasonZeroOnlyAndAChangeToItUpdatesIt()
     {
         var tables = new Tables();

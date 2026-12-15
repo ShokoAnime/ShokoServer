@@ -39,7 +39,7 @@ public class TextManagementRoundTripTests(DatabaseMigrationFixture fixture)
     {
         Assert.True(fixture.Success, fixture.FailureMessage);
         var services = fixture.Services;
-        return new(services.GetRequiredService<IMetadataTextManager>(), services.GetRequiredService<IMetadataService>(), services.GetRequiredService<ISettingsProvider>())
+        return new(services.GetRequiredService<IMetadataTextManager>(), services.GetRequiredService<IMetadataService>(), services.GetRequiredService<MetadataUpdateBatch>(), services.GetRequiredService<ISettingsProvider>())
         {
             ControllerContext = new() { HttpContext = new DefaultHttpContext { RequestServices = services } },
         };

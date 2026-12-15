@@ -736,6 +736,10 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
                 throw ex;
             }
 
+            // The texts the save writes are told of with the anime's own
+            // events, and the entries those leave out once it is done.
+            using var textBatch = _textStore.Updates.Begin();
+
             // Create or update the anime record,
             anime ??= new AniDB_Anime();
             var isNew = anime.AniDB_AnimeID == 0;
@@ -813,11 +817,17 @@ public class AnidbService : IAnidbService, IAnidbAvdumpService
 
             // Emit anidb anime updated event.
             if (isNew || isUpdated || animeEpisodeChanges.Count > 0)
+            {
                 ShokoEventHandler.Instance.OnSeriesUpdated(anime, isNew ? UpdateReason.Added : UpdateReason.Updated, animeEpisodeChanges);
+                _textStore.Updates.Cover([((IMetadata)anime).ID, .. animeEpisodeChanges.Keys.Select(episode => ((IMetadata)episode).ID)]);
+            }
 
             // Emit shoko series updated event.
             if (series is not null && (seriesIsNew || seriesUpdated || seriesEpisodeChanges.Count > 0))
+            {
                 ShokoEventHandler.Instance.OnSeriesUpdated(series, seriesIsNew ? UpdateReason.Added : UpdateReason.Updated, seriesEpisodeChanges);
+                _textStore.Updates.Cover([((IMetadata)series).ID, .. seriesEpisodeChanges.Keys.Select(episode => ((IMetadata)episode).ID)]);
+            }
 
             // Re-schedule the videos to move/rename as required if something changed.
             if (settings.Plugins.Renamer.RelocateOnImport && (

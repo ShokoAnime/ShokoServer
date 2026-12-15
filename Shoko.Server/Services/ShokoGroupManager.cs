@@ -257,7 +257,9 @@ public class ShokoGroupManager : IShokoGroupManager
         }
 
         // A name or overview given is kept as the group's user text, and one
-        // set to null is removed, so the main series' is read again.
+        // set to null is removed, so the main series' is read again. The
+        // group's own event below tells of them.
+        using var textBatch = _textManager.Updates.Begin();
         var groupID = ((IMetadata)group).ID;
         if (updateData.HasName)
         {
@@ -288,6 +290,7 @@ public class ShokoGroupManager : IShokoGroupManager
             _animeGroupService.UpdateStatsFromTopLevel(group.TopLevelAnimeGroup, true, true);
 
             ShokoEventHandler.Instance.OnGroupUpdated(group, isNew.Value ? UpdateReason.Added : UpdateReason.Updated);
+            _textManager.Updates.Cover([groupID]);
 
             if (updateData.Groups is { Count: > 0 } childGroups1)
             {

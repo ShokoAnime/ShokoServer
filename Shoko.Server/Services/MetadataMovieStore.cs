@@ -66,6 +66,8 @@ public class MetadataMovieStore(
         var contentRatings = MetadataContentRatings.Check(movie.ContentRatings, nameof(movie));
         if (movie.CollectionID is { } collectionID)
             MetadataEntries.CheckReference(collectionID, movie.ID.Source, MetadataEntityType.Collection, nameof(movie));
+        // The movie's texts are written with it, and told of with its event.
+        using var batch = textStore.Updates.Begin();
         var saved = Write(movie, originalLanguageCode, resources, crossSourceIDs, countries, contentRatings);
 
         // Outside the lock, changed or not, so a collection missed before is fetched now.
@@ -146,6 +148,7 @@ public class MetadataMovieStore(
                 return 0;
 
             MetadataStoredEntry.Events.OnMovieUpdated(row, reason);
+            textStore.Updates.Cover([movie.ID]);
             return 1;
         }
     }

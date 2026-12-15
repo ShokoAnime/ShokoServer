@@ -1025,8 +1025,12 @@ public class MetadataOrderingService(
         string paramName
     )
     {
+        // The texts of the ordering and its groups are told of with the
+        // ordering's own event, never as updates of seasons.
+        using var batch = textStore.Updates.Begin();
         var removedGroups = new List<MetadataGuid>();
         var stored = WriteLocked(orderingID, seriesID, type, titles, overviews, groups, facts, mustExist, paramName, removedGroups, out var reason);
+        textStore.Updates.Cover([orderingID, .. groups.Select(group => new MetadataGuid(orderingID.Source, MetadataEntityType.Season, group.ID))]);
         RemoveImageLinks(removedGroups);
         if (stored is not null && reason is not UpdateReason.None)
             RaiseOrderingEvent(reason is UpdateReason.Added ? OrderingAdded : OrderingUpdated, orderingID, seriesID, stored);

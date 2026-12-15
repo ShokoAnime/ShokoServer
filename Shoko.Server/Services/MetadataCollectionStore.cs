@@ -91,6 +91,8 @@ public class MetadataCollectionStore(
                 throw new ArgumentException($"\"{member}\" is neither a series nor a movie, so it can not be in a collection.", nameof(collection));
         }
 
+        // The collection's texts are written with it, and told of with its event.
+        using var batch = textStore.Updates.Begin();
         var changed = false;
         Metadata_Collection row;
         Metadata_Collection? stored;
@@ -143,6 +145,7 @@ public class MetadataCollectionStore(
             return 0;
 
         MetadataStoredEntry.Events.OnCollectionUpdated(row, stored is null ? UpdateReason.Added : UpdateReason.Updated);
+        textStore.Updates.Cover([collection.ID]);
         return 1;
     }
 

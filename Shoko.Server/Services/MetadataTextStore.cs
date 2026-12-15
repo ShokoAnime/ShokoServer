@@ -23,7 +23,11 @@ namespace Shoko.Server.Services;
 /// <param name="cache">The text cache, which the reads are served from.</param>
 /// <param name="writer">Writes the changes.</param>
 /// <param name="logger">Logs the generic titles a write leaves out, or <c>null</c> to log nothing.</param>
-public class MetadataTextStore(TextCache cache, MetadataRowWriter writer, ILogger<MetadataTextStore>? logger = null)
+/// <param name="updates">
+///   Optional. Gathers the entries whose texts a flow wrote, so each is told
+///   of as updated once; one of its own when left out.
+/// </param>
+public class MetadataTextStore(TextCache cache, MetadataRowWriter writer, ILogger<MetadataTextStore>? logger = null, MetadataUpdateBatch? updates = null)
 {
     /// <summary>
     ///   The longest script code a text may have.
@@ -40,6 +44,13 @@ public class MetadataTextStore(TextCache cache, MetadataRowWriter writer, ILogge
     ///   The text cache the store writes through.
     /// </summary>
     internal TextCache Cache => cache;
+
+    /// <summary>
+    ///   Gathers the entries whose texts a flow wrote. A writer telling of
+    ///   what it saved itself begins a batch around its write and covers the
+    ///   entries it told of.
+    /// </summary>
+    internal MetadataUpdateBatch Updates { get; } = updates ?? new();
 
     #region Reading
 
