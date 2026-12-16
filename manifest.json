@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.26",
+      "tag": "v6.0.2-dev.26",
+      "commit": "d244203a280b5b0e8a792f26142ed1946337eec2",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.26/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-16T09:32:41Z",
+      "releaseNotes": "\n`fix`: **Raise an entry's update event for every text write**:\n\n- Added `MetadataUpdateBatch`, an AsyncLocal batch that merges text writes per entry and raises one update per entry when the outermost scope ends, for the actor who opened it\n- `MetadataTextManager` feeds every text cache change into it and raises the entry's own event: Shoko series, episode or group, a plugin source's series, season, episode, movie or collection, or the AniDB anime or episode\n- `SetCustomTitle`, `SetCustomOverview` and `SetCustomSortTitle` no longer save and raise themselves\n- The series, movie, collection and ordering saves, the AniDB anime save, group updates and `BatchUpdateTexts` write in one batch and cover the entries they raise for themselves\n\n`feat` (`abstractions`): **Add `IMetadataService.BeginBatch`**:\n\n- Added `BeginBatch` and `MetadataBatchOptions`, opening the update batch and the link change operation as one scope; nested batches join the outer one, which takes up a `LinkChangeReason` it left out\n- `BatchUpdateTexts` uses it\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.8**.\n"
+    },
+    {
       "version": "6.0.2.25",
       "tag": "v6.0.2-dev.25",
       "commit": "ea41afd539d6349668f6b63160e8b2f38f8c07e1",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.12/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-03T01:19:48Z",
       "releaseNotes": "\n`fix` (`abstractions`): **Word the filter expression help in terms of a series or group** ([#1483](https://github.com/ShokoAnime/ShokoServer/pull/1483)):\n\nThe help text of the `Info` expressions told users that a condition passes \"if the filterable\" has something. Users know the thing a filter applies to as a series or a group, so the help now says that.\n\n- Replaced \"filterable\" with \"series or group\" in the `HelpDescription` of the 20 `Info` and `User` expressions that used it\n- Left the XML docs, the identifiers and the selector and sorting descriptions as they were\n\nCo-authored-by: User <user@example.com>\n"
-    },
-    {
-      "version": "6.0.1.11",
-      "tag": "v6.0.1-dev.11",
-      "commit": "9da453919d6c834ceede541fb1ab3e42597cf7ca",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.11/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-02T03:19:47Z",
-      "releaseNotes": "\n`fix`: **Restore the AniDB links a release lost, and show its files until then**:\n\n- A file whose release names an AniDB episode without a `CrossRef_File_Episode` row is now in import limbo, so the unrecognized files utility lists it\n- Saving a release identical to the stored one rebuilds its missing link rows instead of returning early\n- \"Download Missing Metadata for Files\" restores the missing link rows of every release\n\n`fix`: **Keep the AniDB links of files whose anime is not fetched yet**:\n\n- \"Remove Missing Files\" no longer deletes the `CrossRef_File_Episode` rows whose AniDB anime or episode is not stored; it left their releases linked to nothing, where neither the unrecognized files nor import limbo found them\n\n`fix` (`anidb`): **Leave manual links naming an AniDB file out of the add-all-manual-links sweep**.\n"
     }
   ]
 }
