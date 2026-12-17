@@ -77,6 +77,10 @@ public abstract class BaseDatabase<T>(SystemService systemService) : IDatabase
 
     public abstract string GetConnectionString();
 
+    /// <inheritdoc />
+    public virtual string? GetUnsupportedServerReason()
+        => null;
+
     public virtual bool TestConnection()
     {
         // For SQLite, we assume connection succeeds

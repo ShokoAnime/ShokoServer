@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using FluentNHibernate.Cfg;
 using FluentNHibernate.Cfg.Db;
@@ -118,6 +119,38 @@ public class MySQL(SystemService systemService) : BaseDatabase<MySqlConnection>(
 
         reader.Close();
         return rows;
+    }
+
+    /// <inheritdoc />
+    public override string? GetUnsupportedServerReason()
+    {
+        string? reason = null;
+        ConnectionWrapper(GetConnectionString(), conn => reason = GetUnsupportedServerReason(conn.ServerVersion));
+        return reason;
+    }
+
+    /// <summary>
+    /// Checks a server version string, as the server reports it, against the
+    /// oldest versions with <c>JSON_TABLE</c>, which the schema steps use:
+    /// MariaDB 10.6 and MySQL 8.0.4.
+    /// </summary>
+    /// <param name="serverVersion">The server's version string, e.g. <c>10.5.13-MariaDB-1:10.5.13+maria~focal</c>.</param>
+    /// <returns>Why the server cannot be used, or <c>null</c> when it can.</returns>
+    internal static string? GetUnsupportedServerReason(string serverVersion)
+    {
+        var isMariaDB = serverVersion.Contains("MariaDB", StringComparison.OrdinalIgnoreCase);
+        // MariaDB used to put a fake MySQL version before its own.
+        var trimmed = isMariaDB && serverVersion.StartsWith("5.5.5-") ? serverVersion[6..] : serverVersion;
+        var match = Regex.Match(trimmed, @"^(\d+)\.(\d+)(?:\.(\d+))?");
+        if (!match.Success)
+            return null;
+
+        var version = new Version(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value), match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : 0);
+        var (name, required) = isMariaDB ? ("MariaDB", new Version(10, 6, 0)) : ("MySQL", new Version(8, 0, 4));
+        if (version >= required)
+            return null;
+
+        return $"{name} {version} is not supported. Shoko Server needs MariaDB 10.6 or newer, or MySQL 8.0.4 or newer. Upgrade the database server, then start Shoko Server again.";
     }
 
     protected override void ConnectionWrapper(string connectionString, Action<MySqlConnection> action)

@@ -80,6 +80,46 @@ public class SQLServer(SystemService systemService) : BaseDatabase<SqlConnection
         return rows;
     }
 
+    /// <inheritdoc />
+    public override string? GetUnsupportedServerReason()
+    {
+        string? reason = null;
+        ConnectionWrapper(GetConnectionString(), conn =>
+        {
+            var row = ExecuteReader(conn, """
+                SELECT CAST(SERVERPROPERTY('ProductMajorVersion') AS int),
+                       CAST(SERVERPROPERTY('EngineEdition') AS int),
+                       (SELECT compatibility_level FROM sys.databases WHERE name = DB_NAME())
+                """)[0];
+            reason = GetUnsupportedServerReason(Convert.ToInt32(row[0]), Convert.ToInt32(row[1]), Convert.ToInt32(row[2]), conn.Database);
+        });
+        return reason;
+    }
+
+    /// <summary>
+    /// Checks the server and the database against what the schema steps use:
+    /// <c>CONCAT_WS</c>, from SQL Server 2017 (major version 14), and
+    /// <c>OPENJSON</c>, which also needs the database's compatibility level
+    /// at 130 or higher. Azure SQL reports an older major version while
+    /// having both, so only its compatibility level is checked.
+    /// </summary>
+    /// <param name="majorVersion">The server's <c>ProductMajorVersion</c>.</param>
+    /// <param name="engineEdition">The server's <c>EngineEdition</c>: 5 is Azure SQL Database, 8 Azure SQL Managed Instance.</param>
+    /// <param name="compatibilityLevel">The database's compatibility level.</param>
+    /// <param name="databaseName">The database's name, for the message.</param>
+    /// <returns>Why the server cannot be used, or <c>null</c> when it can.</returns>
+    internal static string? GetUnsupportedServerReason(int majorVersion, int engineEdition, int compatibilityLevel, string databaseName)
+    {
+        var isAzure = engineEdition is 5 or 8;
+        if (!isAzure && majorVersion < 14)
+            return $"SQL Server with major version {majorVersion} is not supported. Shoko Server needs SQL Server 2017 or newer. Upgrade the database server, then start Shoko Server again.";
+
+        if (compatibilityLevel < 130)
+            return $"The database's compatibility level is {compatibilityLevel}, and Shoko Server needs 130 or higher. Raise it with `ALTER DATABASE [{databaseName}] SET COMPATIBILITY_LEVEL = 140;`, then start Shoko Server again.";
+
+        return null;
+    }
+
     protected override void ConnectionWrapper(string connectionString, Action<SqlConnection> action)
     {
         using var conn = new SqlConnection(connectionString);

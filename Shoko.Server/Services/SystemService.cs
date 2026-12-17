@@ -1559,6 +1559,13 @@ public class SystemService : ISystemService
                 return false;
             }
 
+            if (instance.GetUnsupportedServerReason() is { } unsupportedReason)
+            {
+                StartupMessage = unsupportedReason;
+                StartupFailedException = new(StartupMessage);
+                return false;
+            }
+
             // A release may only add revisions to a version it already
             // opened, so any step still to run warrants a backup.
             var upgrading = version is not 0 && (version < instance.RequiredVersion || instance.HasPendingSchemaSteps());

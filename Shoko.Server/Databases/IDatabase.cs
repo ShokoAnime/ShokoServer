@@ -40,6 +40,13 @@ public interface IDatabase
     /// <returns><c>true</c> when the next update will change the database.</returns>
     bool HasPendingSchemaSteps();
 
+    /// <summary>
+    /// Checks that the database server is a version the schema steps can run
+    /// on.
+    /// </summary>
+    /// <returns>Why the server cannot be used, or <c>null</c> when it can.</returns>
+    string? GetUnsupportedServerReason();
+
     void Init();
     bool HasVersionsTable();
     public string GetTestConnectionString();
