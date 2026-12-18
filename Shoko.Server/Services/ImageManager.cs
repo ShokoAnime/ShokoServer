@@ -333,7 +333,7 @@ public class ImageManager(
                     )
                 : xrefs => xrefs;
 
-        linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IShokoEpisode;
+        linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IEpisode;
         if (linkedEntityImages.Value)
         {
             var xrefs = new List<IEnumerable<IImageCrossReference>>();
@@ -390,6 +390,14 @@ public class ImageManager(
                         AddEntryXrefs(s);
                     foreach (var m in episode.LinkedMovies)
                         AddEntryXrefs(m);
+                    foreach (var video in episode.Videos)
+                        AddEntryXrefs(video);
+                    break;
+                }
+                case IEpisode episode:
+                {
+                    foreach (var video in episode.Videos)
+                        AddEntryXrefs(video);
                     break;
                 }
             }
@@ -400,6 +408,8 @@ public class ImageManager(
                 .Where(tuple => tuple.image is not null)
                 .OrderBy(tuple => tuple.xref.ImageType)
                 .ThenBy(tuple => tuple.linkedXref)
+                // A video's images come after those of every other linked entry.
+                .ThenBy(tuple => tuple.xref.EntityID.EntityType == MetadataEntityType.Video)
                 .ThenByDescending(tuple => IsLocallyMadeEntry(tuple.xref.EntityID.Source))
                 // By source, kind and then the ID as text, as before the IDs became guids.
                 .ThenBy(tuple => tuple.xref.EntityID.Source)
@@ -1498,7 +1508,7 @@ public class ImageManager(
                     )
                 : xrefs => xrefs;
 
-        linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IShokoEpisode;
+        linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IEpisode;
         if (linkedEntityImages.Value)
         {
             var xrefs = new List<IEnumerable<IImageCrossReference>>();
@@ -1555,6 +1565,14 @@ public class ImageManager(
                         AddEntryXrefs(s);
                     foreach (var m in episode.LinkedMovies)
                         AddEntryXrefs(m);
+                    foreach (var video in episode.Videos)
+                        AddEntryXrefs(video);
+                    break;
+                }
+                case IEpisode episode:
+                {
+                    foreach (var video in episode.Videos)
+                        AddEntryXrefs(video);
                     break;
                 }
             }
@@ -1563,6 +1581,8 @@ public class ImageManager(
                 .SelectMany(list => list)
                 .OrderBy(xref => xref.ImageType)
                 .ThenBy(xref => xref.EntityID != entityID)
+                // A video's images come after those of every other linked entry.
+                .ThenBy(xref => xref.EntityID.EntityType == MetadataEntityType.Video)
                 .ThenByDescending(xref => IsLocallyMadeEntry(xref.EntityID.Source))
                 // By source, kind and then the ID as text, as before the IDs became guids.
                 .ThenBy(xref => xref.EntityID.Source)

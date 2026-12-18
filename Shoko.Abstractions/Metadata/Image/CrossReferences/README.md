@@ -94,9 +94,10 @@ default flag. An entity a resolver serves answers those members itself, and
 `null` means it has none.
 
 `ImageFilteringOptions.LinkedEntityImages` defaults to `false` for a plugin
-entity, and `true` adds nothing either: the link walk only covers
-`IShokoGroup`, `IShokoSeries`, a Shoko series' seasons
-(`ISeason<IShokoSeries, IShokoEpisode>`) and `IShokoEpisode`.
+entity other than an episode, and `true` adds nothing either: the link walk
+only covers `IShokoGroup`, `IShokoSeries`, a Shoko series' seasons
+(`ISeason<IShokoSeries, IShokoEpisode>`) and episodes. An episode of any
+source takes the images of its videos, after every other linked entry's.
 
 ## Mistakes that are easy to make
 

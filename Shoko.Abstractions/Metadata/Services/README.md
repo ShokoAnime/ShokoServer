@@ -742,10 +742,11 @@ desired, then enabled.
 `ImageFilteringOptions` fields are tri-state `bool?` filters, except
 `AsPrimaryImage`. `LinkedEntityImages` matters most: `null` (the default)
 means `true` for `IShokoGroup`, `IShokoSeries`, a Shoko series' seasons and
-`IShokoEpisode` and `false` for everything else, which is how a Shoko series
-shows the posters of what it is linked to. Results come own images first, `User` and `Generated`
-sources first within that, deduplicated on image and type. Pass `false` to see
-only what an entity itself owns.
+every episode and `false` for everything else, which is how a Shoko series
+shows the posters of what it is linked to, and an episode the images of its
+videos, after every other linked entry's. Results come own images first,
+`User` and `Generated` sources first within that, deduplicated on image and
+type. Pass `false` to see only what an entity itself owns.
 
 When linked entries' images are included, the entity inherits the image
 preferred on a linked entry unless it prefers one of its own. `IImage.IsPreferred`
