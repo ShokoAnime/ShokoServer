@@ -192,6 +192,7 @@ public class ShokoJsonSchemaGenerator(JsonSerializerSettings newtonsoftJsonSeria
             }));
             generator.Settings.TypeMappers.Add(new PrimitiveTypeMapper(typeof(MetadataSource), s => s.Type = JsonObjectType.String));
             generator.Settings.TypeMappers.Add(new PrimitiveTypeMapper(typeof(MetadataEntityType), s => s.Type = JsonObjectType.String));
+            generator.Settings.TypeMappers.Add(new PrimitiveTypeMapper(typeof(MetadataGuid), s => s.Type = JsonObjectType.String));
             foreach (var parsableType in FindParsableValueTypes(type))
                 generator.Settings.TypeMappers.Add(new PrimitiveTypeMapper(parsableType, s => s.Type = JsonObjectType.String));
 

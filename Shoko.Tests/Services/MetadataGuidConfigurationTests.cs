@@ -45,6 +45,24 @@ public class MetadataGuidConfigurationTests
         Assert.Equal(configuration.Excluded, read.Excluded);
     }
 
+    [Fact]
+    public void ASystemTextJsonConfigurationDescribesAMetadataGuidAsText()
+    {
+        var schema = TestSchemaGenerator.Create().GetSchemaForType(typeof(SystemTextJsonGuidConfiguration)).Schema;
+
+        Assert.Empty(schema.Validate("""{"Entry":"anidb://series/1","Entries":["tmdb://movie/2"]}"""));
+    }
+
+    /// <summary>A System.Text.Json configuration naming metadata identifiers.</summary>
+    public class SystemTextJsonGuidConfiguration : IConfiguration
+    {
+        /// <summary>An entry.</summary>
+        public MetadataGuid? Entry { get; set; }
+
+        /// <summary>A list of entries.</summary>
+        public List<MetadataGuid> Entries { get; set; } = [];
+    }
+
     /// <summary>A configuration keyed and listing by metadata identifiers.</summary>
     public class GuidConfiguration : INewtonsoftJsonConfiguration
     {
