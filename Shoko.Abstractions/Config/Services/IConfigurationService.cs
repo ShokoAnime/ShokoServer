@@ -748,7 +748,10 @@ public interface IConfigurationService
     string RestoreMaskedSecrets(ConfigurationInfo info, string json);
 
     /// <summary>
-    ///   Deserializes the specified JSON configuration.
+    ///   Deserializes the specified JSON configuration, which may still be
+    ///   being edited: an empty <see cref="Metadata.MetadataGuid"/> is one not
+    ///   picked yet, and is read as <c>null</c>. Validating and saving still
+    ///   refuse it.
     /// </summary>
     /// <param name="info">
     ///   The <see cref="ConfigurationInfo" />.
@@ -756,6 +759,9 @@ public interface IConfigurationService
     /// <param name="json">
     ///   The JSON configuration to deserialize.
     /// </param>
+    /// <exception cref="ConfigurationValidationException">
+    ///   Thrown when a value can not be read, naming its path.
+    /// </exception>
     /// <returns>
     ///   The deserialized configuration.
     /// </returns>

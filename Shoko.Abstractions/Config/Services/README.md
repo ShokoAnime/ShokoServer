@@ -416,6 +416,11 @@ time: the API layer, a settings browser, a plugin inspecting another plugin.
   `GenerateSchema(type)`
 - `CreateProvider<TConfig>()`, if you would rather build a provider than inject
   one
+- `Deserialize` reads a configuration that may still be edited, such as the
+  one an options provider or an action is handed: an empty `MetadataGuid` is
+  one not picked yet and reads as `null`, and a value it cannot read throws a
+  `ConfigurationValidationException` naming its path. `Validate` and `Save`
+  still refuse an empty one
 - `RestartPendingFor` and `LoadedEnvironmentVariables`, both keyed by
   configuration ID
 - `Saved` and `RequiresRestart`, the unfiltered counterparts of the provider's

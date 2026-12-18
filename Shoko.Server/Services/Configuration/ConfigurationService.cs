@@ -57,6 +57,16 @@ public partial class ConfigurationService : IConfigurationService
 
     private readonly JsonSerializerOptions _systemTextJsonSerializerOptions;
 
+    /// <summary>
+    ///   The settings a configuration still being edited is read with.
+    /// </summary>
+    private readonly JsonSerializerSettings _draftNewtonsoftJsonSerializerSettings;
+
+    /// <summary>
+    ///   The options a configuration still being edited is read with.
+    /// </summary>
+    private readonly JsonSerializerOptions _draftSystemTextJsonSerializerOptions;
+
     private readonly ShokoJsonSchemaGenerator _jsonSchemaGenerator;
 
     private readonly ReadOnlyConfigurationProperties _readOnlyProperties;
@@ -150,6 +160,10 @@ public partial class ConfigurationService : IConfigurationService
         _secretFingerprintKey = new(LoadOrCreateSecretFingerprintKey);
         _newtonsoftJsonSerializerSettings = ShokoJsonSerializers.CreateNewtonsoftSettings();
         _systemTextJsonSerializerOptions = ShokoJsonSerializers.CreateSystemTextJsonOptions();
+        _draftNewtonsoftJsonSerializerSettings = ShokoJsonSerializers.CreateNewtonsoftSettings();
+        _draftNewtonsoftJsonSerializerSettings.ContractResolver = DraftContractResolver.Instance;
+        _draftSystemTextJsonSerializerOptions = ShokoJsonSerializers.CreateSystemTextJsonOptions();
+        _draftSystemTextJsonSerializerOptions.Converters.Insert(0, new DraftMetadataGuidSystemTextJsonConverter());
         _jsonSchemaGenerator = new(_newtonsoftJsonSerializerSettings, _systemTextJsonSerializerOptions);
         _readOnlyProperties = new(_newtonsoftJsonSerializerSettings, _systemTextJsonSerializerOptions);
         _uiDefinitionBuilder = new(loggerFactory.CreateLogger<UiDefinitionBuilder>());
@@ -1570,9 +1584,9 @@ public partial class ConfigurationService : IConfigurationService
         try
         {
             return (IConfiguration)typeof(ConfigurationService)
-                .GetMethod(nameof(DeserializeInternal), BindingFlags.NonPublic | BindingFlags.Instance)!
+                .GetMethod(nameof(DeserializeDraftInternal), BindingFlags.NonPublic | BindingFlags.Instance)!
                 .MakeGenericMethod(info.Type)
-                .Invoke(this, [json])!;
+                .Invoke(this, [info, json])!;
         }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
@@ -1580,6 +1594,20 @@ public partial class ConfigurationService : IConfigurationService
             throw;
         }
     }
+
+    /// <summary>
+    ///   Reads a configuration that may still be edited, such as one handed to
+    ///   a live edit, an action or an options provider: an empty metadata
+    ///   identifier is read as <c>null</c>, one not picked yet. Saving still
+    ///   refuses it.
+    /// </summary>
+    /// <param name="info">The configuration's info.</param>
+    /// <param name="json">The configuration document.</param>
+    /// <returns>The configuration.</returns>
+    /// <exception cref="ConfigurationValidationException">A value could not be read; its path is named.</exception>
+    private TConfig DeserializeDraftInternal<TConfig>(ConfigurationInfo info, string json) where TConfig : class, IConfiguration, new()
+        => TryDeserializeInternal<TConfig>(json, _draftNewtonsoftJsonSerializerSettings, _draftSystemTextJsonSerializerOptions, out var errorPath, out var errorMessage)
+            ?? throw new ConfigurationValidationException("read", info, new Dictionary<string, IReadOnlyList<string>> { [errorPath] = [errorMessage] });
 
     private TConfig DeserializeInternal<TConfig>(string json) where TConfig : class, IConfiguration, new()
         => typeof(TConfig).IsAssignableTo(typeof(INewtonsoftJsonConfiguration))
@@ -1595,6 +1623,21 @@ public partial class ConfigurationService : IConfigurationService
     /// <param name="errorMessage">Why the document could not be read. Only meaningful when <c>null</c> is returned.</param>
     /// <returns>The configuration, or <c>null</c> if the document could not be read.</returns>
     private TConfig? TryDeserializeInternal<TConfig>(string json, out string errorPath, out string errorMessage) where TConfig : class, IConfiguration, new()
+        => TryDeserializeInternal<TConfig>(json, _newtonsoftJsonSerializerSettings, _systemTextJsonSerializerOptions, out errorPath, out errorMessage);
+
+    /// <inheritdoc cref="TryDeserializeInternal{TConfig}(string, out string, out string)"/>
+    /// <param name="json">The configuration document.</param>
+    /// <param name="newtonsoftSettings">The settings for a Newtonsoft.Json configuration.</param>
+    /// <param name="systemTextJsonOptions">The options for a System.Text.Json configuration.</param>
+    /// <param name="errorPath">The path of the value that could not be read, or an empty string for the whole document.</param>
+    /// <param name="errorMessage">Why the document could not be read. Only meaningful when <c>null</c> is returned.</param>
+    private static TConfig? TryDeserializeInternal<TConfig>(
+        string json,
+        JsonSerializerSettings newtonsoftSettings,
+        JsonSerializerOptions systemTextJsonOptions,
+        out string errorPath,
+        out string errorMessage
+    ) where TConfig : class, IConfiguration, new()
     {
         errorPath = string.Empty;
         errorMessage = "The document holds no configuration.";
@@ -1604,7 +1647,7 @@ public partial class ConfigurationService : IConfigurationService
             using var reader = new JsonTextReader(new StringReader(json));
             try
             {
-                return Newtonsoft.Json.JsonSerializer.CreateDefault(_newtonsoftJsonSerializerSettings).Deserialize<TConfig>(reader);
+                return Newtonsoft.Json.JsonSerializer.CreateDefault(newtonsoftSettings).Deserialize<TConfig>(reader);
             }
             catch (Newtonsoft.Json.JsonException ex)
             {
@@ -1616,7 +1659,7 @@ public partial class ConfigurationService : IConfigurationService
 
         try
         {
-            return JsonSerializer.Deserialize<TConfig>(json, _systemTextJsonSerializerOptions);
+            return JsonSerializer.Deserialize<TConfig>(json, systemTextJsonOptions);
         }
         catch (System.Text.Json.JsonException ex)
         {
