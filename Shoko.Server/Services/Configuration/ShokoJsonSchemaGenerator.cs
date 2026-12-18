@@ -269,6 +269,8 @@ public class ShokoJsonSchemaGenerator(JsonSerializerSettings newtonsoftJsonSeria
 
                     if (schemaValue.Default is null && instance is not null)
                         schemaValue.Default = ReadDefault(instance, propertyBuilder.MemberName, schemaValue, emitContext);
+                    if (classBuilder.Type.GetProperty(propertyBuilder.MemberName, BindingFlags.Public | BindingFlags.Instance) is { } clrProperty)
+                        ApplyTypeDefaults(clrProperty.PropertyType, schemaValue, emitContext);
 
                     // Handle enum default values.
                     if (propertyBuilder.Element is UiEnumElementBuilder { Values: var enumValues } &&
@@ -318,6 +320,75 @@ public class ShokoJsonSchemaGenerator(JsonSerializerSettings newtonsoftJsonSeria
             return null;
         }
     }
+
+    /// <summary>
+    ///   Fills in the default a type declares with <see cref="DefaultValueAttribute"/>
+    ///   on itself, for a member of it, and for the items of a list or the
+    ///   values of a dictionary of it, wherever neither the member's own
+    ///   attribute nor a fresh instance gave one.
+    /// </summary>
+    /// <param name="type">The member's type.</param>
+    /// <param name="schemaValue">The member's schema.</param>
+    /// <param name="emitContext">Serialises a value the way its owner would.</param>
+    private static void ApplyTypeDefaults(Type type, JsonSchema schemaValue, UiEmitContext emitContext)
+    {
+        SetTypeDefault(type, schemaValue, emitContext);
+        if (type == typeof(string))
+            return;
+
+        if (GetDictionaryValueType(type) is { } valueType)
+        {
+            if (schemaValue.AdditionalPropertiesSchema is { } valueSchema)
+                SetTypeDefault(valueType, valueSchema, emitContext);
+            return;
+        }
+
+        if (GetItemType(type) is { } itemType && schemaValue.Item is { } itemSchema)
+            SetTypeDefault(itemType, itemSchema, emitContext);
+    }
+
+    /// <summary>
+    ///   Sets a schema's default to the one its type declares on itself, when
+    ///   the schema has none yet.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <param name="schema">The schema describing a value of the type.</param>
+    /// <param name="emitContext">Serialises a value the way its owner would.</param>
+    private static void SetTypeDefault(Type type, JsonSchema schema, UiEmitContext emitContext)
+    {
+        if (schema.Default is not null)
+            return;
+
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type.GetCustomAttribute<DefaultValueAttribute>(inherit: false) is not { Value: { } value })
+            return;
+
+        var token = emitContext.ConvertToken(value);
+        if (token is not null and not { Type: JTokenType.Null })
+            schema.Default = token;
+    }
+
+    /// <summary>
+    ///   The value type of a dictionary type, or <c>null</c> for any other type.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The value type.</returns>
+    private static Type? GetDictionaryValueType(Type type)
+        => (type.IsGenericType && type.GetGenericTypeDefinition() is var definition && (definition == typeof(IDictionary<,>) || definition == typeof(IReadOnlyDictionary<,>)) ? type : null)
+            ?.GetGenericArguments()[1]
+            ?? type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IDictionary<,>))?.GetGenericArguments()[1];
+
+    /// <summary>
+    ///   The item type of an array or list type, or <c>null</c> for any other
+    ///   type.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    /// <returns>The item type.</returns>
+    private static Type? GetItemType(Type type)
+        => type.IsArray
+            ? type.GetElementType()
+            : (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>) ? type : null)?.GetGenericArguments()[0]
+                ?? type.GetInterfaces().FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
 
     /// <summary>
     ///   Reads a member's default off a constructed instance, written the way

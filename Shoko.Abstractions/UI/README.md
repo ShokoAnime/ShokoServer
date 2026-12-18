@@ -137,9 +137,12 @@ and whatever constraints apply to it.
 
 `Default` is what a freshly constructed instance holds, so a property
 initialiser counts the same as `[DefaultValue]`, which wins when both are
-given. An action's parameters take theirs from the instance the server built
-when it registered the action. A nested class carries no default of its own,
-since its members carry theirs, and a password never carries one.
+given. Where neither gives one, a `[DefaultValue]` on the member's type is
+used, and the same on the type of a list's items or a dictionary's values is
+what a new entry starts at. An action's parameters take theirs from the
+instance the server built when it registered the action. A nested class
+carries no default of its own, since its members carry theirs, and a password
+never carries one.
 
 `[DeniedValues]` is filed on the element that can act on it. On a list or a
 dictionary it describes an entry, so it lands on the item rather than on the
