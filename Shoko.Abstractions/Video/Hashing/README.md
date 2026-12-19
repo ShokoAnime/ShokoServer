@@ -30,7 +30,11 @@ Two consequences worth internalising before writing a provider:
 1. **ED2K is not optional.** If no provider returns a well-formed ED2K digest
    for a file, the service's hash run throws once it has collected every
    provider's answer, and the file is never imported. The service maps ED2K
-   back to the built-in provider whenever nothing else claims it.
+   back to the built-in provider whenever nothing else claims it. When a
+   plugin's provider holds ED2K and gives none, as it may for a file it does
+   not read, the run throws `HashNotProvidedException`, naming the provider,
+   the managed folder, the relative path and the file handed to it, and the
+   hash job logs it as a warning rather than an error.
 2. **A hash run happens once per file,** not once per provider run. Your
    provider is called with the file already open to the rest of the pipeline,
    so a slow provider slows down every import.

@@ -143,6 +143,9 @@ public interface IVideoHashingService
     /// <exception cref="InvalidOperationException">
     ///   Thrown if the file is not a video or video container.
     /// </exception>
+    /// <exception cref="HashNotProvidedException">
+    ///   Thrown if a plugin's provider enabled for ED2K gave no ED2K hash.
+    /// </exception>
     /// <returns>
     ///   The hashes for the file.
     /// </returns>
@@ -206,6 +209,9 @@ public interface IVideoHashingService
     /// <param name="cancellationToken">
     ///   The cancellation token.
     /// </param>
+    /// <exception cref="HashNotProvidedException">
+    ///   Thrown if a plugin's provider enabled for ED2K gave no ED2K hash.
+    /// </exception>
     /// <returns>
     ///   The hashes for the file.
     /// </returns>

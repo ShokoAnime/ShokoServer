@@ -4,6 +4,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Moq;
+using Shoko.Abstractions.FileSystem;
+using Shoko.Abstractions.FileSystem.Services;
+using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Services;
 using Shoko.Server.Models.Shoko;
@@ -15,7 +18,8 @@ using Xunit;
 namespace Shoko.Tests.Scheduling.Jobs.Shoko;
 
 /// <summary>
-/// Covers a hash job for a file no managed folder holds any longer.
+/// Covers a hash job for a file no managed folder holds any longer, and one
+/// whose hashes a plugin's provider did not give.
 /// </summary>
 public class HashFileJobTests
 {
@@ -47,6 +51,42 @@ public class HashFileJobTests
         hashing.Verify(service => service.GetHashesForPath(
             Path.Combine(Root, "show", "episode.mkv"), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task APluginProviderGivingNoHash_IsAWarning()
+    {
+        var path = Path.Combine(Root, "show", "episode.mkv");
+        var (job, hashing, logger) = Build(path);
+        hashing
+            .Setup(service => service.GetHashesForPath(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HashNotProvidedException(
+                "ED2K",
+                Provider("Some Provider"),
+                Mock.Of<IManagedFolder>(folder => folder.Path == Root),
+                Path.Combine("show", "episode.mkv"),
+                new FileSystemEntry(Mock.Of<IFileSystem>(), path, isDirectory: false)
+            ));
+
+        await job.Execute();
+
+        logger.Verify(log => log.Log(
+            LogLevel.Warning, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), null, It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+        logger.Verify(log => log.Log(
+            LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Never);
+    }
+
+    private static HashProviderInfo Provider(string name)
+        => new()
+        {
+            ID = Guid.NewGuid(),
+            Version = new(1, 0),
+            Name = name,
+            Description = string.Empty,
+            Provider = Mock.Of<IHashProvider>(),
+            ConfigurationInfo = null,
+            PluginInfo = null!,
+            EnabledHashTypes = ["ED2K"],
+        };
 
     private static (HashFileJob Job, Mock<IVideoHashingService> Hashing, Mock<ILogger> Logger) Build(string filePath)
     {

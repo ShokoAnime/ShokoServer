@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.Utilities;
+using Shoko.Abstractions.Video.Hashing;
 using Shoko.Abstractions.Video.Services;
 using Shoko.QueueProcessor.Acquisition.Attributes;
 using Shoko.QueueProcessor.Builder;
@@ -59,6 +60,10 @@ public class HashFileJob(IVideoHashingService videoHashingService, ShokoManagedF
         {
             _logger.LogInformation("Processing {Job}: {FileName}", nameof(HashFileJob), VideoService.GetDistinctPath(FilePath));
             await videoHashingService.GetHashesForPath(FilePath, useExistingHashes: !ForceHash, skipFindRelease: SkipFindRelease, skipEvents: SkipEvents);
+        }
+        catch (HashNotProvidedException ex)
+        {
+            _logger.LogWarning("Could not hash {FileName}: {Reason}", VideoService.GetDistinctPath(FilePath), ex.Message);
         }
         catch (Exception ex)
         {

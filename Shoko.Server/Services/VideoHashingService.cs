@@ -574,6 +574,7 @@ public class VideoHashingService(
 
         var existingHashes = !useExistingHashes ? [] : video.Hashes;
         IReadOnlyList<IHashDigest> hashes;
+        FileSystemEntry? file = null;
         if (useExistingHashes && !isNewVideo && existingHashes.Any(hash => hash.Type is ED2K) && AllEnabledHashTypes.All(type => existingHashes.Any(hash => hash.Type == type)))
         {
             // Every enabled hash is known and none was asked for again: nothing to read.
@@ -582,7 +583,7 @@ public class VideoHashingService(
         }
         else
         {
-            var file = fileSystem.FileExists(resolvedPath)
+            file = fileSystem.FileExists(resolvedPath)
                 ? new FileSystemEntry(fileSystem, resolvedPath, isDirectory: false)
                 : throw new FileNotFoundException($"File does not exist: {resolvedPath}", resolvedPath);
             hashes = await TryHashOnce(file, existingHashes, cancellationToken).ConfigureAwait(false);
@@ -590,7 +591,12 @@ public class VideoHashingService(
 
         var ed2k = hashes.FirstOrDefault(x => x.Type is ED2K);
         if (ed2k is not { Type: ED2K, Value.Length: 32 })
+        {
+            // A plugin's provider may give nothing for a file, such as one it does not read; that is its own doing.
+            if (file is not null && GetAvailableProviders(onlyEnabled: true).FirstOrDefault(p => p.EnabledHashTypes.Contains(ED2K)) is { } provider && provider.ID != _coreProviderID)
+                throw new HashNotProvidedException(ED2K, provider, folder, videoLocation.RelativePath, file);
             throw new InvalidOperationException($"Could not get ED2K hash for {originalPath}");
+        }
 
         // Finding the video by its ED2K and saving it go together, so two hashing jobs
         // finishing for the same content at once share one video record instead of both
