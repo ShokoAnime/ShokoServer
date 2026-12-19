@@ -18,7 +18,7 @@ WORKDIR /usr/src/app/source
 
 RUN dotnet build -c=Release -r linux-x64 -f net10.0 -o=/usr/src/app/build/ Shoko.CLI/Shoko.CLI.csproj /p:Version="${version}" /p:InformationalVersion="\"channel=${channel},commit=${commit},tag=${tag},date=${date},\"" /p:ShokoBundleReleasedPlugins=${bundle_plugins} /p:ShokoReleasedPluginsOffline=${plugins_offline}
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
 ENV PUID=1000 \
     PGID=100 \
     LANG=C.UTF-8 \
@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y gnupg curl \
     && gpg --no-default-keyring --keyring ./temp-keyring.gpg --import pubkey.gpg \
     && gpg --no-default-keyring --keyring ./temp-keyring.gpg --export --output /usr/share/keyrings/mediainfo.gpg \
     && rm pubkey.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/mediainfo.gpg] https://mediaarea.net/repo/deb/debian/ bookworm main" | tee -a /etc/apt/sources.list \
+    && echo "deb [signed-by=/usr/share/keyrings/mediainfo.gpg] https://mediaarea.net/repo/deb/ubuntu/ noble main" | tee -a /etc/apt/sources.list \
     && apt-get update && apt-get install -y apt-utils gosu mediainfo librhash-dev
 
 WORKDIR /usr/src/app/build
