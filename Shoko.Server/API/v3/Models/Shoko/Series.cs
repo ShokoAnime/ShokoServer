@@ -44,6 +44,12 @@ public class Series : BaseModel
     public SeriesIDs IDs { get; set; }
 
     /// <summary>
+    /// The sort name for the series.
+    /// </summary>
+    [Required]
+    public string SortName { get; set; }
+
+    /// <summary>
     /// Indicates that the series have a custom name set.
     /// </summary>
     [Required]
@@ -173,6 +179,7 @@ public class Series : BaseModel
             .Select(resource => new Resource(resource))
             .ToList();
         Name = ser.Title;
+        SortName = ser.SortTitle.Value ?? string.Empty;
         HasCustomName = ser.CustomTitle is not null;
         Description = ser.PreferredOverview?.Value ?? string.Empty;
         IsFavorite = userData?.IsFavorite ?? false;
