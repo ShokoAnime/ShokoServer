@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using Mono.Unix;
+using Mono.Unix.Native;
 using Shoko.Abstractions.Core.Services;
 using Shoko.Server.Services;
 
@@ -9,8 +10,6 @@ namespace Shoko.Server.Utilities;
 
 public static class LinuxFS
 {
-    private static UnixUserInfo? RealUser;
-
     private static bool CanRun()
     {
         return Environment.OSVersion.Platform == PlatformID.MacOSX || Environment.OSVersion.Platform == PlatformID.Unix;
@@ -21,16 +20,16 @@ public static class LinuxFS
         if (!CanRun())
             return;
 
-        RealUser ??= UnixUserInfo.GetRealUser();
-
+        // The process's own IDs are read without looking the user up: a
+        // container may run as an ID with no account, which a lookup refuses.
         // if uid is not valid (<0), skip
-        // if uid = 0 (trying to set as root), and we are not root (RealUser.UserId != 0), then set it to the current user
-        // if uid = 0 and we are root (RealUser.UserId = 0), then nothing changes, and it can use those values
-        if (uid == 0 && RealUser.UserId != 0)
-            uid = RealUser.UserId;
+        // if uid = 0 (trying to set as root), and we are not root, then set it to the current user
+        // if uid = 0 and we are root, then nothing changes, and it can use those values
+        if (uid == 0 && Syscall.getuid() is var realUid and not 0)
+            uid = realUid;
 
-        if (gid == 0 && RealUser.GroupId != 0)
-            gid = RealUser.GroupId;
+        if (gid == 0 && Syscall.getgid() is var realGid and not 0)
+            gid = realGid;
 
         var file = new UnixFileInfo(path);
         var newMode = (FileAccessPermissions)Convert.ToInt32(mode.ToString(), 8);
