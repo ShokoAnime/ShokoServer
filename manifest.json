@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.27",
+      "tag": "v6.0.2-dev.27",
+      "commit": "b96df55d574ccf5793f9cc4c348276c974d3ab71",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.27/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-19T17:14:32Z",
+      "releaseNotes": "\n`fix` (`db`): **Refuse database servers too old for the schema steps**:\n\n- Checked the server before the schema steps: MariaDB 10.6 or MySQL 8.0.4 for `JSON_TABLE`, SQL Server 2017 for `CONCAT_WS`, and a compatibility level of 130 for `OPENJSON`.\n- Older servers failed the upgrade midway with a syntax error; the start now fails first, naming what is needed.\n\n`feat` (`images`): **Show a video's images on its episodes**:\n\n- An episode of any source now takes the images of its videos.\n- They come after the images of every other linked entry.\n\n`feat` (`config`): **Use a type's own `[DefaultValue]` in the schema**:\n\n- A member with no default of its own, from its attribute or a fresh instance, now takes the `[DefaultValue]` declared on its type.\n- The items of a list and the values of a dictionary take their type's default the same way, so a new entry starts at it.\n\n`fix` (`config`): **Describe a `MetadataGuid` as text in System.Text.Json configurations**:\n\n- The schema of a System.Text.Json configuration described a `MetadataGuid` as an object, so validation refused every identifier.\n- It is now mapped as a string, as `MetadataSource` and `MetadataEntityType` are.\n\n`fix` (`config`): **Read an empty `MetadataGuid` in a draft as not picked yet**:\n\n- `IConfigurationService.Deserialize`, used for live edits, actions and options, now reads an empty `MetadataGuid` as `null` instead of throwing.\n- A value it cannot read throws a `ConfigurationValidationException` naming its path, so the routes answer 400 rather than 500.\n- `Validate` and `Save` still refuse an empty one.\n\n`fix`: **Log a plugin hash provider giving no ED2K hash as a warning**:\n\n- When the provider enabled for ED2K is a plugin's and gives no ED2K hash, hashing now throws a `HashNotProvidedException` with the provider, the managed folder, the relative path and the file handed to it.\n- The exception is in the abstractions, so plugins calling `IVideoHashingService` can catch it.\n- `HashFileJob` logs it as a warning, so it is no longer reported as a server error.\n- A miss by the core's own provider is still an error.\n\n`fix`: **Set Linux permissions when the process's user has no account**:\n\n- `LinuxFS.SetLinuxPermissions` looked up the process's user to read its IDs, which throws for an ID with no `/etc/passwd` entry, such as a container run with a bare `user:`.\n- It now reads them with `getuid`/`getgid`, so every relocated file is no longer an error.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.9**.\n\n`feat` (`api`): **Expose SortName on v3 Series model** ([#1492](https://github.com/ShokoAnime/ShokoServer/pull/1492)): (_Skip CI_)\n\nAdd required `SortName` property to `Series` populated from `ser.SortTitle.Value`\n\n`repo` (`docker`): **Install MediaInfo from MediaArea's Ubuntu noble repo**:\n\n- The images run on Ubuntu 24.04 (`aspnet:10.0`, now pinned as `10.0-noble`), but installed MediaArea's Debian bookworm packages, whose index currently lists the wrong size for `libzen0v5` and fails the build.\n- They now use MediaArea's noble repo, built for the base the images actually run on.\n"
+    },
+    {
       "version": "6.0.2.26",
       "tag": "v6.0.2-dev.26",
       "commit": "d244203a280b5b0e8a792f26142ed1946337eec2",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.13/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-03T07:16:40Z",
       "releaseNotes": "\n`chore`: **Remove private fields that are never read**:\n\n- Dropped the constructor arguments that only fed them, in `PlaylistController`, `AnidbService`, `ShokoGroupManager`, `VideoService` and `NullToDefaultValueResolver`\n- `HttpAnimeParser` no longer looks up the Tokyo time zone; the AniDB dates it parses are date-only\n\n`chore`: **Remove unused usings**.\n\n`misc`: **Correct job details**.\n"
-    },
-    {
-      "version": "6.0.1.12",
-      "tag": "v6.0.1-dev.12",
-      "commit": "68247c8ee07eeefbceb22389b517d3dde89084e4",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.12/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-03T01:19:48Z",
-      "releaseNotes": "\n`fix` (`abstractions`): **Word the filter expression help in terms of a series or group** ([#1483](https://github.com/ShokoAnime/ShokoServer/pull/1483)):\n\nThe help text of the `Info` expressions told users that a condition passes \"if the filterable\" has something. Users know the thing a filter applies to as a series or a group, so the help now says that.\n\n- Replaced \"filterable\" with \"series or group\" in the `HelpDescription` of the 20 `Info` and `User` expressions that used it\n- Left the XML docs, the identifiers and the selector and sorting descriptions as they were\n\nCo-authored-by: User <user@example.com>\n"
     }
   ]
 }
