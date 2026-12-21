@@ -666,7 +666,7 @@ public class ImageManagementController(
     /// <param name="xrefSource">Filter by cross-reference source.</param>
     /// <param name="isEnabled">Filter by enabled state.</param>
     /// <param name="isDesired">Filter by desired state.</param>
-    /// <param name="isPreferred">Filter by preferred state.</param>
+    /// <param name="isPreferred">Filter by preferred state. Only the entity's own cross-references can be preferred; a linked entity's count as not preferred.</param>
     /// <param name="isAvailable">Filter by available state.</param>
     /// <param name="isPrimaryImage">Filter to only primary images.</param>
     /// <param name="isPrimaryAvailable">Filter by primary image availability.</param>

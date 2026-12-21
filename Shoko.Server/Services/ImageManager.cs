@@ -309,7 +309,7 @@ public class ImageManager(
         var primaryImage = options?.AsPrimaryImage ?? false;
         var isPrimaryAvailable = options?.IsPrimaryAvailable;
         var linkedEntityImages = options?.LinkedEntityImages;
-        Func<IEnumerable<IImageCrossReference>, IEnumerable<IImageCrossReference>> filter =
+        Func<IEnumerable<IImageCrossReference>, bool, IEnumerable<IImageCrossReference>> filter =
             imageSource is not null ||
             imageType is not null ||
             xrefSource is not null ||
@@ -319,32 +319,32 @@ public class ImageManager(
             isAvailable is not null ||
             isPrimaryImage is not null ||
             isPrimaryAvailable is not null
-                ? xrefs => xrefs
+                ? (xrefs, isLinked) => xrefs
                     .Where(xref =>
                         (imageSource is null || xref.ImageSource == imageSource) &&
                         (imageType is null || xref.ImageType == imageType) &&
                         (xrefSource is null || xref.Source == xrefSource) &&
                         (isEnabled is null || xref.IsEnabled == isEnabled) &&
                         (isDesired is null || xref.IsDesired == isDesired) &&
-                        (isPreferred is null || xref.IsPreferred == isPreferred) &&
+                        (isPreferred is null || (!isLinked && xref.IsPreferred) == isPreferred) &&
                         (isAvailable is null || xref.IsAvailable == isAvailable) &&
                         (isPrimaryImage is null || xref.PrimaryImageID == xref.ImageID == isPrimaryImage) &&
                         (isPrimaryAvailable is null || xref.IsPrimaryAvailable == isPrimaryAvailable)
                     )
-                : xrefs => xrefs;
+                : (xrefs, isLinked) => xrefs;
 
         linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IEpisode;
         if (linkedEntityImages.Value)
         {
-            var xrefs = new List<IEnumerable<IImageCrossReference>>();
+            var xrefs = new List<IEnumerable<(IImageCrossReference xref, bool isLinked)>>();
             var visitedEntities = new HashSet<MetadataGuid>();
-            void AddEntryXrefs(IMetadata entry)
+            void AddEntryXrefs(IMetadata entry, bool isLinked = true)
             {
                 // The same entity can be reachable through more than one link, and we only want its images once.
                 if (!visitedEntities.Add(entry.ID))
                     return;
 
-                xrefs.Add(filter(xrefRepository.GetByEntity(entry.ID)).ToList());
+                xrefs.Add(filter(xrefRepository.GetByEntity(entry.ID), isLinked).Select(xref => (xref, isLinked)).ToList());
             }
 
             void AddSeriesXrefs(IShokoSeries series)
@@ -358,7 +358,7 @@ public class ImageManager(
                     AddEntryXrefs(m);
             }
 
-            AddEntryXrefs(entity);
+            AddEntryXrefs(entity, false);
 
             switch (entity)
             {
@@ -404,7 +404,7 @@ public class ImageManager(
 
             return xrefs
                 .SelectMany(list => list)
-                .Select(xref => (xref, image: GetImageByID(xref.ImageID, primaryImage)!, linkedXref: xref.EntityID != entityID))
+                .Select(pair => (pair.xref, image: GetImageByID(pair.xref.ImageID, primaryImage)!, linkedXref: pair.isLinked))
                 .Where(tuple => tuple.image is not null)
                 .OrderBy(tuple => tuple.xref.ImageType)
                 .ThenBy(tuple => tuple.linkedXref)
@@ -422,7 +422,7 @@ public class ImageManager(
                 .ToList();
         }
 
-        return filter(xrefRepository.GetByEntity(entityID))
+        return filter(xrefRepository.GetByEntity(entityID), false)
             .Select(xref => (xref, image: GetImageByID(xref.ImageID, primaryImage)!))
             .Where(tuple => tuple.image is not null)
             .OrderBy(tuple => tuple.xref.ImageType)
@@ -1484,7 +1484,7 @@ public class ImageManager(
         var isPrimaryImage = options?.IsPrimaryImage;
         var isPrimaryAvailable = options?.IsPrimaryAvailable;
         var linkedEntityImages = options?.LinkedEntityImages;
-        Func<IEnumerable<IImageCrossReference>, IEnumerable<IImageCrossReference>> filter =
+        Func<IEnumerable<IImageCrossReference>, bool, IEnumerable<IImageCrossReference>> filter =
             imageSource is not null ||
             imageType is not null ||
             xrefSource is not null ||
@@ -1494,32 +1494,32 @@ public class ImageManager(
             isAvailable is not null ||
             isPrimaryImage is not null ||
             isPrimaryAvailable is not null
-                ? xrefs => xrefs
+                ? (xrefs, isLinked) => xrefs
                     .Where(xref =>
                         (imageSource is null || xref.ImageSource == imageSource) &&
                         (imageType is null || xref.ImageType == imageType) &&
                         (xrefSource is null || xref.Source == xrefSource) &&
                         (isEnabled is null || xref.IsEnabled == isEnabled) &&
                         (isDesired is null || xref.IsDesired == isDesired) &&
-                        (isPreferred is null || xref.IsPreferred == isPreferred) &&
+                        (isPreferred is null || (!isLinked && xref.IsPreferred) == isPreferred) &&
                         (isAvailable is null || xref.IsAvailable == isAvailable) &&
                         (isPrimaryImage is null || xref.PrimaryImageID == xref.ImageID == isPrimaryImage) &&
                         (isPrimaryAvailable is null || xref.IsPrimaryAvailable == isPrimaryAvailable)
                     )
-                : xrefs => xrefs;
+                : (xrefs, isLinked) => xrefs;
 
         linkedEntityImages ??= entity is IShokoGroup or IShokoSeries or ISeason<IShokoSeries, IShokoEpisode> or IEpisode;
         if (linkedEntityImages.Value)
         {
-            var xrefs = new List<IEnumerable<IImageCrossReference>>();
+            var xrefs = new List<IEnumerable<(IImageCrossReference xref, bool isLinked)>>();
             var visitedEntities = new HashSet<MetadataGuid>();
-            void AddEntryXrefs(IMetadata entry)
+            void AddEntryXrefs(IMetadata entry, bool isLinked = true)
             {
                 // The same entity can be reachable through more than one link, and we only want its images once.
                 if (!visitedEntities.Add(entry.ID))
                     return;
 
-                xrefs.Add(filter(xrefRepository.GetByEntity(entry.ID)).ToList());
+                xrefs.Add(filter(xrefRepository.GetByEntity(entry.ID), isLinked).Select(xref => (xref, isLinked)).ToList());
             }
 
             void AddSeriesXrefs(IShokoSeries series)
@@ -1533,7 +1533,7 @@ public class ImageManager(
                     AddEntryXrefs(m);
             }
 
-            AddEntryXrefs(entity);
+            AddEntryXrefs(entity, false);
 
             switch (entity)
             {
@@ -1579,21 +1579,22 @@ public class ImageManager(
 
             return xrefs
                 .SelectMany(list => list)
-                .OrderBy(xref => xref.ImageType)
-                .ThenBy(xref => xref.EntityID != entityID)
+                .OrderBy(pair => pair.xref.ImageType)
+                .ThenBy(pair => pair.isLinked)
                 // A video's images come after those of every other linked entry.
-                .ThenBy(xref => xref.EntityID.EntityType == MetadataEntityType.Video)
-                .ThenByDescending(xref => IsLocallyMadeEntry(xref.EntityID.Source))
+                .ThenBy(pair => pair.xref.EntityID.EntityType == MetadataEntityType.Video)
+                .ThenByDescending(pair => IsLocallyMadeEntry(pair.xref.EntityID.Source))
                 // By source, kind and then the ID as text, as before the IDs became guids.
-                .ThenBy(xref => xref.EntityID.Source)
-                .ThenBy(xref => xref.EntityID.EntityType)
-                .ThenBy(xref => xref.EntityID.ID)
-                .ThenBy(xref => xref.Ordering)
-                .ThenBy(xref => xref.Source)
+                .ThenBy(pair => pair.xref.EntityID.Source)
+                .ThenBy(pair => pair.xref.EntityID.EntityType)
+                .ThenBy(pair => pair.xref.EntityID.ID)
+                .ThenBy(pair => pair.xref.Ordering)
+                .ThenBy(pair => pair.xref.Source)
+                .Select(pair => pair.xref)
                 .ToList();
         }
 
-        return filter(xrefRepository.GetByEntity(entityID))
+        return filter(xrefRepository.GetByEntity(entityID), false)
             .OrderBy(xref => xref.ImageType)
             .ThenBy(xref => xref.Ordering)
             .ToList();

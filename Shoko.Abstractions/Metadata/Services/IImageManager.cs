@@ -162,8 +162,9 @@ public interface IImageManager
     /// <remarks>
     ///   With the linked entries' images included, the entity's own
     ///   cross-references come first, and <see cref="IImage.IsPreferred"/> is
-    ///   only set through them; an image preferred on a linked entry is what
-    ///   the entity inherits while it has no preferred image of its own.
+    ///   only set through them. <see cref="ImageFilteringOptions.IsPreferred"/>
+    ///   reads it the same way, so an image preferred on a linked entry counts
+    ///   as not preferred for the entity.
     /// </remarks>
     /// <param name="entity">
     ///   The entity to get images for.

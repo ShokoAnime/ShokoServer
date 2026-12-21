@@ -731,12 +731,11 @@ var poster = series.GetBestImageForType(ImageEntityType.Primary);
 // Everything, or a filtered view.
 var backdrops = series.GetImages(new() { ImageType = ImageEntityType.Backdrop });
 
-// What the user pinned, on the entity or a linked entry.
+// What the user pinned on the entity itself.
 var preferred = series.GetPreferredImageForType(ImageEntityType.Primary);
 ```
 
-The best image is the preferred one (own or inherited), then the entity's
-default, then the first enabled and available one, degrading to enabled and
+The best image is the entity's own preferred one, then its default, then the first enabled and available one, degrading to enabled and
 desired, then enabled.
 
 `ImageFilteringOptions` fields are tri-state `bool?` filters, except
@@ -748,10 +747,13 @@ videos, after every other linked entry's. Results come own images first,
 `User` and `Generated` sources first within that, deduplicated on image and
 type. Pass `false` to see only what an entity itself owns.
 
-When linked entries' images are included, the entity inherits the image
-preferred on a linked entry unless it prefers one of its own. `IImage.IsPreferred`
-reads only the entity's own cross-reference, and `SetPreferredImageForEntity`
-always writes the entity's own, never the (often shared) linked entry's.
+An image preferred on a linked entry is never the entity's preferred image,
+also when linked entries' images are included. `IImage.IsPreferred` and the
+`IsPreferred` filter read only the entity's own cross-references, so a
+preferred poster on a linked season or show does not become its Shoko series'
+best image. `SetPreferredImageForEntity` always writes the entity's own, never
+the (often shared) linked entry's. A Shoko group's best image falls back to its
+main series' preferred one, without counting as the group's preferred.
 
 `GetImageByID(Guid)` finds an image; `GetImageBySourceAndRemoteResourceID` is
 how a provider checks for one it stored before.

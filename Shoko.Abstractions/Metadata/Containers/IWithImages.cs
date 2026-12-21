@@ -25,9 +25,9 @@ public interface IWithImages : IMetadata
     ///   the entity, or <c>null</c> if no preferred image is set.
     /// </summary>
     /// <remarks>
-    ///   When the entity's images include its linked entries' (a Shoko group,
-    ///   series, season or episode), its own preferred image wins, else it
-    ///   inherits a linked entry's.
+    ///   Only the entity's own preferred image counts, also when its images
+    ///   include its linked entries' (a Shoko group, series, season or
+    ///   episode); an image preferred on a linked entry is never the entity's.
     ///   <see cref="IImageManager.SetPreferredImageForEntity(IWithImages, ImageEntityType, IImage)"/>
     ///   always writes the entity's own cross-reference, never a shared one.
     /// </remarks>
@@ -45,8 +45,8 @@ public interface IWithImages : IMetadata
     ///   Get all preferred images for the entity.
     /// </summary>
     /// <remarks>
-    ///   Its own first, then the ones it inherits from linked entries, when its
-    ///   images include theirs; see <see cref="GetPreferredImageForType"/>.
+    ///   Only the entity's own, never a linked entry's; see
+    ///   <see cref="GetPreferredImageForType"/>.
     /// </remarks>
     /// <returns>
     ///   All preferred images for the entity.
@@ -80,8 +80,8 @@ public interface IWithImages : IMetadata
     ///   Get all cross-references for all preferred images for the entity.
     /// </summary>
     /// <remarks>
-    ///   Its own first, then the ones it inherits from linked entries, when its
-    ///   images include theirs; see <see cref="GetPreferredImageForType"/>.
+    ///   Only the entity's own, never a linked entry's; see
+    ///   <see cref="GetPreferredImageForType"/>.
     /// </remarks>
     /// <returns>
     ///   All cross-references for all preferred images for the entity.
@@ -248,8 +248,8 @@ public interface IWithImages : IMetadata
     ///   best image is set.
     /// </summary>
     /// <remarks>
-    ///   The preferred one, the entity's own or inherited from a linked entry
-    ///   (see <see cref="GetPreferredImageForType"/>), then the default, the
+    ///   The entity's own preferred one (see
+    ///   <see cref="GetPreferredImageForType"/>), then the default, the
     ///   source's own pick, then the first enabled one, favouring available
     ///   and desired ones. The preferred and default ones only count while
     ///   enabled and available.

@@ -90,8 +90,9 @@ public class Image
     /// <remarks>
     /// An image preferred only on a linked entry is not marked; the entity's
     /// <c>Images/{type}/Default</c> route writes the entity's own link. Series
-    /// and group <c>Images</c> show the preferred image (own or inherited), then
-    /// the source's default, then the first; episode and linked entry
+    /// <c>Images</c> show the series' own preferred image, and group
+    /// <c>Images</c> the group's own and then its main series' preferred one,
+    /// then the source's default, then the first; episode and linked entry
     /// <c>Images</c> show the one marked here, else the first desired one.
     /// </remarks>
     [Required]

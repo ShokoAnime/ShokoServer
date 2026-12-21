@@ -46,6 +46,8 @@ public sealed class ImageFilteringOptions
     ///   Optional. Filter by preferred state on the cross-reference.
     ///   Pass <c>true</c> to get only cross-references that are preferred,
     ///   <c>false</c> for only non-preferred, or <c>null</c> for no filter.
+    ///   Only the entity's own images can be preferred; a linked entry's
+    ///   images count as not preferred.
     /// </summary>
     public bool? IsPreferred { get; set; }
 
