@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.28",
+      "tag": "v6.0.2-dev.28",
+      "commit": "bb653d9934f14a5be90351976a71236f07768ec8",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.28/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-21T23:07:34Z",
+      "releaseNotes": "\n`fix` (`images`): **Keep a linked entry's preferred image from becoming the entity's**:\n\n- A preferred poster on a linked entry, e.g. a TMDB season, no longer counts as the Shoko series' own and takes over its best image.\n- The `IsPreferred` filter in `GetImagesForEntity` and `GetImageCrossReferencesForEntity` now only matches the entity's own preferred images.\n- A group still falls back to its main series' preferred image for its best image.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.10**.\n"
+    },
+    {
       "version": "6.0.2.27",
       "tag": "v6.0.2-dev.27",
       "commit": "b96df55d574ccf5793f9cc4c348276c974d3ab71",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.14/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-03T17:22:37Z",
       "releaseNotes": "\n`feat` (`anidb`): **Stop retrying AniDB HTTP requests AniDB refused**:\n\n- A job throwing the new `DiscardJobException`, wrapping the original, is discarded at once instead of retried up to 8 times, as `RequeueJobException` changes the policy for transient failures\n- An AniDB HTTP answer that is only a coded error below 500, such as `310 illegal input or access denied`, now throws `AnidbHttpRefusedException`, which `BaseJob` turns into a `DiscardJobException`; uncoded errors and codes from 500 up behave as before\n- `RequestMylist` still reads 330, \"mylist empty\", as an empty MyList\n\n`feat` (`anidb`): **Suspend the MyList export alone when AniDB refuses it**:\n\n- A refused MyList export suspends only the export, for `AniDb.MyList.RefusedExportCooldownHours` (24 by default), shown as the \"AniDB MyList\" suspension and liftable by an admin; the rest of the AniDB HTTP API goes on\n- The MyList syncs, marked `[AniDBMylistExport]`, are held while it lasts; the entry jobs, over UDP, are not, and MyList lookups use the cached MyList\n- The MyList cache now stays fresh for 24 hours instead of 12, which is also the wait after a failed refresh\n\n`feat` (`abstractions`): **Keep a playback position on a timeline longer than the video**:\n\n- `VideoUserDataUpdate.ProgressDuration` declares the runtime of the timeline a position is on, such as an ordered edition; the save keeps the position within it and measures the completion threshold against it instead of the video's runtime\n- `IVideoUserData.ProgressDuration` stores it with the position, in the new `VideoLocal_User.ResumeDuration` column, and a position saved without one clears it\n- APIv3 files and file user data and the user data SignalR model carry it\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.1-alpha.3**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.1-alpha.2`**.\n\n`fix` (`metadata`): **Treat an entry begun long before the anime as an earlier season**:\n\n- On a source keeping each season apart, an entry matching the anime's title exactly but begun more than 180 days before it, its dates and episodes not lining up, now counts as a close title match only\n- A sequel searched by its prequel's title no longer takes the prequel over its own entry, whose date agrees\n\n`feat` (`telemetry`): **Let a plugin register the sources it wants exported**:\n\n- `services.AddTelemetrySource<TPlugin>(namePattern)` registers an `ActivitySource` and `Meter` name, or a pattern ending in `*`, such as those of the libraries a plugin ships; the plugin manager takes the registrations as it does log level rules\n- The active plugins' registered names are exported beside their assembly names; the core's own names are ignored\n"
-    },
-    {
-      "version": "6.0.1.13",
-      "tag": "v6.0.1-dev.13",
-      "commit": "7758836d581519cb5ead2a0f54f8f8cd5ca93189",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.13/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-03T07:16:40Z",
-      "releaseNotes": "\n`chore`: **Remove private fields that are never read**:\n\n- Dropped the constructor arguments that only fed them, in `PlaylistController`, `AnidbService`, `ShokoGroupManager`, `VideoService` and `NullToDefaultValueResolver`\n- `HttpAnimeParser` no longer looks up the Tokyo time zone; the AniDB dates it parses are date-only\n\n`chore`: **Remove unused usings**.\n\n`misc`: **Correct job details**.\n"
     }
   ]
 }
