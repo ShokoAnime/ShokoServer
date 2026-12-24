@@ -1,19 +1,18 @@
 using System;
 using Shoko.Abstractions.User;
-using Shoko.Server.API.v3.Models.Shoko;
 using Shoko.Server.Models.CrossReference;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Tests.Infrastructure;
 using Xunit;
 
-namespace Shoko.Tests.API;
+namespace Shoko.Tests.Models;
 
 /// <summary>
 /// Covers the <c>LastVideoPlayedAt</c> of a series' user data: the latest watched date of its files, or <c>null</c> when none is watched.
 /// </summary>
 [Collection(nameof(RepoFactoryCollection))]
-public class SeriesUserDataLastVideoPlayedAtTests
+public class AnimeSeriesUserLastVideoPlayedAtTests
 {
     private const int UserID = 3;
 
@@ -33,8 +32,8 @@ public class SeriesUserDataLastVideoPlayedAtTests
                 ])
             .With<VideoLocal_UserRepository, int, VideoLocal_User>(row => row.VideoLocal_UserID, videoRows);
 
-    private static Series.SeriesUserData UserData()
-        => new((ISeriesUserData)new AnimeSeries_User { UserID = UserID, AnimeSeriesID = SeriesID });
+    private static ISeriesUserData UserData()
+        => new AnimeSeries_User { UserID = UserID, AnimeSeriesID = SeriesID };
 
     [Fact]
     public void ASeriesWithNoWatchedFileHasNone()
