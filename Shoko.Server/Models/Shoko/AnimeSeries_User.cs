@@ -168,9 +168,7 @@ public class AnimeSeries_User : ISeriesUserData
     DateTime? ISeriesUserData.LastVideoPlayedAt
         => (AnimeSeries?.VideoLocals ?? [])
             .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     DateTime? ISeriesUserData.LastVideoUpdatedAt => LastVideoUpdate.FromLocalColumn();
 

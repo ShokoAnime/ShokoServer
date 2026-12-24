@@ -573,6 +573,13 @@ public class Series : BaseModel
             }
         }
 
+        /// <summary>
+        ///   When a file linked to the series was last watched by the user, or
+        ///   <c>null</c> if none of them is marked as watched. Read-only.
+        /// </summary>
+        [JsonConverter(typeof(IsoDateTimeConverter))]
+        public DateTime? LastVideoPlayedAt { get; }
+
         public SeriesUserData()
         {
             IsFavorite = false;
@@ -587,6 +594,7 @@ public class Series : BaseModel
             UserTags = userData.UserTags;
             _userRating = userData.UserRating;
             _userRatingVoteType = userData.UserRatingVoteType;
+            LastVideoPlayedAt = userData.LastVideoPlayedAt?.ToUniversalTime();
         }
 
         public SeriesUserData MergeWithExisting(ShokoUser user, AnimeSeries series)
