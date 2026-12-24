@@ -172,19 +172,33 @@ public class TmdbSeason
     public TmdbSeason(TmdbCompatibility.AlternateOrderingSeason season, IncludeDetails? includeDetails = null, IReadOnlySet<TitleLanguage>? language = null)
     {
         var include = includeDetails ?? default;
+        var preferredOverview = season.GetPreferredOverview();
+        var preferredTitle = season.GetPreferredTitle();
 
         ID = season.TmdbEpisodeGroupID;
         ShowID = season.TmdbShowID;
         AlternateOrderingID = season.TmdbEpisodeGroupCollectionID;
-        Title = season.EnglishTitle;
+        Title = preferredTitle.Value;
         if (include.HasFlag(IncludeDetails.Titles))
             Titles = season.GetAllTitles()
-                .ToTitleDto(season.EnglishTitle, season.GetPreferredTitle(), language);
-        Overview = string.Empty;
+                .ToTitleDto(season.EnglishTitle, preferredTitle, language);
+        Overview = preferredOverview.Value;
         if (include.HasFlag(IncludeDetails.Overviews))
-            Overviews = Array.Empty<Overview>();
+            Overviews = season.GetAllOverviews()
+                .ToOverviewDto(season.EnglishOverview, preferredOverview, language);
         if (include.HasFlag(IncludeDetails.Images))
-            Images = new();
+            Images = ((IWithImages)season.Season).GetImages()
+                .ToDto(language);
+        if (include.HasFlag(IncludeDetails.Cast))
+            Cast = season.Cast
+                .Select(Role.FromTmdb)
+                .OfType<Role>()
+                .ToList();
+        if (include.HasFlag(IncludeDetails.Crew))
+            Crew = season.Crew
+                .Select(Role.FromTmdb)
+                .OfType<Role>()
+                .ToList();
         if (include.HasFlag(IncludeDetails.YearlySeasons))
             YearlySeasons = season.YearlySeasons.ToV3Dto();
         if (include.HasFlag(IncludeDetails.DaysOfWeek))

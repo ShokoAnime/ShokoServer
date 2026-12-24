@@ -2074,7 +2074,7 @@ public partial class TmdbController(
             if (altOrderSeason is null)
                 return NotFound(SeasonNotFound);
 
-            return new TmdbSeason(altOrderSeason, include?.CombineFlags());
+            return new TmdbSeason(altOrderSeason, include?.CombineFlags(), language);
         }
 
         var seasonId = int.Parse(seasonID);
@@ -2130,7 +2130,8 @@ public partial class TmdbController(
             if (altOrderSeason is null)
                 return NotFound(SeasonNotFound);
 
-            return new List<Overview>();
+            var altPreferredOverview = altOrderSeason.GetPreferredOverview();
+            return new(altOrderSeason.GetAllOverviews().ToOverviewDto(altOrderSeason.EnglishOverview, altPreferredOverview, language));
         }
 
         var seasonId = int.Parse(seasonID);
@@ -2920,7 +2921,7 @@ public partial class TmdbController(
                 if (altOrderSeason is null)
                     return NotFound(SeasonNotFoundByEpisodeID);
 
-                return new TmdbSeason(altOrderSeason, include?.CombineFlags());
+                return new TmdbSeason(altOrderSeason, include?.CombineFlags(), language);
             }
 
             if (alternateOrderingID != episode.TmdbShowID.ToString())
