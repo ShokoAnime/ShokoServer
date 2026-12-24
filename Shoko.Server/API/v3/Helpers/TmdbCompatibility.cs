@@ -1950,12 +1950,17 @@ public static class TmdbCompatibility
 
         /// <summary>
         ///   A title of the group as the TMDB routes show it: a generic name
-        ///   the core synthesized becomes the English one, as a title of TMDB's.
+        ///   the core synthesized becomes the English one, and TMDB's own
+        ///   untagged group title keeps its English main-title shape.
         /// </summary>
         /// <param name="title">The title.</param>
         /// <returns>The title.</returns>
         private ITitle AsTmdbTitle(ITitle title)
-            => title.IsSynthesized ? GroupTitle(GenericEpisodeTitles.SeasonName(SeasonNumber)) : title;
+            => title.IsSynthesized
+                ? GroupTitle(GenericEpisodeTitles.SeasonName(SeasonNumber))
+                : title.Source == MetadataSource.TMDB && title.Language == TitleLanguage.Unknown && title.Type is not TitleType.Sort
+                    ? GroupTitle(title.Value)
+                    : title;
 
         /// <summary>
         ///   The overview to show for the group.

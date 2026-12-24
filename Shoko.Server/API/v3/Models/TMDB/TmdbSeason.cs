@@ -189,16 +189,6 @@ public class TmdbSeason
         if (include.HasFlag(IncludeDetails.Images))
             Images = ((IWithImages)season.Season).GetImages()
                 .ToDto(language);
-        if (include.HasFlag(IncludeDetails.Cast))
-            Cast = season.Cast
-                .Select(Role.FromTmdb)
-                .OfType<Role>()
-                .ToList();
-        if (include.HasFlag(IncludeDetails.Crew))
-            Crew = season.Crew
-                .Select(Role.FromTmdb)
-                .OfType<Role>()
-                .ToList();
         if (include.HasFlag(IncludeDetails.YearlySeasons))
             YearlySeasons = season.YearlySeasons.ToV3Dto();
         if (include.HasFlag(IncludeDetails.DaysOfWeek))
