@@ -66,23 +66,17 @@ public class AnimeGroup_User : IGroupUserData
     DateTime? IGroupUserData.LastSeriesUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
             .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastUpdated.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     DateTime? IGroupUserData.LastEpisodeUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
             .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastEpisodeUpdate.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     DateTime? IGroupUserData.LastVideoUpdatedAt
         => (AnimeGroup?.AllSeries ?? [])
             .Select(ser => RepoFactory.AnimeSeries_User.GetByUserAndSeriesID(UserID, ser.AnimeSeriesID)?.LastVideoUpdate.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     IReadOnlyList<string> IGroupUserData.UserTags => UserTags;
 

@@ -132,17 +132,13 @@ public class AnimeEpisode_User : IEpisodeUserData
     DateTime? IEpisodeUserData.LastVideoPlayedAt
         => (AnimeEpisode?.VideoLocals ?? [])
             .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.WatchedDate.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     // Skim it at runtime until we decide to cache it in the DB.
     DateTime? IEpisodeUserData.LastVideoUpdatedAt
         => (AnimeEpisode?.VideoLocals ?? [])
             .Select(video => RepoFactory.VideoLocalUser.GetByUserAndVideoLocalID(UserID, video.VideoLocalID)?.LastUpdated.FromLocalColumn())
-            .WhereNotNull()
-            .OrderDescending()
-            .FirstOrDefault();
+            .Max();
 
     IReadOnlyList<string> IEpisodeUserData.UserTags => UserTags;
 
