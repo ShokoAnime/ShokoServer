@@ -40,15 +40,30 @@
     left out, and adds its files to the output under `plugins/`.
   -->
   <Target Name="_ShokoBuildBundledPlugins" BeforeTargets="AssignTargetPaths" Condition="'@(ShokoBundledPlugin)' != ''">
+    <!-- With `NoBuild`, as a publish without building sets, the plugins
+         are not built: the output of the earlier build is bundled, and a
+         plugin without one is left out with a warning. -->
+    <PropertyGroup>
+      <_ShokoBundledPluginTarget Condition="'$(NoBuild)' == 'true'">GetTargetPath</_ShokoBundledPluginTarget>
+      <_ShokoBundledPluginTarget Condition="'$(NoBuild)' != 'true'">Build</_ShokoBundledPluginTarget>
+    </PropertyGroup>
+
     <MSBuild Projects="@(ShokoBundledPlugin)"
-             Targets="Build"
+             Targets="$(_ShokoBundledPluginTarget)"
              BuildInParallel="$(BuildInParallel)"
              Properties="Configuration=$(_ShokoBundledPluginConfiguration);Platform=$(Platform)"
-             RemoveProperties="RuntimeIdentifier;SelfContained;TargetFramework;OutputPath;OutDir;PublishDir;_IsPublishing;_CommandLineDefinedOutputPath;_CommandLineDefinedRuntimeIdentifier">
+             RemoveProperties="NoBuild;RuntimeIdentifier;SelfContained;TargetFramework;OutputPath;OutDir;PublishDir;_IsPublishing;_CommandLineDefinedOutputPath;_CommandLineDefinedRuntimeIdentifier">
       <Output TaskParameter="TargetOutputs" ItemName="_ShokoBundledPluginAssembly" />
     </MSBuild>
 
+    <Warning Condition="!Exists('%(_ShokoBundledPluginAssembly.Identity)')"
+             Text="The bundled plugin %(_ShokoBundledPluginAssembly.Filename) is not built, so it is left out. Build the server before publishing it with NoBuild." />
+
     <ItemGroup>
+      <_ShokoBundledPluginAssembly Remove="@(_ShokoBundledPluginAssembly)" Condition="!Exists('%(Identity)')" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'@(_ShokoBundledPluginAssembly)' != ''">
       <_ShokoBundledPluginFile Include="%(_ShokoBundledPluginAssembly.RootDir)%(_ShokoBundledPluginAssembly.Directory)**\*">
         <PluginName>%(_ShokoBundledPluginAssembly.Filename)</PluginName>
       </_ShokoBundledPluginFile>

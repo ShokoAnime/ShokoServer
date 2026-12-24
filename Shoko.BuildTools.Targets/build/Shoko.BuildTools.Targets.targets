@@ -251,9 +251,19 @@
                             ProjectUrl="$([MSBuild]::ValueOrDefault('$(PackageProjectUrl)', '$(RepositoryUrl)'))" />
   </Target>
 
-  <Target Name="_ShokoAddThirdPartyNotices" BeforeTargets="AssignTargetPaths" DependsOnTargets="_ShokoWriteThirdPartyNotices"
+  <!-- With `NoBuild`, as a publish without building sets, the notices the
+       build wrote are added as they are, since writing them would build the
+       tasks' project again. -->
+  <PropertyGroup>
+    <_ShokoAddThirdPartyNoticesDependsOn Condition="'$(NoBuild)' == 'true'">_ShokoThirdPartyNoticesInputs</_ShokoAddThirdPartyNoticesDependsOn>
+    <_ShokoAddThirdPartyNoticesDependsOn Condition="'$(NoBuild)' != 'true'">_ShokoWriteThirdPartyNotices</_ShokoAddThirdPartyNoticesDependsOn>
+  </PropertyGroup>
+
+  <Target Name="_ShokoAddThirdPartyNotices" BeforeTargets="AssignTargetPaths" DependsOnTargets="$(_ShokoAddThirdPartyNoticesDependsOn)"
           Condition="'$(GenerateThirdPartyNotices)' == 'true'">
-    <ItemGroup>
+    <Warning Condition="'$(NoBuild)' == 'true' and !Exists('$(_ShokoThirdPartyNoticesFile)')"
+             Text="The third-party notices were not written by a build, so they are left out." />
+    <ItemGroup Condition="'$(NoBuild)' != 'true' or Exists('$(_ShokoThirdPartyNoticesFile)')">
       <None Include="$(_ShokoThirdPartyNoticesFile)" Link="third-party-notices.json.br" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
       <FileWrites Include="$(_ShokoThirdPartyNoticesFile)" />
     </ItemGroup>
