@@ -158,7 +158,7 @@ public class TmdbSeason
         if (include.HasFlag(IncludeDetails.DaysOfWeek))
             DaysOfWeek = season.TmdbEpisodes
                 .Select(e => e.AiredAt?.DayOfWeek)
-                .WhereNotNullOrDefault()
+                .WhereNotNull()
                 .Distinct()
                 .Order()
                 .ToList();
@@ -190,7 +190,7 @@ public class TmdbSeason
         if (include.HasFlag(IncludeDetails.DaysOfWeek))
             DaysOfWeek = season.ListedEpisodes
                 .Select(e => e.AiredAt?.DayOfWeek)
-                .WhereNotNullOrDefault()
+                .WhereNotNull()
                 .Distinct()
                 .Order()
                 .ToList();

@@ -325,7 +325,7 @@ public class TmdbShow
             ? null
             : show.TmdbEpisodes
                 .Select(e => e.AiredAt?.DayOfWeek)
-                .WhereNotNullOrDefault()
+                .WhereNotNull()
                 .Distinct()
                 .Order()
                 .ToList();
