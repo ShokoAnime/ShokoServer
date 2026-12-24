@@ -1861,6 +1861,11 @@ public static class TmdbCompatibility
             => Season.DefaultTitle is { IsSynthesized: true } ? GenericEpisodeTitles.SeasonName(SeasonNumber) : Season.DefaultTitle.Value;
 
         /// <summary>
+        ///   The group's English overview, as TMDB gave it.
+        /// </summary>
+        public string EnglishOverview => DefaultOverview(Season);
+
+        /// <summary>
         ///   The group's number among the ordering's seasons.
         /// </summary>
         public int SeasonNumber => Season.SeasonNumber;
@@ -1929,16 +1934,45 @@ public static class TmdbCompatibility
         public DateTime LastUpdatedAt => TmdbAlternateOrdering.LastUpdatedAt;
 
         /// <summary>
-        ///   The group's title, its English name.
+        ///   The group's title to show: the one picked or preferred, else
+        ///   its English name.
         /// </summary>
         /// <returns>The title.</returns>
-        public ITitle GetPreferredTitle() => GroupTitle(EnglishTitle);
+        public ITitle GetPreferredTitle() => AsTmdbTitle(PreferredTitle(Season));
 
         /// <summary>
-        ///   Every title of the group: its English name.
+        ///   Every title of the group, its English name first when TMDB gave
+        ///   it none.
         /// </summary>
         /// <returns>The titles.</returns>
-        public IReadOnlyList<ITitle> GetAllTitles() => [GetPreferredTitle()];
+        public IReadOnlyList<ITitle> GetAllTitles()
+            => Season.Titles.Count > 0 ? WithTmdbGeneric(Season.Titles, AsTmdbTitle) : [GroupTitle(EnglishTitle)];
+
+        /// <summary>
+        ///   A title of the group as the TMDB routes show it: a generic name
+        ///   the core synthesized becomes the English one, and TMDB's own
+        ///   untagged group title keeps its English main-title shape.
+        /// </summary>
+        /// <param name="title">The title.</param>
+        /// <returns>The title.</returns>
+        private ITitle AsTmdbTitle(ITitle title)
+            => title.IsSynthesized
+                ? GroupTitle(GenericEpisodeTitles.SeasonName(SeasonNumber))
+                : title.Source == MetadataSource.TMDB && title.Language == TitleLanguage.Unknown && title.Type is not TitleType.Sort
+                    ? GroupTitle(title.Value)
+                    : title;
+
+        /// <summary>
+        ///   The overview to show for the group.
+        /// </summary>
+        /// <returns>The overview.</returns>
+        public IText GetPreferredOverview() => PreferredOverview(Season);
+
+        /// <summary>
+        ///   Every overview of the group.
+        /// </summary>
+        /// <returns>The overviews.</returns>
+        public IReadOnlyList<IText> GetAllOverviews() => Season.Overviews;
     }
 
     /// <summary>

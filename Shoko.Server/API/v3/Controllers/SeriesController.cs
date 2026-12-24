@@ -2447,21 +2447,44 @@ public class SeriesController(
         if (!User.AllowedSeries(series))
             return Forbid(TmdbForbiddenForUser);
 
+        var includeFlags = include?.CombineFlags();
         return series.TmdbEpisodeCrossReferences
-            .Select(o => o.TmdbEpisode)
-            .WhereNotNull()
-            .DistinctBy(o => o.TmdbSeasonID)
-            .Select(o =>
+            .Select(xref =>
             {
-                var season = o.TmdbSeason;
-                if (season is not null && WaitForTmdbShow(season.TmdbShowID))
-                    season = TmdbCompatibility.GetSeason(season.TmdbSeasonID);
-                return season;
+                var episode = xref.TmdbEpisode;
+                if (episode is not null && WaitForTmdbShow(episode.TmdbShowID))
+                    episode = TmdbCompatibility.GetEpisode(episode.TmdbEpisodeID);
+                return episode;
             })
             .WhereNotNull()
-            .OrderBy(season => season.TmdbShowID)
-            .ThenBy(season => season.SeasonNumber)
-            .Select(o => new TmdbSeason(o, include?.CombineFlags(), language))
+            .GroupBy(tmdbEpisode => tmdbEpisode.TmdbShowID)
+            .OrderBy(group => group.Key)
+            .Select(group => (TmdbShow: group.First().TmdbShow!, TmdbEpisodes: group.ToList()))
+            .Where(tuple => tuple.TmdbShow is not null)
+            .SelectMany(tuple =>
+            {
+                if (!string.IsNullOrEmpty(tuple.TmdbShow.PreferredAlternateOrderingID)
+                    && TmdbCompatibility.GetAlternateOrdering(tuple.TmdbShow.PreferredAlternateOrderingID) is { } alternateOrdering)
+                {
+                    var episodeIDs = tuple.TmdbEpisodes.Select(tmdbEpisode => tmdbEpisode.ID).ToHashSet();
+                    var seasonIDs = alternateOrdering.GetPlaces(true)
+                        .Where(place => episodeIDs.Contains(place.EpisodeID))
+                        .GroupBy(place => place.EpisodeID)
+                        .Select(places => places.MinBy(place => place.SeasonNumber)!.TmdbEpisodeGroupID)
+                        .ToHashSet(StringComparer.Ordinal);
+                    return alternateOrdering.Seasons
+                        .Where(season => seasonIDs.Contains(season.TmdbEpisodeGroupID))
+                        .OrderBy(season => season.SeasonNumber)
+                        .Select(season => new TmdbSeason(season, includeFlags, language));
+                }
+
+                return tuple.TmdbEpisodes
+                    .Select(tmdbEpisode => tmdbEpisode.TmdbSeason)
+                    .WhereNotNull()
+                    .DistinctBy(season => season.TmdbSeasonID)
+                    .OrderBy(season => season.SeasonNumber)
+                    .Select(season => new TmdbSeason(season, includeFlags, language));
+            })
             .ToList();
     }
 
