@@ -1858,6 +1858,7 @@ public class SQLServer(SystemService systemService) : BaseDatabase<SqlConnection
         new(210,   1, DatabaseFixes.RepairMixedUpPreferredPosters),
         new(211,   1, "ALTER TABLE VideoLocal_User ADD ResumeDuration BIGINT NULL;"),
         new(212,   1, "UPDATE StoredReleaseInfo SET PreventRescan = 1 WHERE ProviderName = 'User' OR ProviderName LIKE 'User+%' OR ProviderName LIKE '%+User' OR ProviderName LIKE '%+User+%';"),
+        new(213,   1, "UPDATE ShokoImage_Entity SET EntityReleasedAt = NULL WHERE EntityReleasedAt < '0001-01-02';"),
     ];
 
     #endregion

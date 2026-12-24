@@ -250,7 +250,7 @@ public class ShokoImage_Entity : IImageCrossReference
             IMetadataCrossReference => (null, null, null),
             IMovie movie => (null, null, movie.ReleaseDate?.ToDateOnly()),
             ISeries series => (null, null, series.AirDate?.IsComplete ?? false ? series.AirDate.Value.ToDateOnly() : null),
-            ISeason season => (season.SeasonNumber, null, season.Episodes.Select(episode => episode.AirDate).WhereNotNull().Order().FirstOrDefault()),
+            ISeason season => (season.SeasonNumber, null, season.Episodes.Select(episode => episode.AirDate).Min()),
             IEpisode episode => (episode.SeasonNumber, episode.EpisodeNumber, episode.AirDate),
             IVideo video => (null, null, video.ReleaseInfo?.ReleasedAt),
             ICreator creator => (null, null, creator.BirthDay is { } birthDay && birthDay.TryGetDateOnly(out var bornAt) ? bornAt : null),

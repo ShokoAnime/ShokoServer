@@ -1874,6 +1874,7 @@ public class MySQL(SystemService systemService) : BaseDatabase<MySqlConnection>(
         new(212,   7, DatabaseFixes.RepairMixedUpPreferredPosters),
         new(213,   1, "ALTER TABLE `VideoLocal_User` ADD COLUMN `ResumeDuration` BIGINT NULL;"),
         new(214,   1, "UPDATE `StoredReleaseInfo` SET `PreventRescan` = 1 WHERE `ProviderName` = 'User' OR `ProviderName` LIKE 'User+%' OR `ProviderName` LIKE '%+User' OR `ProviderName` LIKE '%+User+%';"),
+        new(215,   1, "UPDATE `ShokoImage_Entity` SET `EntityReleasedAt` = NULL WHERE `EntityReleasedAt` < '0001-01-02';"),
     ];
 
     #endregion

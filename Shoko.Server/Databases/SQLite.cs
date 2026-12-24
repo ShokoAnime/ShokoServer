@@ -1517,6 +1517,7 @@ public class SQLite(SystemService systemService) : BaseDatabase<SqliteConnection
         new(189,   7, DatabaseFixes.RepairMixedUpPreferredPosters),
         new(190,   1, "ALTER TABLE VideoLocal_User ADD COLUMN ResumeDuration INTEGER NULL;"),
         new(191,   1, "UPDATE StoredReleaseInfo SET PreventRescan = 1 WHERE ProviderName = 'User' OR ProviderName LIKE 'User+%' OR ProviderName LIKE '%+User' OR ProviderName LIKE '%+User+%';"),
+        new(192,   1, "UPDATE ShokoImage_Entity SET EntityReleasedAt = NULL WHERE EntityReleasedAt < '0001-01-02';"),
     ];
 
     #endregion
