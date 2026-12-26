@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -99,8 +100,10 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         var logDir = EnsureLogDirectory();
         var currentLog = GetCurrentLogFilePath();
 
-        // Compress .jsonl → .jsonl.gz
-        foreach (var file in logDir.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase)))
+        // Compress .jsonl → .jsonl.gz, only for past days: the logger numbers
+        // a day's archives by the .jsonl files it finds, so compressing one of
+        // today's would have it hand out the same number again.
+        foreach (var file in logDir.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentLog, StringComparison.OrdinalIgnoreCase) && !IsFromToday(file)))
             TryCompressLog(file);
 
         // Compress legacy .log → .log.gz
@@ -114,7 +117,7 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         foreach (var (destination, directory) in GetDestinationDirectories(logDir))
         {
             var currentDestinationLog = GetCurrentLogFilePath(destination);
-            foreach (var file in directory.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentDestinationLog, StringComparison.OrdinalIgnoreCase)))
+            foreach (var file in directory.GetFiles("*.jsonl").Where(file => !string.Equals(file.FullName, currentDestinationLog, StringComparison.OrdinalIgnoreCase) && !IsFromToday(file)))
                 TryCompressLog(file);
         }
     }
@@ -129,9 +132,15 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
     {
         try
         {
+            // A compressed file written after the log is this log's, left by
+            // a run that stopped before removing it. An older one is another
+            // log's of the same name, so it is kept and this log takes a free
+            // name next to it.
             var destination = file.FullName + ".gz";
             var existingCompressed = new FileInfo(destination);
-            if (!existingCompressed.Exists || existingCompressed.LastWriteTimeUtc < file.LastWriteTimeUtc)
+            if (existingCompressed.Exists && existingCompressed.LastWriteTimeUtc < file.LastWriteTimeUtc)
+                destination = GetFreeCompressedPath(file);
+            if (!File.Exists(destination))
                 WriteCompressed(() => File.Open(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), destination);
 
             file.Delete();
@@ -141,6 +150,34 @@ public class LogService(ILogger<LogService> logger, IApplicationPaths applicatio
         {
             logger.LogWarning(ex, "Failed to compress log file: {File}", file.FullName);
             return false;
+        }
+    }
+
+    /// <summary>
+    ///   Whether a log file is named for today, as the logger names a day's
+    ///   log and its archives (<c>yyyy-MM-dd</c> first, in local time).
+    /// </summary>
+    /// <param name="file">The log file.</param>
+    /// <returns><c>true</c> if the file is named for today.</returns>
+    private static bool IsFromToday(FileInfo file)
+        => file.Name.Length >= 10
+            && DateOnly.TryParseExact(file.Name.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            && date >= DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>
+    ///   A path for the compressed copy of a log file that no file has yet,
+    ///   its name followed by <c>-2</c>, <c>-3</c> and so on.
+    /// </summary>
+    /// <param name="file">The log file.</param>
+    /// <returns>The path.</returns>
+    private static string GetFreeCompressedPath(FileInfo file)
+    {
+        var name = Path.GetFileNameWithoutExtension(file.Name);
+        for (var number = 2; ; number++)
+        {
+            var path = Path.Combine(file.DirectoryName!, $"{name}-{number}{file.Extension}.gz");
+            if (!File.Exists(path))
+                return path;
         }
     }
 

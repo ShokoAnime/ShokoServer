@@ -608,6 +608,48 @@ public class LogServiceTests : IDisposable
         return [.. names];
     }
 
+    [Fact]
+    public void RunRotationMaintenance_ShouldLeaveTodaysArchivesAndCompressPastDays()
+    {
+        var today = DateTime.Now.ToString("yyyy-MM-dd");
+        var todaysArchive = Path.Combine(_tempDirectory, $"{today}_1.jsonl");
+        File.WriteAllText(todaysArchive, "today");
+        var pastArchive = Path.Combine(_tempDirectory, "2020-01-01_1.jsonl");
+        File.WriteAllText(pastArchive, "past");
+
+        CreateService(compress: true).RunRotationMaintenance();
+
+        Assert.True(File.Exists(todaysArchive));
+        Assert.False(File.Exists(todaysArchive + ".gz"));
+        Assert.False(File.Exists(pastArchive));
+        Assert.Equal("past", ReadCompressed(pastArchive + ".gz"));
+    }
+
+    [Fact]
+    public void RunRotationMaintenance_ShouldKeepAnOlderCompressedLogOfTheSameName()
+    {
+        var olderCompressed = Path.Combine(_tempDirectory, "2020-01-01_1.jsonl.gz");
+        using (var gzip = new GZipStream(File.Create(olderCompressed), CompressionLevel.Optimal))
+        using (var writer = new StreamWriter(gzip))
+            writer.Write("morning");
+        File.SetLastWriteTimeUtc(olderCompressed, DateTime.UtcNow.AddHours(-2));
+        var archive = Path.Combine(_tempDirectory, "2020-01-01_1.jsonl");
+        File.WriteAllText(archive, "evening");
+
+        CreateService(compress: true).RunRotationMaintenance();
+
+        Assert.False(File.Exists(archive));
+        Assert.Equal("morning", ReadCompressed(olderCompressed));
+        Assert.Equal("evening", ReadCompressed(Path.Combine(_tempDirectory, "2020-01-01_1-2.jsonl.gz")));
+    }
+
+    private static string ReadCompressed(string path)
+    {
+        using var gzip = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        return reader.ReadToEnd();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
