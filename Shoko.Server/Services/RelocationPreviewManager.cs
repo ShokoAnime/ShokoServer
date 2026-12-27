@@ -69,7 +69,7 @@ public sealed class RelocationPreviewManager : IDisposable
 
     private readonly ILogger<RelocationPreviewManager> _logger;
 
-    private readonly object _sessionsLock = new();
+    private readonly Lock _sessionsLock = new();
 
     private readonly Dictionary<Guid, ScanSession> _sessions = [];
 
@@ -262,43 +262,52 @@ public sealed class RelocationPreviewManager : IDisposable
         {
             foreach (var videoID in session.FileIDs)
             {
-                if (token.IsCancellationRequested)
-                {
-                    if (session.TryFinish(RelocationPreviewState.Cancelled) is { } cancelled)
-                        RaiseStatusChanged(cancelled);
+                if (!ProcessScanFile(session, videoID, presetName, token))
                     return;
-                }
-
-                var entry = PreviewSingle(videoID, session, presetName, token);
-                if (token.IsCancellationRequested)
-                {
-                    if (session.TryFinish(RelocationPreviewState.Cancelled) is { } cancelled)
-                        RaiseStatusChanged(cancelled);
-                    return;
-                }
-
-                if (session.TryRecord(entry) is { } snapshot)
-                    RaiseStatusChanged(snapshot);
             }
 
-            if (session.TryFinish(RelocationPreviewState.Completed) is { } completed)
-                RaiseStatusChanged(completed);
+            FinishAndNotify(session, RelocationPreviewState.Completed);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            if (session.TryFinish(RelocationPreviewState.Cancelled) is { } cancelled)
-                RaiseStatusChanged(cancelled);
+            FinishAndNotify(session, RelocationPreviewState.Cancelled);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Relocation preview scan {ScanID} failed unexpectedly.", session.ScanID);
-            if (session.TryFinish(RelocationPreviewState.Failed, ex.Message) is { } failed)
-                RaiseStatusChanged(failed);
+            FinishAndNotify(session, RelocationPreviewState.Failed, ex.Message);
         }
         finally
         {
             session.CompleteLoop();
         }
+    }
+
+    private bool ProcessScanFile(ScanSession session, int videoID, string? presetName, CancellationToken token)
+    {
+        if (token.IsCancellationRequested)
+        {
+            FinishAndNotify(session, RelocationPreviewState.Cancelled);
+            return false;
+        }
+
+        var entry = PreviewSingle(videoID, session, presetName, token);
+        if (token.IsCancellationRequested)
+        {
+            FinishAndNotify(session, RelocationPreviewState.Cancelled);
+            return false;
+        }
+
+        if (session.TryRecord(entry) is { } snapshot)
+            RaiseStatusChanged(snapshot);
+
+        return true;
+    }
+
+    private void FinishAndNotify(ScanSession session, RelocationPreviewState state, string? errorMessage = null)
+    {
+        if (session.TryFinish(state, errorMessage) is { } finished)
+            RaiseStatusChanged(finished);
     }
 
     private RelocationPreviewEntry PreviewSingle(
@@ -403,7 +412,7 @@ public sealed class RelocationPreviewManager : IDisposable
         bool changesOnly
     )
     {
-        private readonly object _lock = new();
+        private readonly Lock _lock = new();
 
         private readonly CancellationTokenSource _cts = new();
 

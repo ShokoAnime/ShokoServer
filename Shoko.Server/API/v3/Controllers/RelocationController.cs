@@ -188,6 +188,8 @@ public class RelocationController(
 
     #region Preview
 
+    private const string PreviewScanNotFoundMessage = "Relocation preview scan not found.";
+
     /// <summary>
     ///   Preview running a relocation provider on a batch of files, using the
     ///   default preset or the provided provider identified by ID and provided
@@ -370,7 +372,7 @@ public class RelocationController(
     public ActionResult<RelocationPreviewStatus> GetPreviewScanStatus([FromRoute] Guid scanID)
     {
         if (previewManager.GetStatus(scanID) is not { } status)
-            return NotFound("Relocation preview scan not found.");
+            return NotFound(PreviewScanNotFoundMessage);
 
         return new RelocationPreviewStatus(status);
     }
@@ -399,7 +401,7 @@ public class RelocationController(
     )
     {
         if (previewManager.GetResults(scanID, page, pageSize) is not { } data)
-            return NotFound("Relocation preview scan not found.");
+            return NotFound(PreviewScanNotFoundMessage);
 
         var userID = User.ID;
         var items = new List<RelocationPreviewItem>(data.Items.Count);
@@ -446,7 +448,7 @@ public class RelocationController(
     public ActionResult<RelocationPreviewStatus> CancelPreviewScan([FromRoute] Guid scanID)
     {
         if (previewManager.CancelScan(scanID) is not { } status)
-            return NotFound("Relocation preview scan not found.");
+            return NotFound(PreviewScanNotFoundMessage);
 
         return new RelocationPreviewStatus(status);
     }
@@ -463,57 +465,66 @@ public class RelocationController(
     [Authorize("admin")]
     [HttpDelete("Preview/Scan/{scanID:guid}")]
     public ActionResult DeletePreviewScan([FromRoute] Guid scanID)
-        => previewManager.RemoveScan(scanID) ? NoContent() : NotFound("Relocation preview scan not found.");
+        => previewManager.RemoveScan(scanID) ? NoContent() : NotFound(PreviewScanNotFoundMessage);
 
     private (IRelocationPreset? Preset, ActionResult? Error) ResolvePreviewPreset(StartRelocationPreviewBody body)
     {
         if (body.PresetID.HasValue)
-        {
-            if (body.ProviderID.HasValue || body.Configuration is not null and not { Type: JTokenType.Null })
-                return (null, ValidationProblem("Specify either PresetID or ProviderID/Configuration, not both.", nameof(body.PresetID)));
-
-            var storedPreset = presetManager.GetStoredPreset(body.PresetID.Value);
-            if (storedPreset is null)
-                return (null, NotFound("Relocation preset not found."));
-
-            if (storedPreset.ProviderInfo is null)
-                return (null, ValidationProblem("RelocationPreset is not available or otherwise unusable.", nameof(body.PresetID)));
-
-            return (storedPreset, null);
-        }
+            return ResolvePreviewPresetByID(body.PresetID.Value, body);
 
         if (body is { ProviderID: null, Configuration: null or { Type: JTokenType.Null } })
         {
-            if (presetManager.GetDefaultPreset() is not { ProviderInfo: not null } defaultPreset)
-                return (null, ValidationProblem("Default RelocationPreset not available or otherwise unusable.", nameof(body.ProviderID)));
-
-            return (defaultPreset, null);
+            return presetManager.GetDefaultPreset() is { ProviderInfo: not null } defaultPreset
+                ? (defaultPreset, null)
+                : (null, ValidationProblem("Default RelocationPreset not available or otherwise unusable.", nameof(body.ProviderID)));
         }
 
+        return ResolvePreviewPresetFromProvider(body);
+    }
+
+    private (IRelocationPreset? Preset, ActionResult? Error) ResolvePreviewPresetByID(Guid presetID, StartRelocationPreviewBody body)
+    {
+        if (body.ProviderID.HasValue || HasConfiguration(body.Configuration))
+            return (null, ValidationProblem("Specify either PresetID or ProviderID/Configuration, not both.", nameof(body.PresetID)));
+
+        var storedPreset = presetManager.GetStoredPreset(presetID);
+        if (storedPreset is null)
+            return (null, NotFound("Relocation preset not found."));
+
+        if (storedPreset.ProviderInfo is null)
+            return (null, ValidationProblem("RelocationPreset is not available or otherwise unusable.", nameof(body.PresetID)));
+
+        return (storedPreset, null);
+    }
+
+    private (IRelocationPreset? Preset, ActionResult? Error) ResolvePreviewPresetFromProvider(StartRelocationPreviewBody body)
+    {
         if (!body.ProviderID.HasValue)
             return (null, ValidationProblem("The ProviderID must be provided if a configuration object is provided.", nameof(body.ProviderID)));
 
         if (relocationService.GetProviderInfo(body.ProviderID.Value) is not { } providerInfo)
             return (null, ValidationProblem("The RelocationProvider with the given ID was not found.", nameof(body.ProviderID)));
 
-        if (providerInfo.ConfigurationInfo is not null)
+        if (providerInfo.ConfigurationInfo is null)
         {
-            if (body.Configuration is null or { Type: JTokenType.Null })
-                return (null, ValidationProblem("The RelocationProvider expects a configuration object, and the provided configuration is not a valid JSON object.", nameof(body.Configuration)));
-
-            var data = body.Configuration.ToJson();
-            var validationErrors = configurationService.Validate(providerInfo.ConfigurationInfo, data);
-            if (validationErrors.Count > 0)
-                return (null, ValidationProblem(validationErrors, nameof(body.Configuration)));
-
-            return (new RelocationPreset(providerInfo.ID, Encoding.UTF8.GetBytes(data)), null);
+            return HasConfiguration(body.Configuration)
+                ? (null, ValidationProblem("The RelocationProvider does not expect a configuration object.", nameof(body.Configuration)))
+                : (new RelocationPreset(providerInfo.ID, null), null);
         }
 
-        if (body.Configuration is not null and not { Type: JTokenType.Null })
-            return (null, ValidationProblem("The RelocationProvider does not expect a configuration object.", nameof(body.Configuration)));
+        if (!HasConfiguration(body.Configuration))
+            return (null, ValidationProblem("The RelocationProvider expects a configuration object, and the provided configuration is not a valid JSON object.", nameof(body.Configuration)));
 
-        return (new RelocationPreset(providerInfo.ID, null), null);
+        var data = body.Configuration!.ToJson();
+        var validationErrors = configurationService.Validate(providerInfo.ConfigurationInfo, data);
+        if (validationErrors.Count > 0)
+            return (null, ValidationProblem(validationErrors, nameof(body.Configuration)));
+
+        return (new RelocationPreset(providerInfo.ID, Encoding.UTF8.GetBytes(data)), null);
     }
+
+    private static bool HasConfiguration(JToken? configuration)
+        => configuration is not null and not { Type: JTokenType.Null };
 
     private List<int> ResolvePreviewFileIDs(StartRelocationPreviewBody body)
     {

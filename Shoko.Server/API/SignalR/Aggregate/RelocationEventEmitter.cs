@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Logging;
 using Shoko.Abstractions.User;
@@ -30,7 +31,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
 
     private readonly ILogger<RelocationEventEmitter> _logger;
 
-    private readonly object _throttleGate = new();
+    private readonly Lock _throttleGate = new();
 
     private readonly Timer _trailingTimer;
 
@@ -138,7 +139,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
         }
 
         if (sendNow)
-            SendPreview(snapshot);
+            _ = SendPreviewAsync(snapshot);
     }
 
     private void OnTrailingTick(object? _)
@@ -170,7 +171,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
             return;
 
         foreach (var snapshot in toSend)
-            SendPreview(snapshot);
+            _ = SendPreviewAsync(snapshot);
     }
 
     private void RescheduleTrailingTimerLocked(DateTimeOffset now)
@@ -208,7 +209,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
         }
     }
 
-    private async void SendPreview(RelocationPreviewStatusSnapshot snapshot)
+    private async Task SendPreviewAsync(RelocationPreviewStatusSnapshot snapshot)
     {
         try
         {
