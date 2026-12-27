@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.31",
+      "tag": "v6.0.2-dev.31",
+      "commit": "32a2c094cd033a3c18e99deae73c0418abd49d5a",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.31/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-27T02:38:25Z",
+      "releaseNotes": "\n`fix`: **Stop log compression from reusing a numbered log's name**:\n\n- The rotation maintenance compressed the archives of the current day, so the logger, which numbers a day's archives by the `.jsonl` files it finds, gave the next archive the same number again, and the next run overwrote the older compressed file.\n- It now compresses only past days' logs, and an older compressed log of the same name is kept, with the new one taking a free name beside it.\n"
+    },
+    {
       "version": "6.0.2.30",
       "tag": "v6.0.2-dev.30",
       "commit": "33439e192690a0325a088c39f9dd500521201cf0",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.2/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-05T09:59:02Z",
       "releaseNotes": "\n`fix` (`db`): **Set `PreventRescan` on manual links converted from 5.x**.\n"
-    },
-    {
-      "version": "6.0.2.1",
-      "tag": "v6.0.2-dev.1",
-      "commit": "d95fb7d0984d8e116810a917a0608d785a763394",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.1/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-05T09:31:44Z",
-      "releaseNotes": "\n`fix` (`release`): **Never rescan manual links on their own**:\n\n- Saving a release from the `User` provider now sets `PreventRescan`, so the release providers' rescan back-off passes it over\n- Set `PreventRescan` on the manual links already stored, those upgraded from 5.x included\n"
     }
   ]
 }
