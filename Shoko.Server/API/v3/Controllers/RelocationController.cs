@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
@@ -15,19 +16,24 @@ using Shoko.Abstractions.Config.Services;
 using Shoko.Abstractions.Extensions;
 using Shoko.Abstractions.FileSystem.Services;
 using Shoko.Abstractions.Plugin;
+using Shoko.Abstractions.Utilities;
 using Shoko.Abstractions.Video.Relocation;
 using Shoko.Abstractions.Video.Services;
 using Shoko.Abstractions.Web.Attributes;
 using Shoko.Server.API.Annotations;
+using Shoko.Server.API.v3.Models.Common;
 using Shoko.Server.API.v3.Models.Relocation;
 using Shoko.Server.API.v3.Models.Relocation.Input;
 using Shoko.Server.Models.Shoko;
+using Shoko.Server.Repositories;
+using Shoko.Server.Repositories.Cached;
 using Shoko.Server.Services;
 using Shoko.Server.Services.Configuration;
 using Shoko.Server.Settings;
 
 using ApiRelocationPreset = Shoko.Server.API.v3.Models.Relocation.RelocationPreset;
 using ApiRelocationResult = Shoko.Server.API.v3.Models.Relocation.RelocationResult;
+using FileDto = Shoko.Server.API.v3.Models.Shoko.File;
 using RelocationPreset = Shoko.Abstractions.Video.Relocation.RelocationPreset;
 
 namespace Shoko.Server.API.v3.Controllers;
@@ -53,6 +59,18 @@ namespace Shoko.Server.API.v3.Controllers;
 /// <param name="presetManager">
 ///   Relocation preset manager.
 /// </param>
+/// <param name="previewManager">
+///   Relocation preview scan manager.
+/// </param>
+/// <param name="videoLocals">
+///   Video local repository.
+/// </param>
+/// <param name="videoLocalUsers">
+///   Video local user data repository.
+/// </param>
+/// <param name="animeSeries">
+///   Anime series repository.
+/// </param>
 /// <param name="fileSystem">
 ///   The file system.
 /// </param>
@@ -67,6 +85,10 @@ public class RelocationController(
     IVideoService videoService,
     IVideoRelocationService relocationService,
     IRelocationPresetManager presetManager,
+    RelocationPreviewManager previewManager,
+    VideoLocalRepository videoLocals,
+    VideoLocal_UserRepository videoLocalUsers,
+    AnimeSeriesRepository animeSeries,
     IFileSystem fileSystem
 ) : BaseController(settingsProvider)
 {
@@ -301,6 +323,219 @@ public class RelocationController(
         }
     }
 
+    /// <summary>
+    ///   Start a background preview scan that records only changed or failed
+    ///   files by default, reporting progress via the <c>relocation</c>
+    ///   SignalR feed (<c>relocation:preview.changed</c>).
+    /// </summary>
+    /// <param name="body">
+    ///   The preview scan parameters.
+    /// </param>
+    /// <returns>
+    ///   The initial <see cref="RelocationPreviewStatus"/> for the started scan.
+    /// </returns>
+    [Authorize("admin")]
+    [HttpPost("Preview/Scan")]
+    public ActionResult<RelocationPreviewStatus> StartPreviewScan(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Disallow)] StartRelocationPreviewBody body
+    )
+    {
+        var (preset, error) = ResolvePreviewPreset(body);
+        if (error is not null || preset is null)
+            return error!;
+
+        var fileIDs = ResolvePreviewFileIDs(body);
+        var snapshot = previewManager.StartScan(
+            fileIDs,
+            preset,
+            body.Move ?? presetManager.MoveOnImport,
+            body.Rename ?? presetManager.RenameOnImport,
+            body.AllowRelocationInsideDestination ?? presetManager.AllowRelocationInsideDestinationOnImport,
+            body.ChangesOnly
+        );
+        return AcceptedAtAction(nameof(GetPreviewScanStatus), new { scanID = snapshot.ScanID }, new RelocationPreviewStatus(snapshot));
+    }
+
+    /// <summary>
+    ///   Get the status of a relocation preview scan.
+    /// </summary>
+    /// <param name="scanID">
+    ///   The ID of the preview scan.
+    /// </param>
+    /// <returns>
+    ///   The current <see cref="RelocationPreviewStatus"/>.
+    /// </returns>
+    [Authorize("admin")]
+    [HttpGet("Preview/Scan/{scanID:guid}")]
+    public ActionResult<RelocationPreviewStatus> GetPreviewScanStatus([FromRoute] Guid scanID)
+    {
+        if (previewManager.GetStatus(scanID) is not { } status)
+            return NotFound("Relocation preview scan not found.");
+
+        return new RelocationPreviewStatus(status);
+    }
+
+    /// <summary>
+    ///   Get a page of results from a relocation preview scan.
+    /// </summary>
+    /// <param name="scanID">
+    ///   The ID of the preview scan.
+    /// </param>
+    /// <param name="pageSize">
+    ///   The number of items per page. Pass <c>0</c> to return all retained results.
+    /// </param>
+    /// <param name="page">
+    ///   The 1-based page number to return.
+    /// </param>
+    /// <returns>
+    ///   A paged <see cref="ListResult{T}"/> of <see cref="RelocationPreviewItem"/>s.
+    /// </returns>
+    [Authorize("admin")]
+    [HttpGet("Preview/Scan/{scanID:guid}/Results")]
+    public ActionResult<ListResult<RelocationPreviewItem>> GetPreviewScanResults(
+        [FromRoute] Guid scanID,
+        [FromQuery, Range(0, 1000)] int pageSize = 100,
+        [FromQuery, Range(1, int.MaxValue)] int page = 1
+    )
+    {
+        if (previewManager.GetResults(scanID, page, pageSize) is not { } data)
+            return NotFound("Relocation preview scan not found.");
+
+        var userID = User.ID;
+        var items = new List<RelocationPreviewItem>(data.Items.Count);
+        foreach (var entry in data.Items)
+        {
+            if (videoService.GetVideoByID(entry.FileID) is not VideoLocal video)
+                continue;
+
+            var userRecord = videoLocalUsers.GetByUserAndVideoLocalID(userID, video.VideoLocalID);
+            items.Add(new RelocationPreviewItem
+            {
+                File = new FileDto(userRecord, video),
+                Result = new ApiRelocationResult
+                {
+                    FileID = entry.FileID,
+                    FileLocationID = entry.FileLocationID,
+                    IsSuccess = entry.IsSuccess,
+                    IsPreview = true,
+                    IsRelocated = entry.IsRelocated,
+                    PresetName = entry.PresetName,
+                    AbsolutePath = entry.AbsolutePath,
+                    ManagedFolderID = entry.ManagedFolderID,
+                    RelativePath = entry.RelativePath,
+                    ErrorMessage = entry.ErrorMessage,
+                },
+            });
+        }
+
+        var missing = data.Items.Count - items.Count;
+        return new ListResult<RelocationPreviewItem>(Math.Max(0, data.Total - missing), items);
+    }
+
+    /// <summary>
+    ///   Cancel a running relocation preview scan, keeping any results found so far.
+    /// </summary>
+    /// <param name="scanID">
+    ///   The ID of the preview scan.
+    /// </param>
+    /// <returns>
+    ///   The updated <see cref="RelocationPreviewStatus"/>.
+    /// </returns>
+    [Authorize("admin")]
+    [HttpPost("Preview/Scan/{scanID:guid}/Cancel")]
+    public ActionResult<RelocationPreviewStatus> CancelPreviewScan([FromRoute] Guid scanID)
+    {
+        if (previewManager.CancelScan(scanID) is not { } status)
+            return NotFound("Relocation preview scan not found.");
+
+        return new RelocationPreviewStatus(status);
+    }
+
+    /// <summary>
+    ///   Cancel (if running) and discard a relocation preview scan and its results.
+    /// </summary>
+    /// <param name="scanID">
+    ///   The ID of the preview scan.
+    /// </param>
+    /// <returns>
+    ///   <c>204 No Content</c> if discarded, or <c>404 Not Found</c> if the scan does not exist.
+    /// </returns>
+    [Authorize("admin")]
+    [HttpDelete("Preview/Scan/{scanID:guid}")]
+    public ActionResult DeletePreviewScan([FromRoute] Guid scanID)
+        => previewManager.RemoveScan(scanID) ? NoContent() : NotFound("Relocation preview scan not found.");
+
+    private (IRelocationPreset? Preset, ActionResult? Error) ResolvePreviewPreset(StartRelocationPreviewBody body)
+    {
+        if (body.PresetID.HasValue)
+        {
+            if (body.ProviderID.HasValue || body.Configuration is not null and not { Type: JTokenType.Null })
+                return (null, ValidationProblem("Specify either PresetID or ProviderID/Configuration, not both.", nameof(body.PresetID)));
+
+            var storedPreset = presetManager.GetStoredPreset(body.PresetID.Value);
+            if (storedPreset is null)
+                return (null, NotFound("Relocation preset not found."));
+
+            if (storedPreset.ProviderInfo is null)
+                return (null, ValidationProblem("RelocationPreset is not available or otherwise unusable.", nameof(body.PresetID)));
+
+            return (storedPreset, null);
+        }
+
+        if (body is { ProviderID: null, Configuration: null or { Type: JTokenType.Null } })
+        {
+            if (presetManager.GetDefaultPreset() is not { ProviderInfo: not null } defaultPreset)
+                return (null, ValidationProblem("Default RelocationPreset not available or otherwise unusable.", nameof(body.ProviderID)));
+
+            return (defaultPreset, null);
+        }
+
+        if (!body.ProviderID.HasValue)
+            return (null, ValidationProblem("The ProviderID must be provided if a configuration object is provided.", nameof(body.ProviderID)));
+
+        if (relocationService.GetProviderInfo(body.ProviderID.Value) is not { } providerInfo)
+            return (null, ValidationProblem("The RelocationProvider with the given ID was not found.", nameof(body.ProviderID)));
+
+        if (providerInfo.ConfigurationInfo is not null)
+        {
+            if (body.Configuration is null or { Type: JTokenType.Null })
+                return (null, ValidationProblem("The RelocationProvider expects a configuration object, and the provided configuration is not a valid JSON object.", nameof(body.Configuration)));
+
+            var data = body.Configuration.ToJson();
+            var validationErrors = configurationService.Validate(providerInfo.ConfigurationInfo, data);
+            if (validationErrors.Count > 0)
+                return (null, ValidationProblem(validationErrors, nameof(body.Configuration)));
+
+            return (new RelocationPreset(providerInfo.ID, Encoding.UTF8.GetBytes(data)), null);
+        }
+
+        if (body.Configuration is not null and not { Type: JTokenType.Null })
+            return (null, ValidationProblem("The RelocationProvider does not expect a configuration object.", nameof(body.Configuration)));
+
+        return (new RelocationPreset(providerInfo.ID, null), null);
+    }
+
+    private List<int> ResolvePreviewFileIDs(StartRelocationPreviewBody body)
+    {
+        if (body.FileIDs is not null)
+        {
+            var ids = body.FileIDs.Distinct();
+            if (body.ExcludeUnrecognized)
+                ids = ids.Where(id => videoLocals.GetByID(id) is not { IsRecognized: false });
+
+            return ids.ToList();
+        }
+
+        var videos = body.SeriesIDs is not null
+            ? body.SeriesIDs.Distinct().Select(animeSeries.GetByID).WhereNotNull().SelectMany(s => s.VideoLocals).DistinctBy(v => v.VideoLocalID)
+            : videoLocals.GetAll();
+
+        if (body.ExcludeUnrecognized)
+            videos = videos.Where(v => v.IsRecognized);
+
+        return videos.Select(v => v.VideoLocalID).ToList();
+    }
+
     #endregion
 
     #region Relocate
@@ -433,7 +668,8 @@ public class RelocationController(
             }
 
             // Check if it was actually relocated, or if we landed on the same location as earlier.
-            var relocated = !string.Equals(oldRelativePath, result.RelativePath, StringComparison.InvariantCultureIgnoreCase) || oldFolderId != result.ManagedFolder.ID;
+            var relocated = !string.Equals(oldRelativePath, PlatformUtility.NormalizePath(result.RelativePath, stripLeadingSlash: true), StringComparison.Ordinal) ||
+                oldFolderId != result.ManagedFolder.ID;
             yield return new ApiRelocationResult
             {
                 FileID = vlp.VideoID,

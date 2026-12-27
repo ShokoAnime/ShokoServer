@@ -545,7 +545,8 @@ public class FileController(
             };
 
         // Check if it was actually relocated, or if we landed on the same location as earlier.
-        var relocated = !string.Equals(oldRelativePath, result.RelativePath, StringComparison.InvariantCultureIgnoreCase) || oldFolderId != result.ManagedFolder.ID;
+        var relocated = !string.Equals(oldRelativePath, PlatformUtility.NormalizePath(result.RelativePath, stripLeadingSlash: true), StringComparison.Ordinal) ||
+            oldFolderId != result.ManagedFolder.ID;
         return new RelocationResult
         {
             FileID = fileLocation.VideoID,

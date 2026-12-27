@@ -4,6 +4,7 @@ using Moq;
 using Shoko.Abstractions.ScheduledActions.Services;
 using Shoko.Abstractions.Video.Services;
 using Shoko.Server.API.SignalR.Aggregate;
+using Shoko.Server.Services;
 using Shoko.Tests.Infrastructure;
 using Xunit;
 using static Shoko.Tests.Infrastructure.TestViewers;
@@ -27,7 +28,8 @@ public class AdminFeedTests
     [Fact]
     public async Task TheRelocationFeed_RefusesUsersWhoAreNotAdmins()
     {
-        var emitter = new RelocationEventEmitter(new RecordingHub().Typed, Mock.Of<IRelocationPresetManager>(), NullLogger<RelocationEventEmitter>.Instance);
+        using var previewManager = new RelocationPreviewManager(Mock.Of<IVideoService>(), Mock.Of<IVideoRelocationService>(), NullLogger<RelocationPreviewManager>.Instance);
+        using var emitter = new RelocationEventEmitter(new RecordingHub().Typed, Mock.Of<IRelocationPresetManager>(), previewManager, NullLogger<RelocationEventEmitter>.Instance);
 
         Assert.False(await emitter.ConnectAsync("user", Restricted(userID: 4)));
         Assert.True(await emitter.ConnectAsync("admin", Restricted(userID: 3, isAdmin: true)));
