@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.30",
+      "tag": "v6.0.2-dev.30",
+      "commit": "33439e192690a0325a088c39f9dd500521201cf0",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.30/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-27T02:03:32Z",
+      "releaseNotes": "\n`feat` (`api`): **Support alternate orderings and full metadata on `TmdbSeason`** ([#1495](https://github.com/ShokoAnime/ShokoServer/pull/1495)):\n\nAlternate-ordering seasons returned by the v3 API previously dropped preferred titles, overviews, images, cast, and crew, and `/api/v3/Series/{seriesID}/TMDB/Season` ignored\n`PreferredAlternateOrderingID`.\n\n- Updated `GetTMDBSeasonsBySeriesID` to resolve seasons from `PreferredAlternateOrderingID` when set, loading the ordering once per show\n- Updated the `TmdbSeason` constructor for `AlternateOrderingSeason` to populate `Title`, `Titles`, `Overview`, `Overviews`, `Images`, `Cast`, and `Crew`\n- Updated `TmdbCompatibility.AlternateOrderingSeason` to read titles and overviews from `StoredOrderingGroup`\n- Passed `language` through alternate-ordering `TmdbSeason` responses in `TmdbController` and returned overviews from `GetOverviewsForTmdbSeasonBySeasonID`\n"
+    },
+    {
       "version": "6.0.2.29",
       "tag": "v6.0.2-dev.29",
       "commit": "7d7d7bbe362189e17c7235738c3a21a521e41413",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.1/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-05T09:31:44Z",
       "releaseNotes": "\n`fix` (`release`): **Never rescan manual links on their own**:\n\n- Saving a release from the `User` provider now sets `PreventRescan`, so the release providers' rescan back-off passes it over\n- Set `PreventRescan` on the manual links already stored, those upgraded from 5.x included\n"
-    },
-    {
-      "version": "6.0.1.15",
-      "tag": "v6.0.1-dev.15",
-      "commit": "38b397b24fdff5353b373941c6c4a4e443551abf",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.1-dev.15/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-04T04:23:02Z",
-      "releaseNotes": "\n`fix` (`plugin`): **Leave a repository's stale time empty unless one is given**:\n\n- Adding a repository froze the default stale time of the moment as its own, so a later default and the five-minute window on start never applied to it\n- The stored key is now spelled `stale_time`; a repository saved with the old misspelled key reads as having none and follows the default\n\n`fix` (`plugin`): **Count the core as installed when planning upgrades on start**:\n\n- The reader the start-up upgrade plans against only listed plugin folders, so a plugin requiring the core had its upgrade refused as missing from every repository; the core is now listed, pinned and bundled, at the server's version\n"
     }
   ]
 }
