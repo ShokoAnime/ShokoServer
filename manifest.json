@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.33",
+      "tag": "v6.0.2-dev.33",
+      "commit": "2c1e1b708507f207d5b69d9aa56696328ea98b39",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.33/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-28T08:13:02Z",
+      "releaseNotes": "\n`fix` (`config`): **Load a configuration once, safely**:\n\n- A `Validate` hook loading its own configuration during the first load, on its own thread or in a task it waits on, gets the instance being validated; it used to load again without end, and the stack overflow took the process down\n- Two threads loading a configuration at once read it once and get the same instance\n- The hook's own exception is no longer wrapped in a `TargetInvocationException`\n"
+    },
+    {
       "version": "6.0.2.32",
       "tag": "v6.0.2-dev.32",
       "commit": "f3de464f9ad9a447ed55f82c357c91bc1fccb3b0",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.4/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-05T14:57:32Z",
       "releaseNotes": "\n`repo` (`workflows`): **Build only pull requests in `build-pr.yml`**: (_Skip CI_)\n\n- Renamed `build.yml` to `build-pr.yml` and dropped its push trigger; the daily build already publishes and builds everything it did on pushes to master\n- Moved the benchmarks build into the unit test workflow, so pushes still catch a refactor breaking them\n\n`feat`: **Import `webm` files by default**:\n\n- Added `WEBM` to the default `Import.VideoExtensions`\n- Settings migration 36 adds it to installs still on the old default set; a changed list is left alone\n"
-    },
-    {
-      "version": "6.0.2.3",
-      "tag": "v6.0.2-dev.3",
-      "commit": "df393a6b84b89155ce593208e63d8e454e6115e2",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.3/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-05T13:49:41Z",
-      "releaseNotes": "\n`feat` (`api`): **Let every signed-in user read configuration definitions**:\n\n- `/api/v3/Configuration/{configID}/Schema`, `/UiDefinition` and `/Default` are served to every signed-in user; the rest stays admin-only\n- `/Default` only runs a custom new factory for admins, since a factory may fill in what is stored\n- Added `/api/v3/User/Configuration/{configurationID}/UiDefinition` and `/Default` beside `/Schema`\n\n`feat` (`abstractions`): **Add `IScheduledActionService.StateChanged`**:\n\n- Raised when a scheduled action's state changes: its run is queued, starts, is asked to stop or ends, or leaves the queue without running\n- Only the actions whose jobs changed are checked, every action after a clear; raised in order, off the queue's thread\n- Sent on the `action` feed as `state.changed`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.1**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.1`**.\n"
     }
   ]
 }
