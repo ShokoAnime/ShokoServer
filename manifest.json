@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.35",
+      "tag": "v6.0.2-dev.35",
+      "commit": "67a990a6fa369268194da4bbb7f10b4f878b8fe8",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.35/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-28T23:34:06Z",
+      "releaseNotes": "\n`fix` (`api`): **Resolve symlinks before streaming files** ([#1498](https://github.com/ShokoAnime/ShokoServer/pull/1498)):\n\nResolved symbolic links to their final target path in `FileController.GetFileStreamInternal` and `FileController.GetExternalSubtitle` before constructing `ObservedFileResult` or `PhysicalFile`.\n\nOn Linux, ASP.NET Core's `SendFileFallback.SendFileAsync` validates `Range` request byte counts against `new FileInfo(path).Length`, which returns the symlink's own length instead of the target file size and throws `ArgumentOutOfRangeException` on ranged requests.\n\n- Used `IFileSystem.ResolveSymbolicLink` with `returnFinalTarget: true` in `GetFileStreamInternal` to pass the real target path to `ObservedFileResult` and `PhysicalFile`\n- Kept `ContentType` and `FileDownloadName` derived from the original `fileInfo`\n- Applied the same symlink resolution to `GetExternalSubtitle` before returning `PhysicalFile`\n"
+    },
+    {
       "version": "6.0.2.34",
       "tag": "v6.0.2-dev.34",
       "commit": "7f37e0aae62ba6fa2f60bd4d708f6b614218695d",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.6/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-06T08:04:07Z",
       "releaseNotes": "\n`fix` (`plugin`): **Read a dependency's contract from its newest installed version**:\n\n- Broke ties between the copies of an exported assembly by the version of the plugin exporting it, so the scan no longer takes a stale installed version's contract when every build gives it one version.\n\n`fix`: **Rank the AniDB UDP scheduled runs at their old priority within the UDP pool**.\n"
-    },
-    {
-      "version": "6.0.2.5",
-      "tag": "v6.0.2-dev.5",
-      "commit": "79d58f6b590955cadf8f121e9c5905460379926c",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.5/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-06T06:40:10Z",
-      "releaseNotes": "\n`fix`: **Tell a plugin's error reports by their logger when the stack can't**:\n\n- Fell back to the logger's category when no frame of the exception's stack names the server or a plugin, as for a failure thrown inside the runtime's reflection.\n- Applied the same check to fatal logs without an exception.\n- Checked the exception type before the stack, and cached the plugins' assemblies until more load.\n\n`fix`: **Drop error reports an unreported plugin's logger wrote**:\n\n- Dropped events written by a logger belonging to a plugin whose failures are not reported, whoever threw the exception.\n- Cached the logger decision per category once plugins are loaded.\n\n`docs` (`abstractions`): **Say what of a plugin's logs reaches error reports**.\n\n`refactor`: **Hand image maintenance to a new purge action and the validation one**:\n\n- Replaced \"Run Image Maintenance\" with \"Purge All Orphaned Images\", every 24 hours by default; \"Validate All Images\" stays without a trigger by default.\n- Removed `PeriodicImageMaintenanceJob`, `Image.AutoPurge` and `Image.AutoValidate`.\n- Carried the two switches and any custom triggers of the old action over to the new actions' triggers.\n\n`feat` (`queue`): **Read a job type's attributes from its type argument**:\n\n- Added `[JobAttributesFromTypeArgument]` and `JobTypeAttributes`, so a closed generic job type also carries its type argument's attributes\n- Pools, concurrency limits, priorities and retry policies read them through it\n\n`refactor`: **Run each scheduled action as a job type of its own**:\n\n- A run is the closed `ScheduledActionJob<TAction>` of the action's class or provider, so the action declares what holds back its runs, their concurrency group and priority\n- The acquisition filters find marked run jobs, and a suspension may hold a scheduled action class or provider\n- Waiting runs of the old `ScheduledActionJob` are dropped on upgrade\n\n`refactor`: **Queue the swarms of the fan-out scheduled actions in their runs**:\n\n- Moved the work of nine jobs into the `Execute` of their scheduled actions: Scan Drop Folders, Scan For Missing Release Info, Update All Media Info, Update Missing Media Info, Sweep Airing Schedules, Sync AniDB MyList, Get Updated AniDB Anime, Update AniDB Calendar and Check AniDB File Updates\n- Get Updated AniDB Anime and Update AniDB Calendar are held while AniDB's UDP API cannot be used, Sweep Airing Schedules while the network is down\n- The legacy media info and calendar routes run the actions\n\n`feat` (`plugin`): **Add `docs_url` and `issues_url` beside the homepage and repository**:\n\n- Declared both in `manifest.schema.json` and read them into `PackageManifestInfo.DocsUrl`/`IssuesUrl`\n- Stamped them as `PackageDocsUrl`/`PackageIssuesUrl` from the manifest, `PluginDocsUrl`/`PluginIssuesUrl` or `--docs-url`/`--issues-url`; `shoko-build` writes the stated ones into the manifest\n- Read the stamps into `LocalPluginInfo.DocsUrl`/`IssuesUrl` and the APIv3 `PluginInfo`\n\n`chore` (`buildtools`): **Bump build tools version to v0.10.0**.\n\n`chore` (`buildtools`): **Bump build tools targets version to v0.9.0**.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.2**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.2`**.\n"
     }
   ]
 }
