@@ -768,17 +768,21 @@ public class FileController(
         if (fileInfo == null)
             return InternalError("Unable to find physical file for reading the stream data.");
 
+        // Resolve symlinks before handing the path to PhysicalFileResult: ASP.NET Core's
+        // SendFileFallback checks Range counts against new FileInfo(path).Length, which
+        // returns the symlink's own length instead of the target's on Linux.
+        var filePath = System.IO.File.ResolveLinkTarget(fileInfo.FullName, returnFinalTarget: true)?.FullName ?? fileInfo.FullName;
         var contentType = ContentTypeHelper.GetContentType(fileInfo.FullName);
         if (_streamPipelineService.GetAvailableObservers(onlyEnabled: true).Any())
         {
-            var observedFile = new ObservedFileResult(file, User, fileInfo.FullName, contentType)
+            var observedFile = new ObservedFileResult(file, User, filePath, contentType)
             {
                 FileDownloadName = filename ?? fileInfo.Name
             };
             return observedFile;
         }
 
-        var physicalFile = PhysicalFile(fileInfo.FullName, contentType, enableRangeProcessing: true);
+        var physicalFile = PhysicalFile(filePath, contentType, enableRangeProcessing: true);
         physicalFile.FileDownloadName = filename ?? fileInfo.Name;
         return physicalFile;
     }
@@ -1320,7 +1324,8 @@ public class FileController(
             if (path == null) continue;
             if (_fileSystem.GetFileInfo(Path.Combine(path, filename)) is not { } subFile) continue;
 
-            return PhysicalFile(subFile.FullName, ContentTypeHelper.UnknownMimeType);
+            var subFilePath = System.IO.File.ResolveLinkTarget(subFile.FullName, returnFinalTarget: true)?.FullName ?? subFile.FullName;
+            return PhysicalFile(subFilePath, ContentTypeHelper.UnknownMimeType);
         }
 
         return NotFound();
