@@ -59,7 +59,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
         _previewManager = previewManager;
         _logger = logger;
         using (DetachedFlow.Suppress())
-            _trailingTimer = new Timer(OnTrailingTick, null, Timeout.Infinite, Timeout.Infinite);
+            _trailingTimer = new Timer(_ => OnTrailingTick(), null, Timeout.Infinite, Timeout.Infinite);
         _presetManager.PresetStored += OnPresetStored;
         _presetManager.PresetUpdated += OnPresetUpdated;
         _presetManager.PresetDeleted += OnPresetDeleted;
@@ -142,7 +142,7 @@ public class RelocationEventEmitter : BaseEventEmitter, IDisposable
             _ = SendPreviewAsync(snapshot);
     }
 
-    private void OnTrailingTick(object? _)
+    private void OnTrailingTick()
     {
         List<RelocationPreviewStatusSnapshot>? toSend = null;
         var now = DateTimeOffset.UtcNow;

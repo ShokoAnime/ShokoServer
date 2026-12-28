@@ -260,11 +260,8 @@ public sealed class RelocationPreviewManager : IDisposable
         var token = session.Token;
         try
         {
-            foreach (var videoID in session.FileIDs)
-            {
-                if (!ProcessScanFile(session, videoID, presetName, token))
-                    return;
-            }
+            if (session.FileIDs.Any(videoID => !ProcessScanFile(session, videoID, presetName, token)))
+                return;
 
             FinishAndNotify(session, RelocationPreviewState.Completed);
         }
