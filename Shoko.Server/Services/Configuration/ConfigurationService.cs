@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Force.DeepCloner;
 using Microsoft.Extensions.Logging;
@@ -80,6 +81,14 @@ public partial class ConfigurationService : IConfigurationService
     private readonly ConcurrentDictionary<Guid, WrappedJsonSchema> _wrappedSchemas = [];
 
     private readonly ConcurrentDictionary<Guid, IConfiguration> _loadedConfigurations = [];
+
+    /// <summary>
+    /// The configurations the current flow is reading from storage. It flows
+    /// into the tasks a hook starts, so one of them asking for the
+    /// configuration being read gets the instance being validated instead of
+    /// waiting on the lock its own flow holds.
+    /// </summary>
+    private static readonly AsyncLocal<LoadScope?> _loadScope = new();
 
     private readonly ConcurrentDictionary<Guid, string> _savedMemoryConfigurations = [];
 
@@ -530,9 +539,21 @@ public partial class ConfigurationService : IConfigurationService
 
         if (errorDict.Count is 0 && typeof(TConfig).IsAssignableTo(typeof(IConfigurationWithCustomValidation<TConfig>)))
         {
-            errorDict = ((IReadOnlyDictionary<string, IReadOnlyList<string>>)typeof(TConfig)
-                .GetMethod(nameof(IConfigurationWithCustomValidation<TConfig>.Validate), BindingFlags.Public | BindingFlags.Static)!
-                .Invoke(null, [config, this, _pluginManager])!).ToDictionary(a => a.Key, a => a.Value.ToList());
+            // A hook loading the configuration its flow is reading gets the instance it judges.
+            if (_loadScope.Value is { IsClosed: false } scope && scope.Loading.ContainsKey(info.ID))
+                scope.Loading[info.ID] = config;
+
+            try
+            {
+                errorDict = ((IReadOnlyDictionary<string, IReadOnlyList<string>>)typeof(TConfig)
+                    .GetMethod(nameof(IConfigurationWithCustomValidation<TConfig>.Validate), BindingFlags.Public | BindingFlags.Static)!
+                    .Invoke(null, [config, this, _pluginManager])!).ToDictionary(a => a.Key, a => a.Value.ToList());
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Throw(ex.InnerException);
+                throw;
+            }
         }
 
         // The Validate hook judges every document about to be stored, so a
@@ -1216,53 +1237,110 @@ public partial class ConfigurationService : IConfigurationService
         if (_loadedConfigurations.GetValueOrDefault(info.ID) is TConfig config)
             return copy ? config.DeepClone() : config;
 
+        // A configuration is only cached once it is read and validated, so a
+        // hook loading it during that, on its own thread or in a task it waits
+        // on, would read it again without end, or wait on the lock its own
+        // flow holds. On a load, the stored settings are the ones being
+        // validated, so the hook gets those.
+        var scope = _loadScope.Value is { IsClosed: false } openScope ? openScope : null;
+        if (scope is not null && scope.Loading.TryGetValue(info.ID, out var loadingConfig))
+        {
+            if (loadingConfig is TConfig inFlight)
+                return copy ? inFlight.DeepClone() : inFlight;
+
+            throw new InvalidOperationException($"The configuration \"{info.Name}\" was asked for while it is being loaded, before it could be read.");
+        }
+
+        // Two flows finding nothing cached would both read it, and the one
+        // finishing last would replace the instance the other handed out.
+        lock (info)
+        {
+            if (_loadedConfigurations.GetValueOrDefault(info.ID) is TConfig loaded)
+                return copy ? loaded.DeepClone() : loaded;
+
+            var ownsScope = scope is null;
+            if (ownsScope)
+                _loadScope.Value = scope = new();
+
+            scope!.Loading[info.ID] = null;
+            try
+            {
+                return LoadFromStorage<TConfig>(info, copy);
+            }
+            finally
+            {
+                scope.Loading.TryRemove(info.ID, out _);
+                if (ownsScope)
+                {
+                    // A task the hooks started may outlive the load, so it
+                    // must not take a later load for this one.
+                    scope.IsClosed = true;
+                    _loadScope.Value = null;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The configurations one flow is reading, shared with the tasks started
+    /// during the read, and closed once the read that opened it ends.
+    /// </summary>
+    private sealed class LoadScope
+    {
+        /// <summary>The configurations being read, with the instance being validated once there is one.</summary>
+        public ConcurrentDictionary<Guid, IConfiguration?> Loading { get; } = [];
+
+        /// <summary>Whether the read that opened it has ended.</summary>
+        public volatile bool IsClosed;
+    }
+
+    private TConfig LoadFromStorage<TConfig>(ConfigurationInfo info, bool copy) where TConfig : class, IConfiguration, new()
+    {
+        TConfig config;
         string json;
         if (info.Path is null || !File.Exists(info.Path))
         {
             config = New<TConfig>();
             json = SerializeInternal(config);
             SaveInternal(info, json, config, SaveOrigin.Defaults);
-            var (token, errors) = ValidateInternal(info, json, config, loadValidation: true);
-            config = DeserializeInternal<TConfig>(token.ToJson());
+            var (defaultsToken, defaultsErrors) = ValidateInternal(info, json, config, loadValidation: true);
+            config = DeserializeInternal<TConfig>(defaultsToken.ToJson());
             _loadedConfigurations[info.ID] = config;
-            if (errors.Count > 0)
-                throw new ConfigurationValidationException("load", info, errors);
+            if (defaultsErrors.Count > 0)
+                throw new ConfigurationValidationException("load", info, defaultsErrors);
             return copy ? config.DeepClone() : config;
         }
 
         var hasMigrated = false;
-        lock (info)
+        json = File.ReadAllText(info.Path);
+        if (typeof(TConfig).IsAssignableTo(typeof(IConfigurationWithMigrations)))
         {
-            json = File.ReadAllText(info.Path);
-            if (typeof(TConfig).IsAssignableTo(typeof(IConfigurationWithMigrations)))
-            {
-                var migratedJson = (string)typeof(TConfig)
-                    .GetMethod(nameof(IConfigurationWithMigrations.ApplyMigrations), BindingFlags.Public | BindingFlags.Static)!
-                    .Invoke(null, [json, _applicationPaths])!;
+            var migratedJson = (string)typeof(TConfig)
+                .GetMethod(nameof(IConfigurationWithMigrations.ApplyMigrations), BindingFlags.Public | BindingFlags.Static)!
+                .Invoke(null, [json, _applicationPaths])!;
 
-                hasMigrated = !string.Equals(json, migratedJson, StringComparison.Ordinal);
-                if (hasMigrated)
-                    json = migratedJson;
-            }
-
-            var selectsMigratedJson = LegacySelectComponentMigration.Apply(json);
-            if (!string.Equals(json, selectsMigratedJson, StringComparison.Ordinal))
-            {
-                hasMigrated = true;
-                json = selectsMigratedJson;
-            }
-
-            EnsureSchemaExists(info);
-
-            var (token, errors) = ValidateInternal<TConfig>(info, json, null, loadValidation: true);
-            if (errors.Count > 0)
-                throw new ConfigurationValidationException("load", info, errors);
-
-            // The validated document carries the environment overrides, which the save expects and keeps off the disk.
-            json = token.ToJson();
-            config = DeserializeInternal<TConfig>(json);
-            _loadedConfigurations[info.ID] = config;
+            hasMigrated = !string.Equals(json, migratedJson, StringComparison.Ordinal);
+            if (hasMigrated)
+                json = migratedJson;
         }
+
+        var selectsMigratedJson = LegacySelectComponentMigration.Apply(json);
+        if (!string.Equals(json, selectsMigratedJson, StringComparison.Ordinal))
+        {
+            hasMigrated = true;
+            json = selectsMigratedJson;
+        }
+
+        EnsureSchemaExists(info);
+
+        var (token, errors) = ValidateInternal<TConfig>(info, json, null, loadValidation: true);
+        if (errors.Count > 0)
+            throw new ConfigurationValidationException("load", info, errors);
+
+        // The validated document carries the environment overrides, which the save expects and keeps off the disk.
+        json = token.ToJson();
+        config = DeserializeInternal<TConfig>(json);
+        _loadedConfigurations[info.ID] = config;
 
         if (hasMigrated)
             SaveInternal<TConfig>(info, json, origin: SaveOrigin.Migration);
