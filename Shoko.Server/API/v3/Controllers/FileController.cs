@@ -771,7 +771,7 @@ public class FileController(
         // Resolve symlinks before handing the path to PhysicalFileResult: ASP.NET Core's
         // SendFileFallback checks Range counts against new FileInfo(path).Length, which
         // returns the symlink's own length instead of the target's on Linux.
-        var filePath = System.IO.File.ResolveLinkTarget(fileInfo.FullName, returnFinalTarget: true)?.FullName ?? fileInfo.FullName;
+        var filePath = _fileSystem.ResolveSymbolicLink(fileInfo.FullName, returnFinalTarget: true) ?? fileInfo.FullName;
         var contentType = ContentTypeHelper.GetContentType(fileInfo.FullName);
         if (_streamPipelineService.GetAvailableObservers(onlyEnabled: true).Any())
         {
@@ -1324,7 +1324,7 @@ public class FileController(
             if (path == null) continue;
             if (_fileSystem.GetFileInfo(Path.Combine(path, filename)) is not { } subFile) continue;
 
-            var subFilePath = System.IO.File.ResolveLinkTarget(subFile.FullName, returnFinalTarget: true)?.FullName ?? subFile.FullName;
+            var subFilePath = _fileSystem.ResolveSymbolicLink(subFile.FullName, returnFinalTarget: true) ?? subFile.FullName;
             return PhysicalFile(subFilePath, ContentTypeHelper.UnknownMimeType);
         }
 
