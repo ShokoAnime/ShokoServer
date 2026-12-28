@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.34",
+      "tag": "v6.0.2-dev.34",
+      "commit": "7f37e0aae62ba6fa2f60bd4d708f6b614218695d",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.34/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-28T12:45:15Z",
+      "releaseNotes": "\n`fix` (`plugin`): **Stop optional dependencies from refusing plugins over a cycle**:\n\n- A cycle an optional dependency closes is broken there: the dependent loads first and does without it until both have loaded\n- Only a cycle of required dependencies refuses its plugins; a plugin behind one is judged by its own dependencies, so an optional one no longer takes it down\n"
+    },
+    {
       "version": "6.0.2.33",
       "tag": "v6.0.2-dev.33",
       "commit": "2c1e1b708507f207d5b69d9aa56696328ea98b39",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.5/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-06T06:40:10Z",
       "releaseNotes": "\n`fix`: **Tell a plugin's error reports by their logger when the stack can't**:\n\n- Fell back to the logger's category when no frame of the exception's stack names the server or a plugin, as for a failure thrown inside the runtime's reflection.\n- Applied the same check to fatal logs without an exception.\n- Checked the exception type before the stack, and cached the plugins' assemblies until more load.\n\n`fix`: **Drop error reports an unreported plugin's logger wrote**:\n\n- Dropped events written by a logger belonging to a plugin whose failures are not reported, whoever threw the exception.\n- Cached the logger decision per category once plugins are loaded.\n\n`docs` (`abstractions`): **Say what of a plugin's logs reaches error reports**.\n\n`refactor`: **Hand image maintenance to a new purge action and the validation one**:\n\n- Replaced \"Run Image Maintenance\" with \"Purge All Orphaned Images\", every 24 hours by default; \"Validate All Images\" stays without a trigger by default.\n- Removed `PeriodicImageMaintenanceJob`, `Image.AutoPurge` and `Image.AutoValidate`.\n- Carried the two switches and any custom triggers of the old action over to the new actions' triggers.\n\n`feat` (`queue`): **Read a job type's attributes from its type argument**:\n\n- Added `[JobAttributesFromTypeArgument]` and `JobTypeAttributes`, so a closed generic job type also carries its type argument's attributes\n- Pools, concurrency limits, priorities and retry policies read them through it\n\n`refactor`: **Run each scheduled action as a job type of its own**:\n\n- A run is the closed `ScheduledActionJob<TAction>` of the action's class or provider, so the action declares what holds back its runs, their concurrency group and priority\n- The acquisition filters find marked run jobs, and a suspension may hold a scheduled action class or provider\n- Waiting runs of the old `ScheduledActionJob` are dropped on upgrade\n\n`refactor`: **Queue the swarms of the fan-out scheduled actions in their runs**:\n\n- Moved the work of nine jobs into the `Execute` of their scheduled actions: Scan Drop Folders, Scan For Missing Release Info, Update All Media Info, Update Missing Media Info, Sweep Airing Schedules, Sync AniDB MyList, Get Updated AniDB Anime, Update AniDB Calendar and Check AniDB File Updates\n- Get Updated AniDB Anime and Update AniDB Calendar are held while AniDB's UDP API cannot be used, Sweep Airing Schedules while the network is down\n- The legacy media info and calendar routes run the actions\n\n`feat` (`plugin`): **Add `docs_url` and `issues_url` beside the homepage and repository**:\n\n- Declared both in `manifest.schema.json` and read them into `PackageManifestInfo.DocsUrl`/`IssuesUrl`\n- Stamped them as `PackageDocsUrl`/`PackageIssuesUrl` from the manifest, `PluginDocsUrl`/`PluginIssuesUrl` or `--docs-url`/`--issues-url`; `shoko-build` writes the stated ones into the manifest\n- Read the stamps into `LocalPluginInfo.DocsUrl`/`IssuesUrl` and the APIv3 `PluginInfo`\n\n`chore` (`buildtools`): **Bump build tools version to v0.10.0**.\n\n`chore` (`buildtools`): **Bump build tools targets version to v0.9.0**.\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.2**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.2`**.\n"
-    },
-    {
-      "version": "6.0.2.4",
-      "tag": "v6.0.2-dev.4",
-      "commit": "3caa769a1b680433affae519e7bb975aeb39e719",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.4/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-05T14:57:32Z",
-      "releaseNotes": "\n`repo` (`workflows`): **Build only pull requests in `build-pr.yml`**: (_Skip CI_)\n\n- Renamed `build.yml` to `build-pr.yml` and dropped its push trigger; the daily build already publishes and builds everything it did on pushes to master\n- Moved the benchmarks build into the unit test workflow, so pushes still catch a refactor breaking them\n\n`feat`: **Import `webm` files by default**:\n\n- Added `WEBM` to the default `Import.VideoExtensions`\n- Settings migration 36 adds it to installs still on the old default set; a changed list is left alone\n"
     }
   ]
 }
