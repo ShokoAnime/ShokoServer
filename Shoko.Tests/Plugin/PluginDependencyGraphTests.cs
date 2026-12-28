@@ -23,6 +23,8 @@ public class PluginDependencyGraphTests
 
     private static readonly Guid _c = new("33333333-3333-3333-3333-333333333333");
 
+    private static readonly Guid _d = new("44444444-4444-4444-4444-444444444444");
+
     private static LocalPluginInfo MakePlugin(Guid id, string name, string version = "1.0.0", bool isEnabled = true, bool canLoad = true, bool isActive = false, params PluginDependency[] dependencies)
         => new()
         {
@@ -157,6 +159,71 @@ public class PluginDependencyGraphTests
         Assert.True(unrelated.CanLoad);
         Assert.Contains("cycle", first.CannotLoadReason);
         Assert.Null(unrelated.CannotLoadReason);
+    }
+
+    [Fact]
+    public void CycleOfOptionalDependencies_IsBroken_AndEveryoneLoads()
+    {
+        // As Fumi and Kotoha once were: each optionally depends on the other, and others depend on them.
+        var first = MakePlugin(_a, "A", dependencies: Optionally(_b));
+        var second = MakePlugin(_b, "B", dependencies: Optionally(_a));
+        var behind = MakePlugin(_c, "C", dependencies: Requires(_a));
+        var optionallyBehind = MakePlugin(_d, "D", dependencies: Optionally(_b));
+        var plugins = new List<LocalPluginInfo> { behind, optionallyBehind, first, second };
+
+        Apply(plugins);
+
+        Assert.All(plugins, plugin => Assert.True(plugin.CanLoad, plugin.CannotLoadReason));
+        Assert.True(first.LoadOrder < behind.LoadOrder);
+        Assert.True(second.LoadOrder < optionallyBehind.LoadOrder);
+    }
+
+    [Fact]
+    public void CycleOfOptionalDependencies_IsBrokenAtOneDependency()
+    {
+        // A waits for B, B for C, C for A: only A, first in scan order, stops waiting.
+        var first = MakePlugin(_a, "A", dependencies: Optionally(_b));
+        var second = MakePlugin(_b, "B", dependencies: Optionally(_c));
+        var third = MakePlugin(_c, "C", dependencies: Optionally(_a));
+        var plugins = new List<LocalPluginInfo> { first, second, third };
+
+        Apply(plugins);
+
+        Assert.All(plugins, plugin => Assert.True(plugin.CanLoad, plugin.CannotLoadReason));
+        Assert.True(first.LoadOrder < third.LoadOrder);
+        Assert.True(third.LoadOrder < second.LoadOrder);
+    }
+
+    [Fact]
+    public void CycleClosedByOneOptionalDependency_LoadsTheRequiredOneFirst()
+    {
+        var first = MakePlugin(_a, "A", dependencies: Requires(_b));
+        var second = MakePlugin(_b, "B", dependencies: Optionally(_a));
+        var plugins = new List<LocalPluginInfo> { first, second };
+
+        Apply(plugins);
+
+        Assert.True(first.CanLoad);
+        Assert.True(second.CanLoad);
+        Assert.True(second.LoadOrder < first.LoadOrder);
+    }
+
+    [Fact]
+    public void CycleOfRequiredDependencies_LeavesAPluginBehindItOptionallyLoaded()
+    {
+        var first = MakePlugin(_a, "A", dependencies: Requires(_b));
+        var second = MakePlugin(_b, "B", dependencies: Requires(_a));
+        var optionallyBehind = MakePlugin(_c, "C", dependencies: Optionally(_a));
+        var requiredBehind = MakePlugin(_d, "D", dependencies: Requires(_b));
+        var plugins = new List<LocalPluginInfo> { first, second, optionallyBehind, requiredBehind };
+
+        Apply(plugins);
+
+        Assert.False(first.CanLoad);
+        Assert.False(second.CanLoad);
+        Assert.True(optionallyBehind.CanLoad, optionallyBehind.CannotLoadReason);
+        Assert.False(requiredBehind.CanLoad);
+        Assert.Contains("was itself refused", requiredBehind.CannotLoadReason);
     }
 
     [Fact]

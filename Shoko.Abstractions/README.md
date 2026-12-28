@@ -528,5 +528,6 @@ A DLL is skipped, or loaded as an inert entry showing why, when:
 - its `RuntimeIdentifier` is neither `any` nor the server's own;
 - its embedded plugin dependencies are unparseable, or a required dependency it
   declares is missing, disabled, out of version range, or itself refused;
-- it takes part in, or sits behind, a dependency cycle;
+- it takes part in a cycle of required dependencies (a cycle an optional
+  dependency closes is broken there, the dependent loading first);
 - its dependencies cannot be resolved, so `GetExportedTypes()` throws.
