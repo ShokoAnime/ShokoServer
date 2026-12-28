@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.36",
+      "tag": "v6.0.2-dev.36",
+      "commit": "f992ba5a5ad8cd1e72e2ac2f0807fe99b782e955",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.36/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-28T23:35:33Z",
+      "releaseNotes": "\n`repo` (`deps`): **Bump `Microsoft.Data.Sqlite` and EF Core to 10.0.16**:\n\n- 10.0.13 fixed a race in the SQLite connection pool that could lend one connection to two owners at once (efcore issue 39008), seen as \"database is locked\" in a plugin database at start-up\n- Raised the `Microsoft.Extensions.*` and SignalR Newtonsoft protocol pins to match\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.3`**.\n"
+    },
+    {
       "version": "6.0.2.35",
       "tag": "v6.0.2-dev.35",
       "commit": "67a990a6fa369268194da4bbb7f10b4f878b8fe8",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.7/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-06T11:57:57Z",
       "releaseNotes": "\n`fix`: **Stop searching for and relocating ignored videos on change and after hashing**:\n\n- `NotifyVideoFileChangeDetected` saves an ignored video's new locations but neither searches for its release nor relocates it, as folder scans already left it alone\n- Hashing no longer queues a release search or relocation for an ignored video\n\n`fix`: **Hash a known file location again when its size changed**:\n\n- `NotifyVideoFileChangeDetected` hashes a known location again when the file's size on disk differs from its video's, before the duplicate check, so the scan's `CheckFileSize` and the file watcher act on a replaced file\n"
-    },
-    {
-      "version": "6.0.2.6",
-      "tag": "v6.0.2-dev.6",
-      "commit": "d35c5c3935551668727c23d1dbb385c4c47dd4d9",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.6/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-06T08:04:07Z",
-      "releaseNotes": "\n`fix` (`plugin`): **Read a dependency's contract from its newest installed version**:\n\n- Broke ties between the copies of an exported assembly by the version of the plugin exporting it, so the scan no longer takes a stale installed version's contract when every build gives it one version.\n\n`fix`: **Rank the AniDB UDP scheduled runs at their old priority within the UDP pool**.\n"
     }
   ]
 }
