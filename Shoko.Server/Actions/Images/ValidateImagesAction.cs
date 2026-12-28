@@ -51,7 +51,7 @@ public sealed class ValidateImagesAction(IImageManager imageManager) : IExecutab
     {
         // A stored image has a type only for each entity it is linked to, so the types pick the images linked as them.
         var images = ImageTypes is { Count: > 0 } types
-            ? types.Distinct().SelectMany(type => imageManager.GetAllImages(new() { ImageType = type }))
+            ? types.Distinct().SelectMany(type => imageManager.GetAllImages(new() { ImageType = type, AsPrimaryImage = true }))
             : imageManager.GetAllImages();
         if (ImageSources is { Count: > 0 } list && list.ToHashSet() is var sources)
             images = images.Where(image => sources.Contains(image.Source));

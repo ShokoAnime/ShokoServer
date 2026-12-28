@@ -282,7 +282,7 @@ public class ImageManager(
                 );
         }
 
-        if (options?.AsPrimaryImage is not null)
+        if (options is { AsPrimaryImage: true })
             images = images
                 .Select(image => image.ID == image.PrimaryID ? image : imageRepository.GetByID(image.PrimaryID))
                 .WhereNotNull();
@@ -1110,6 +1110,7 @@ public class ImageManager(
             XrefSource = xrefSource,
             IsEnabled = true,
             IsDesired = true,
+            AsPrimaryImage = true,
         };
         var images = GetAllImages(options).ToList();
         var items = new ItemProgress(progress, images.Count);
