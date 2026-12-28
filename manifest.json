@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.32",
+      "tag": "v6.0.2-dev.32",
+      "commit": "f3de464f9ad9a447ed55f82c357c91bc1fccb3b0",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.32/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2026-12-28T05:18:15Z",
+      "releaseNotes": "\n`fix` (`images`): **Keep an image's link to its primary on other updates**:\n\n- `UpdateImage` only changes the primary when `ImageUpdateData.PrimaryImage` is set; before, any other update (enabling, a language edit, the APIv3 image `PATCH` routes) unlinked an image from its primary\n- `SetPrimaryImage` with `null` still unlinks, as documented\n\n`fix` (`images`): **Return images as their primaries only when asked**:\n\n- `GetAllImages` swapped every image for its primary whenever options were given, since `AsPrimaryImage` is a `bool` and was tested against `null`\n- `ValidateImagesAction` (with image types) and `ScheduleAllAutoDownloads` now ask for primaries with `AsPrimaryImage`, as they got them before\n"
+    },
+    {
       "version": "6.0.2.31",
       "tag": "v6.0.2-dev.31",
       "commit": "32a2c094cd033a3c18e99deae73c0418abd49d5a",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.3/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-05T13:49:41Z",
       "releaseNotes": "\n`feat` (`api`): **Let every signed-in user read configuration definitions**:\n\n- `/api/v3/Configuration/{configID}/Schema`, `/UiDefinition` and `/Default` are served to every signed-in user; the rest stays admin-only\n- `/Default` only runs a custom new factory for admins, since a factory may fill in what is stored\n- Added `/api/v3/User/Configuration/{configurationID}/UiDefinition` and `/Default` beside `/Schema`\n\n`feat` (`abstractions`): **Add `IScheduledActionService.StateChanged`**:\n\n- Raised when a scheduled action's state changes: its run is queued, starts, is asked to stop or ends, or leaves the queue without running\n- Only the actions whose jobs changed are checked, every action after a clear; raised in order, off the queue's thread\n- Sent on the `action` feed as `state.changed`\n\n`chore` (`abstractions`): **Bump abstractions version to v6.0.2-alpha.1**.\n\n`chore` (`queue`): **Bump `Shoko.QueueProcessor` to `6.0.2-alpha.1`**.\n"
-    },
-    {
-      "version": "6.0.2.2",
-      "tag": "v6.0.2-dev.2",
-      "commit": "15f4d28c06a6b075b5328c1ab9f70c496ba78bb2",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.2/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-05T09:59:02Z",
-      "releaseNotes": "\n`fix` (`db`): **Set `PreventRescan` on manual links converted from 5.x**.\n"
     }
   ]
 }
