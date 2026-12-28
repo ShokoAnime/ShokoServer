@@ -10,7 +10,8 @@ public sealed class ImageUpdateData
 {
     /// <summary>
     ///   Sets the primary image the image is linked to. You can set it to the
-    ///   same image to unlink it from the previous primary image.
+    ///   same image to unlink it from the previous primary image. Leave it
+    ///   <c>null</c> to keep the image's current link.
     /// </summary>
     public IImage? PrimaryImage { get; set; }
 

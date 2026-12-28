@@ -282,7 +282,7 @@ public class ImageManager(
                 );
         }
 
-        if (options?.AsPrimaryImage is not null)
+        if (options is { AsPrimaryImage: true })
             images = images
                 .Select(image => image.ID == image.PrimaryID ? image : imageRepository.GetByID(image.PrimaryID))
                 .WhereNotNull();
@@ -715,7 +715,7 @@ public class ImageManager(
 
     /// <inheritdoc/>
     public IImage SetPrimaryImage(IImage image, IImage? primaryImage)
-        => UpdateImage(image, new() { PrimaryImage = primaryImage });
+        => UpdateImage(image, new() { PrimaryImage = primaryImage ?? image });
 
     /// <inheritdoc/>
     public IImage UpdateImage(IImage image, ImageUpdateData imageUpdateData)
@@ -744,16 +744,12 @@ public class ImageManager(
             imagesToSave.Add(localImage);
         }
 
-        var shouldUpdatePrimaryImage = imageUpdateData.PrimaryImage is not null || localImage.PrimaryID != localImage.ID;
-        if (shouldUpdatePrimaryImage)
+        if (imageUpdateData.PrimaryImage is { ID: var requestedPrimaryID })
         {
             var previousPrimaryID = localImage.PrimaryID;
-            var nextPrimaryID = imageUpdateData.PrimaryImage switch
-            {
-                null => localImage.ID,
-                { ID: var primaryID } when primaryID == localImage.ID => localImage.ID,
-                { ID: var primaryID } => imageRepository.GetByID(primaryID)?.PrimaryID ?? primaryID,
-            };
+            var nextPrimaryID = requestedPrimaryID == localImage.ID
+                ? localImage.ID
+                : imageRepository.GetByID(requestedPrimaryID)?.PrimaryID ?? requestedPrimaryID;
             if (previousPrimaryID != nextPrimaryID)
             {
                 localImage.PrimaryID = nextPrimaryID;
@@ -1114,6 +1110,7 @@ public class ImageManager(
             XrefSource = xrefSource,
             IsEnabled = true,
             IsDesired = true,
+            AsPrimaryImage = true,
         };
         var images = GetAllImages(options).ToList();
         var items = new ItemProgress(progress, images.Count);
