@@ -36,9 +36,9 @@ public class PlaylistController : BaseController
     ///
     /// | Prefix | Type and ID source |
     /// |--------|-------------------|
-    /// | `g` | **Group** — Shoko AnimeGroup ID. Follows prequel/sequel chain within the group (or all series with `includeAllSeries`). |
-    /// | `a` | **Series** — AniDB Anime ID. Resolves to next-up episodes. |
-    /// | `s` | **Series** — Shoko AnimeSeries ID. Resolves to next-up episodes. |
+    /// | `g` | **Group** — Shoko AnimeGroup ID. Follows prequel/sequel chain within the group (or all series with `includeAllSeries`), falling back to all local episodes if fully watched. |
+    /// | `a` | **Series** — AniDB Anime ID. Resolves to next-up episodes, or all local episodes if fully watched. |
+    /// | `s` | **Series** — Shoko AnimeSeries ID. Resolves to next-up episodes, or all local episodes if fully watched. |
     /// | `e` | **Episode** — AniDB Episode ID. Resolves to the best file(s). |
     /// | `E` | **Episode** — Shoko AnimeEpisode ID. Resolves to the best file(s). |
     /// | `f` | **File** — ED2K hash (32 hex chars), optionally `hash-fileSize`. The `f` prefix disambiguates from a bare number. Without it, a bare hash or number is still treated as a file. |
@@ -63,7 +63,7 @@ public class PlaylistController : BaseController
     ///
     /// | Extra | Effect |
     /// |-------|--------|
-    /// | `onlyUnwatched` | Exclude episodes currently being watched. |
+    /// | `onlyUnwatched` | Only include unwatched episodes (does not fall back to all episodes if fully watched). |
     /// | `includeSpecials` | Include special episode types. |
     /// | `includeOthers` | Include other types (credits, trailers, etc.). |
     /// | `includeRewatching` | Include episodes currently being rewatched. |
@@ -158,9 +158,9 @@ public class PlaylistController : BaseController
     ///
     /// | Prefix | Type and ID source |
     /// |--------|-------------------|
-    /// | `g` | **Group** — Shoko AnimeGroup ID. Follows prequel/sequel chain within the group (or all series with `includeAllSeries`). |
-    /// | `a` | **Series** — AniDB Anime ID. Resolves to next-up episodes. |
-    /// | `s` | **Series** — Shoko AnimeSeries ID. Resolves to next-up episodes. |
+    /// | `g` | **Group** — Shoko AnimeGroup ID. Follows prequel/sequel chain within the group (or all series with `includeAllSeries`), falling back to all local episodes if fully watched. |
+    /// | `a` | **Series** — AniDB Anime ID. Resolves to next-up episodes, or all local episodes if fully watched. |
+    /// | `s` | **Series** — Shoko AnimeSeries ID. Resolves to next-up episodes, or all local episodes if fully watched. |
     /// | `e` | **Episode** — AniDB Episode ID. Resolves to the best file(s). |
     /// | `E` | **Episode** — Shoko AnimeEpisode ID. Resolves to the best file(s). |
     /// | `f` | **File** — ED2K hash (32 hex chars), optionally `hash-fileSize`. The `f` prefix disambiguates from a bare number. Without it, a bare hash or number is still treated as a file. |
@@ -185,7 +185,7 @@ public class PlaylistController : BaseController
     ///
     /// | Extra | Effect |
     /// |-------|--------|
-    /// | `onlyUnwatched` | Exclude episodes currently being watched. |
+    /// | `onlyUnwatched` | Only include unwatched episodes (does not fall back to all episodes if fully watched). |
     /// | `includeSpecials` | Include special episode types. |
     /// | `includeOthers` | Include other types (credits, trailers, etc.). |
     /// | `includeRewatching` | Include episodes currently being rewatched. |

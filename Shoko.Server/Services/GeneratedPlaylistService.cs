@@ -309,7 +309,8 @@ public class GeneratedPlaylistService(
                         IncludeSpecials = includeSpecials,
                         IncludeOthers = includeOthers,
                         IncludeRewatching = includeRewatching,
-                    }
+                    },
+                    onlyUnwatched
                 ))
                     playlist.Add(tuple);
 
@@ -558,16 +559,47 @@ public class GeneratedPlaylistService(
 
     #endregion
 
-    private IEnumerable<(IReadOnlyList<IShokoEpisode> episodes, IReadOnlyList<IVideo> videos)> GetListForSeries(IShokoSeries series, int? releaseGroupID = null, AnimeSeriesService.NextUpQueryOptions? options = null)
+    private static readonly EpisodeType[] _playlistEpisodeOrder = [EpisodeType.Episode, EpisodeType.Other, EpisodeType.Special];
+
+    private static bool IsIncludedEpisodeType(EpisodeType type, AnimeSeriesService.NextUpQueryOptions options)
+    {
+        return type switch
+        {
+            EpisodeType.Episode => true,
+            EpisodeType.Special => options.IncludeSpecials,
+            EpisodeType.Other => options.IncludeOthers,
+            _ => false,
+        };
+    }
+
+    private static IReadOnlyList<AnimeEpisode> GetAllLocalEpisodes(AnimeSeries series, AnimeSeriesService.NextUpQueryOptions options)
+    {
+        return series.AnimeEpisodes
+            .Where(shoko => shoko.VideoLocals.Count > 0 && shoko.AniDB_Episode is { } anidb && IsIncludedEpisodeType(anidb.EpisodeType, options))
+            .OrderBy(shoko => Array.IndexOf(_playlistEpisodeOrder, shoko.AniDB_Episode!.EpisodeType))
+            .ThenBy(shoko => shoko.AniDB_Episode!.EpisodeNumber)
+            .ToList();
+    }
+
+    private IEnumerable<(IReadOnlyList<IShokoEpisode> episodes, IReadOnlyList<IVideo> videos)> GetListForSeries(
+        IShokoSeries series,
+        int? releaseGroupID = null,
+        AnimeSeriesService.NextUpQueryOptions? options = null,
+        bool onlyUnwatched = false
+    )
     {
         options ??= new();
         options.IncludeMissing = false;
         options.IncludeUnaired = false;
         var user = contextAccessor.HttpContext!.GetUser();
-        var episodes = animeSeriesService.GetNextUpEpisodes((series as AnimeSeries)!, user.ID, options);
+        var animeSeries = (series as AnimeSeries)!;
+        var episodes = animeSeriesService.GetNextUpEpisodes(animeSeries, user.ID, options);
+        if (episodes.Count == 0 && !onlyUnwatched)
+            episodes = GetAllLocalEpisodes(animeSeries, options);
 
         // Make sure the release group is in the list, otherwise pick the most used group.
-        var xrefs = FileCrossReference.From(series.VideoCrossReferences).FirstOrDefault(seriesXRef => seriesXRef.SeriesID.ID == series.LocalID)?.EpisodeIDs ?? [];
+        var xrefs = FileCrossReference.From(series.VideoCrossReferences)
+            .FirstOrDefault(seriesXRef => seriesXRef.SeriesID.ID == series.LocalID)?.EpisodeIDs ?? [];
         var releaseGroups = xrefs.GroupBy(xref => xref.ReleaseGroup ?? -1).ToDictionary(xref => xref.Key, xref => xref.Count());
         if (releaseGroups.Count > 0 && (releaseGroupID is null || !releaseGroups.ContainsKey(releaseGroupID.Value)))
             releaseGroupID = releaseGroups.MaxBy(xref => xref.Value).Key;
@@ -590,7 +622,11 @@ public class GeneratedPlaylistService(
         public bool IncludePrequels { get; init; }
     }
 
-    private IEnumerable<(IReadOnlyList<IShokoEpisode> episodes, IReadOnlyList<IVideo> videos)> GetListForGroup(AnimeGroupView group, int? releaseGroupID = null, GroupQueryOptions? options = null)
+    private IEnumerable<(IReadOnlyList<IShokoEpisode> episodes, IReadOnlyList<IVideo> videos)> GetListForGroup(
+        AnimeGroupView group,
+        int? releaseGroupID = null,
+        GroupQueryOptions? options = null
+    )
     {
         options ??= new();
 
@@ -599,40 +635,53 @@ public class GeneratedPlaylistService(
             ? group.AllSeries
             : group.Series;
 
-        IReadOnlyList<IShokoSeries> orderedSeries;
-        if (options.IncludeAllSeries)
-        {
-            orderedSeries = seriesList;
-        }
-        else
-        {
-            orderedSeries = BuildSeriesChain(seriesList, options.IncludePrequels);
-        }
+        var orderedSeries = (options.IncludeAllSeries
+            ? seriesList
+            : BuildSeriesChain(seriesList, options.IncludePrequels))
+            .OfType<AnimeSeries>()
+            .ToList();
 
         var user = contextAccessor.HttpContext!.GetUser();
-        foreach (var series in orderedSeries)
+        var queryOptions = new AnimeSeriesService.NextUpQueryOptions
         {
-            if (series is not AnimeSeries animeSeries)
-                continue;
+            IncludeCurrentlyWatching = !options.OnlyUnwatched,
+            IncludeSpecials = options.IncludeSpecials,
+            IncludeOthers = options.IncludeOthers,
+            IncludeRewatching = options.IncludeRewatching,
+            IncludeMissing = false,
+            IncludeUnaired = false,
+        };
 
-            var episodes = animeSeriesService.GetNextUpEpisodes(
-                animeSeries,
-                user.ID,
-                new()
-                {
-                    IncludeCurrentlyWatching = !options.OnlyUnwatched,
-                    IncludeSpecials = options.IncludeSpecials,
-                    IncludeOthers = options.IncludeOthers,
-                    IncludeRewatching = options.IncludeRewatching,
-                    IncludeMissing = false,
-                    IncludeUnaired = false,
-                }
-            );
+        var nextUp = ExpandGroupEpisodes(
+            orderedSeries,
+            series => animeSeriesService.GetNextUpEpisodes(series, user.ID, queryOptions),
+            releaseGroupID
+        ).ToList();
 
-            foreach (var episode in episodes)
-                foreach (var tuple in GetListForEpisode(episode, releaseGroupID))
-                    yield return tuple;
-        }
+        if (nextUp.Count > 0)
+            return nextUp;
+
+        if (options.OnlyUnwatched)
+            return [];
+
+        // Only fall back when the whole group has nothing unwatched, so a group with
+        // season 1 watched and season 2 unwatched still starts at season 2.
+        return ExpandGroupEpisodes(
+            orderedSeries,
+            series => GetAllLocalEpisodes(series, queryOptions),
+            releaseGroupID
+        );
+    }
+
+    private IEnumerable<(IReadOnlyList<IShokoEpisode> episodes, IReadOnlyList<IVideo> videos)> ExpandGroupEpisodes(
+        IReadOnlyList<AnimeSeries> orderedSeries,
+        Func<AnimeSeries, IReadOnlyList<AnimeEpisode>> getEpisodes,
+        int? releaseGroupID
+    )
+    {
+        return orderedSeries
+            .SelectMany(getEpisodes)
+            .SelectMany(episode => GetListForEpisode(episode, releaseGroupID));
     }
 
     /// <summary>
