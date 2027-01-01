@@ -3,10 +3,15 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Shoko.Abstractions.Extensions;
+using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Video;
+using Shoko.Abstractions.Video.Release;
 using Shoko.Abstractions.Video.Services;
+using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
+using Shoko.Server.Repositories.Cached.AniDB;
 using Shoko.Server.Repositories.Direct;
 using Shoko.Server.Services;
 using Xunit;
@@ -22,6 +27,10 @@ namespace Shoko.IntegrationTests;
 [Collection(DatabaseCollection.Name)]
 public sealed class MovedVideoFileTests : IDisposable
 {
+    private const int AnimeID = 9_870_801;
+
+    private const int EpisodeID = 9_870_802;
+
     private readonly DatabaseMigrationFixture _fixture;
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"shoko-moved-{Guid.NewGuid():N}");
@@ -139,6 +148,45 @@ public sealed class MovedVideoFileTests : IDisposable
 
         Assert.Null(Reload(video));
         Assert.NotNull(Reload(other));
+    }
+
+    [Fact]
+    public async Task AVideoRecognizedByItsStoredRelease_IsMarkedImported_WhenItComesBack()
+    {
+        var episodes = Get<AniDB_EpisodeRepository>();
+        episodes.Save(new AniDB_Episode
+        {
+            EpisodeID = EpisodeID,
+            AnimeID = AnimeID,
+            EpisodeType = EpisodeType.Episode,
+            EpisodeNumber = 1,
+            Description = string.Empty,
+            DateTimeUpdated = DateTime.Now,
+        });
+        var video = await Import("a/video.mkv");
+        var (hash, size) = (video.Hash, video.FileSize);
+        try
+        {
+            await Get<IVideoReleaseService>().SaveReleaseForVideo(video, new ReleaseInfo { CrossReferences = [ReleaseVideoCrossReference.ForAniDB(EpisodeID)] }, skipEvents: true);
+            await VideoService.RemoveRecord(video.Places.Single(), skipEvents: true);
+            Assert.Null(Reload(video));
+
+            var result = await Get<IVideoHashingService>().GetHashesForPath(PathOf("a/video.mkv"), skipFindRelease: true, skipEvents: true, cancellationToken: TestContext.Current.CancellationToken);
+
+            var back = (VideoLocal)result.Video;
+            Assert.NotEqual(video.VideoLocalID, back.VideoLocalID);
+            Assert.True(back.IsRecognized);
+            Assert.NotNull(Get<VideoLocalRepository>().GetByID(back.VideoLocalID)?.DateTimeImported);
+        }
+        finally
+        {
+            var links = Get<CrossRef_File_EpisodeRepository>();
+            links.Delete(links.GetByEd2k(hash).ToList());
+            var releases = Get<StoredReleaseInfoRepository>();
+            if (releases.GetByEd2kAndFileSize(hash, size) is { } row)
+                releases.Delete(row);
+            episodes.Delete(episodes.GetByAnimeID(AnimeID));
+        }
     }
 
     public void Dispose()

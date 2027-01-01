@@ -672,6 +672,14 @@ public class VideoHashingService(
                 if (_videoService.RefreshMediaInfo(videoLocation, video, cancellationToken))
                     videoRepository.Save(video, false);
             }
+
+            // A video already recognized by a release stored for its hashes, as when it comes back after its record was
+            // removed, gets no release search to mark it imported, so it is marked here.
+            if (video.DateTimeImported is null && video.IsRecognized)
+            {
+                video.DateTimeImported = DateTime.Now;
+                videoRepository.Save(video, true);
+            }
         }
 
         // A location removed as a duplicate, or one whose managed folder is gone, leaves no file to tell of.
