@@ -27,6 +27,14 @@
   ],
   "Dev": [
     {
+      "version": "6.0.2.37",
+      "tag": "v6.0.2-dev.37",
+      "commit": "b5ae88dc6f6b0310ac764323b1de93cd64375514",
+      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.37/Shoko.CLI_Framework_any-x64.zip",
+      "date": "2027-01-01T05:44:24Z",
+      "releaseNotes": "\n`fix` (`import`): **Keep a moved file's video when its new path is found**:\n\n- Removing the missing locations for a new location that is there no longer deletes the video with its last one\n- A full scan leaves a video's last missing location while a new file of its size is there, for that file's detection or hashing to take over\n- `NotifyVideoFileChangeDetected` no longer passes `updateMylist` as `skipEvents`\n\nCloses #1499\n\n`fix` (`import`): **Mark a video recognized by its stored release as imported**:\n\n- A video hashed again after its record was removed, recognized by the release stored for its hashes, now gets its import date, so it shows in Recently Imported\n\nCloses #1501\n\n`fix` (`mediainfo`): **Run MediaInfo without core dumps and under a memory limit**:\n\n- Elsewhere than on Windows, MediaInfo runs through `/bin/sh` with `ulimit -c 0` and `ulimit -v`, so a crash leaves no core dump and a runaway read fails instead of taking the host's memory\n- Added `Import.MediaInfoMemoryLimitMB` (2048 by default, 0 for none)\n- Read MediaInfo's error output apart from its output, so a full pipe never stalls it\n\nCloses #1500\n"
+    },
+    {
       "version": "6.0.2.36",
       "tag": "v6.0.2-dev.36",
       "commit": "f992ba5a5ad8cd1e72e2ac2f0807fe99b782e955",
@@ -257,14 +265,6 @@
       "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.8/Shoko.CLI_Framework_any-x64.zip",
       "date": "2026-12-06T13:22:16Z",
       "releaseNotes": "\n`fix`: **Shut down the tray app on an OS close request** ([#1484](https://github.com/ShokoAnime/ShokoServer/pull/1484)):\n\nThe Windows installer relies on Inno Setup's Restart Manager to close the running server and free the files in use. The Restart Manager asks the app to close with a session-end request, which the tray app did not handle: only the tray icon went away while `ShokoServer.exe` (the server runs in the same process) kept running and locking files, and the installer popup listed nothing useful.\n\n- Handle `ShutdownRequested` on the desktop lifetime by running `DispatchShutdown`, the same path as the tray's Exit item, so the queue is flushed.\n- Make `DispatchShutdown` ignore repeated calls.\n\n- Gave `ShokoServer.exe` a file description (`AssemblyTitle`), which was empty and left the installer popup's row blank.\n"
-    },
-    {
-      "version": "6.0.2.7",
-      "tag": "v6.0.2-dev.7",
-      "commit": "6739f94236019b3bce8377bcaf12fe0d4f18d15f",
-      "downloadUrl": "https://github.com/ShokoAnime/ShokoServer/releases/download/v6.0.2-dev.7/Shoko.CLI_Framework_any-x64.zip",
-      "date": "2026-12-06T11:57:57Z",
-      "releaseNotes": "\n`fix`: **Stop searching for and relocating ignored videos on change and after hashing**:\n\n- `NotifyVideoFileChangeDetected` saves an ignored video's new locations but neither searches for its release nor relocates it, as folder scans already left it alone\n- Hashing no longer queues a release search or relocation for an ignored video\n\n`fix`: **Hash a known file location again when its size changed**:\n\n- `NotifyVideoFileChangeDetected` hashes a known location again when the file's size on disk differs from its video's, before the duplicate check, so the scan's `CheckFileSize` and the file watcher act on a replaced file\n"
     }
   ]
 }
