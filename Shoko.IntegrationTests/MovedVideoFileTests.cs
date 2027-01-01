@@ -8,11 +8,14 @@ using Shoko.Abstractions.Metadata.Enums;
 using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Release;
 using Shoko.Abstractions.Video.Services;
+using Shoko.QueueProcessor.Abstractions;
+using Shoko.QueueProcessor.Builder;
 using Shoko.Server.Models.AniDB;
 using Shoko.Server.Models.Shoko;
 using Shoko.Server.Repositories.Cached;
 using Shoko.Server.Repositories.Cached.AniDB;
 using Shoko.Server.Repositories.Direct;
+using Shoko.Server.Scheduling.Jobs.Shoko;
 using Shoko.Server.Services;
 using Xunit;
 
@@ -45,7 +48,12 @@ public sealed class MovedVideoFileTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "b"));
         _folder = new() { Name = $"moved-{Guid.NewGuid():N}", Path = _root + Path.DirectorySeparatorChar };
         Get<ShokoManagedFolderRepository>().Save(_folder);
+
+        // The hashing a scan queues waits, so only the test hashes its files.
+        Get<IQueueScheduler>().SetJobTypeHeld(HashFileJobKey, true);
     }
+
+    private static readonly string HashFileJobKey = JobTypeNames.Key(typeof(HashFileJob));
 
     private T Get<T>() where T : notnull
         => _fixture.Services.GetRequiredService<T>();
@@ -191,6 +199,9 @@ public sealed class MovedVideoFileTests : IDisposable
 
     public void Dispose()
     {
+        ((VideoHashingService)Get<IVideoHashingService>()).RemoveQueuedHashJobsForFolder(_folder.Path).GetAwaiter().GetResult();
+        Get<IQueueScheduler>().SetJobTypeHeld(HashFileJobKey, false);
+
         var places = Get<VideoLocal_PlaceRepository>();
         var fileNameHashes = Get<FileNameHashRepository>();
         foreach (var place in places.GetByManagedFolderID(_folder.ID).ToList())

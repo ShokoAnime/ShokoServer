@@ -60,6 +60,8 @@ public class VideoHashingService(
 {
     private static readonly object _videoSaveLock = new();
 
+    private static readonly object _fileNameHashSaveLock = new();
+
     private VideoService? __videoService;
 
     private VideoService _videoService => __videoService ??= (VideoService)serviceProvider.GetRequiredService<IVideoService>();
@@ -1051,22 +1053,27 @@ public class VideoHashingService(
 
     private void SaveFileNameHash(string filename, VideoLocal vlocal)
     {
-        // also save the filename to hash record
-        // replace the existing records just in case it was corrupt
-        var hashes = fileNameHashRepository.GetByFileNameAndSize(filename, vlocal.FileSize);
-        if (hashes is { Count: > 1 })
+        // Finding the record and saving it go together, so two hashings of the same file finishing at once update one
+        // record instead of both inserting one and breaking the unique index.
+        lock (_fileNameHashSaveLock)
         {
-            // if we have more than one record it probably means there is some sort of corruption
-            // lets delete the local records
-            fileNameHashRepository.Delete(hashes);
-        }
+            // also save the filename to hash record
+            // replace the existing records just in case it was corrupt
+            var hashes = fileNameHashRepository.GetByFileNameAndSize(filename, vlocal.FileSize);
+            if (hashes is { Count: > 1 })
+            {
+                // if we have more than one record it probably means there is some sort of corruption
+                // lets delete the local records
+                fileNameHashRepository.Delete(hashes);
+            }
 
-        var hash = hashes is { Count: 1 } ? hashes[0] : new();
-        hash.FileName = filename;
-        hash.FileSize = vlocal.FileSize;
-        hash.Hash = vlocal.Hash;
-        hash.DateTimeUpdated = DateTime.Now;
-        fileNameHashRepository.Save(hash);
+            var hash = hashes is { Count: 1 } ? hashes[0] : new();
+            hash.FileName = filename;
+            hash.FileSize = vlocal.FileSize;
+            hash.Hash = vlocal.Hash;
+            hash.DateTimeUpdated = DateTime.Now;
+            fileNameHashRepository.Save(hash);
+        }
     }
 
     #endregion
