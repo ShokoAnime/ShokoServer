@@ -488,7 +488,7 @@ public class VideoService : IVideoService
         if (repairGroups && locationAvailable && videoLocation.ID is not 0 && video.VideoLocalID is not 0)
             RepairVideoFileGroups(video);
 
-        var wasDeleted = await _videoHashingService.DeduplicateAndCleanup(video, videoLocation, updateMylist, locationAvailable);
+        var wasDeleted = await _videoHashingService.DeduplicateAndCleanup(video, videoLocation, skipEvents: !updateMylist, locationAvailable);
         if (wasDeleted)
         {
             _logger.LogInformation("File was deleted during missing file cleanup and/or file auto de-duplication: {Path}", absolutePath);
@@ -1133,7 +1133,20 @@ public class VideoService : IVideoService
         return true;
     }
 
-    public async Task RemoveRecord(VideoLocal_Place place, bool skipEvents = false)
+    public Task RemoveRecord(VideoLocal_Place place, bool skipEvents = false)
+        => RemoveRecord(place, skipEvents, keepVideo: false);
+
+    /// <summary>
+    ///   Removes a location's record, and its video's with it when it was the
+    ///   video's last location, unless <paramref name="keepVideo"/> is set.
+    /// </summary>
+    /// <param name="place">The location.</param>
+    /// <param name="skipEvents">Whether to leave the video's MyList entry alone.</param>
+    /// <param name="keepVideo">
+    ///   Keeps the video even when this was its last stored location, because a
+    ///   new one of it, not saved yet, is about to take its place.
+    /// </param>
+    internal async Task RemoveRecord(VideoLocal_Place place, bool skipEvents, bool keepVideo)
     {
         _logger.LogInformation("Removing VideoLocal_Place record for: {Place}", place.Path ?? place.ID.ToString());
         var seriesToUpdate = new List<AnimeSeries>();
@@ -1143,7 +1156,7 @@ public class VideoService : IVideoService
         // A transient duplicate location (ID 0) handed in by de-duplication is not a member of
         // `v.Places`, so the old `v.Places.Count <= 1` guard mistook the surviving real place for the
         // "last" one and deleted the entire VideoLocal — orphaning the kept copy and emptying the series.
-        var isLastPlace = v is not null && !v.Places.Any(p => p.ID != place.ID);
+        var isLastPlace = !keepVideo && v is not null && !v.Places.Any(p => p.ID != place.ID);
         using (var session = _databaseFactory.SessionFactory.OpenSession())
         {
             if (v is not null && isLastPlace)
@@ -1701,6 +1714,7 @@ public class VideoService : IVideoService
         var filesAt = DateTime.Now - startedAt;
         _logger.LogInformation("Managed folder scan started; {Path} (ManagedFolder={ManagedFolderID}, RelativePath={RelativePath}, Files={FilesCount}, FilesScanTime={FilesAt})", folder.Path, folder.ID, relativePath, files.Length, filesAt);
         var existingFiles = new ConcurrentDictionary<string, long>();
+        HashSet<long>? newFileSizes = null;
         foreach (var location in folder.Places)
         {
             token.ThrowIfCancellationRequested();
@@ -1720,6 +1734,16 @@ public class VideoService : IVideoService
                     {
                         _logger.LogWarning("Managed folder became unavailable during the scan. Aborting scan; {Path} (ManagedFolder={ManagedFolderID})", folder.Path, folder.ID);
                         return;
+                    }
+
+                    // A file that was its video's last location may have been moved or renamed to one the scan is about to
+                    // look at: while a new file of the same size is there, the location is left for that file to take over
+                    // when it is detected or hashed, or for the next full scan when it turns out to be another video.
+                    if (location.VideoLocal is { } missingVideo && !missingVideo.Places.Any(other => other.ID != location.ID)
+                        && (newFileSizes ??= GetSizesOfNewFiles(folder, files)).Contains(missingVideo.FileSize))
+                    {
+                        _logger.LogInformation("Keeping missing path for VideoLocal_Place, as a new file of the same size may be it; {Path} (Video={VideoID}, Place={PlaceID}, ManagedFolder={ManagedFolderID})", location.RelativePath, location.VideoID, location.ID, location.ManagedFolderID);
+                        continue;
                     }
 
                     _logger.LogInformation("Removing missing path for VideoLocal_Place; {Path} (Video={VideoID}, Place={PlaceID}, ManagedFolder={ManagedFolderID})", location.RelativePath, location.VideoID, location.ID, location.ManagedFolderID);
@@ -1818,6 +1842,23 @@ public class VideoService : IVideoService
         }
 
         progress?.Report(100);
+    }
+
+    /// <summary>
+    ///   Reads the sizes of the video files found in a scan that are not a
+    ///   stored location of the managed folder.
+    /// </summary>
+    private HashSet<long> GetSizesOfNewFiles(ShokoManagedFolder folder, string[] files)
+    {
+        var storedPaths = folder.Places
+            .Select(location => location.Path)
+            .WhereNotNull()
+            .ToHashSet(PlatformUtility.StringComparer);
+        return files
+            .Where(path => !storedPaths.Contains(path) && IsAllowedVideoExtension(path))
+            .Select(GetFileSizeOnDisk)
+            .Where(size => size > 0)
+            .ToHashSet();
     }
 
     /// <summary>

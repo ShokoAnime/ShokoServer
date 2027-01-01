@@ -982,8 +982,12 @@ public class VideoHashingService(
         var toRemove = video.Places
             .Where(a => videoLocation.ID == a.ID ? !locationAvailable : !a.IsAvailable)
             .ToList();
+
+        // A new location that is there, not saved yet, is about to become one of the video's, as for a moved file, so
+        // the missing ones go without taking the video with them.
+        var keepVideo = videoLocation.ID is 0 && locationAvailable;
         foreach (var vlp in toRemove)
-            await _videoService.RemoveRecord(vlp, skipEvents: skipEvents);
+            await _videoService.RemoveRecord(vlp, skipEvents, keepVideo);
 
         var places = video.Places;
         if (videoLocation.ID is not 0 && places is { Count: 0 })
