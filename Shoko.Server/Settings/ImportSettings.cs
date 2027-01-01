@@ -251,4 +251,17 @@ public class ImportSettings
     [DefaultValue(5)]
     [Range(1, 60)]
     public int MediaInfoTimeoutMinutes { get; set; } = 5;
+
+    /// <summary>
+    /// The most memory MediaInfo may take while reading a file, in megabytes,
+    /// or 0 for no limit. A file it cannot read within it is left without
+    /// media info, rather than running the server out of memory. Not applied
+    /// on Windows.
+    /// </summary>
+    [Badge("Debug", Theme = DisplayColorTheme.Warning)]
+    [Visibility(Size = DisplayElementSize.Small, Advanced = true)]
+    [Display(Name = "MediaInfo Memory Limit (MB)")]
+    [DefaultValue(2048)]
+    [Range(0, 65536)]
+    public int MediaInfoMemoryLimitMB { get; set; } = 2048;
 }

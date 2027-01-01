@@ -449,8 +449,10 @@ public static class MediaInfoUtility
             if (string.IsNullOrEmpty(exe))
                 return null;
 
-            using var pProcess = GetProcess(exe, filename);
+            using var pProcess = GetProcess(exe, filename, ISettingsProvider.Instance.GetSettings().Import.MediaInfoMemoryLimitMB);
             pProcess.Start();
+            // Read apart from the output, so a MediaInfo writing much to it never waits on a full pipe.
+            var errorOutput = pProcess.StandardError.ReadToEndAsync(CancellationToken.None);
             // Stopping kills MediaInfo, which ends the reads below.
             using var stop = cancellationToken.Register(() =>
             {
@@ -471,7 +473,7 @@ public static class MediaInfoUtility
                 // We have an error
                 if (string.IsNullOrWhiteSpace(output) || string.Equals(output, "null", StringComparison.InvariantCultureIgnoreCase))
                 {
-                    output = pProcess.StandardError.ReadToEnd().Trim();
+                    output = errorOutput.GetAwaiter().GetResult().Trim();
                 }
 
                 if (string.IsNullOrWhiteSpace(output) || string.Equals(output, "null", StringComparison.InvariantCultureIgnoreCase))
@@ -554,7 +556,7 @@ public static class MediaInfoUtility
         return m;
     }
 
-    private static Process GetProcess(string processName, string filename)
+    private static Process GetProcess(string processName, string filename, int memoryLimitMB)
     {
         filename = PlatformUtility.EnsureUsablePath(filename);
 
@@ -563,7 +565,6 @@ public static class MediaInfoUtility
             StartInfo =
             {
                 FileName = processName,
-                ArgumentList = { "--OUTPUT=JSON", filename },
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true,
@@ -574,8 +575,27 @@ public static class MediaInfoUtility
             }
         };
 
+        // Elsewhere than on Windows, MediaInfo is limited through the shell first: it never leaves a core dump, which
+        // a container allowing them writes into its own layer for every file it crashes on, and it takes no more
+        // memory than it may, so a file it cannot read fails it instead of running the server out of memory.
+        var arguments = pProcess.StartInfo.ArgumentList;
+        if (!PlatformUtility.IsWindows && File.Exists(Shell))
+        {
+            pProcess.StartInfo.FileName = Shell;
+            arguments.Add("-c");
+            arguments.Add(memoryLimitMB > 0
+                ? $"ulimit -c 0 2>/dev/null; ulimit -v {memoryLimitMB * 1024L} 2>/dev/null; exec \"$@\""
+                : "ulimit -c 0 2>/dev/null; exec \"$@\"");
+            arguments.Add("mediainfo");
+            arguments.Add(processName);
+        }
+
+        arguments.Add("--OUTPUT=JSON");
+        arguments.Add(filename);
         return pProcess;
     }
+
+    private const string Shell = "/bin/sh";
 
     private static string? GetMediaInfoPathForOS()
     {
