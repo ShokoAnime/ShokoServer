@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Shoko.Abstractions.FileSystem;
 using Shoko.Abstractions.FileSystem.Services;
+using Shoko.Abstractions.Video;
 using Shoko.Abstractions.Video.Relocation;
 using Shoko.Server.Models.Release;
 using Shoko.Server.Models.Shoko;
@@ -333,6 +334,95 @@ public class VideoRelocationGuardTests
         Assert.False(response.Success);
         Assert.Contains("could not verify", response.Error?.Message ?? string.Empty);
         harness.AssertNothingWasMoved();
+    }
+
+    #endregion
+
+    #region Case-only preview
+
+    [Fact]
+    public void ConvertToResponse_DetectsCaseOnlyFileRename()
+    {
+        var folder = Folder(SourceFolderID, SourcePath);
+        var file = new Mock<IVideoFile>();
+        file.SetupGet(f => f.ManagedFolder).Returns(folder);
+        file.SetupGet(f => f.FileName).Returns("episode.mkv");
+        file.SetupGet(f => f.RelativePath).Returns("/Show/episode.mkv");
+        file.SetupGet(f => f.Path).Returns(Path.Combine(folder.Path, "Show", "episode.mkv"));
+
+        var result = VideoRelocationService.ConvertToResponse(
+            file.Object,
+            new RelocationResult { ManagedFolder = folder, Path = "Show", FileName = "Episode.mkv" },
+            shouldMove: true,
+            shouldRename: true
+        );
+
+        Assert.True(result.Renamed);
+        Assert.False(result.Moved);
+    }
+
+    [Fact]
+    public void ConvertToResponse_DetectsCaseOnlyFolderMove()
+    {
+        var folder = Folder(SourceFolderID, SourcePath);
+        var file = new Mock<IVideoFile>();
+        file.SetupGet(f => f.ManagedFolder).Returns(folder);
+        file.SetupGet(f => f.FileName).Returns("episode.mkv");
+        file.SetupGet(f => f.RelativePath).Returns("/show/episode.mkv");
+        file.SetupGet(f => f.Path).Returns(Path.Combine(folder.Path, "show", "episode.mkv"));
+
+        var result = VideoRelocationService.ConvertToResponse(
+            file.Object,
+            new RelocationResult { ManagedFolder = folder, Path = "Show", FileName = "episode.mkv" },
+            shouldMove: true,
+            shouldRename: true
+        );
+
+        Assert.False(result.Renamed);
+        Assert.True(result.Moved);
+    }
+
+    [Fact]
+    public void ConvertToResponse_ReportsNoChangeWhenPathAndCaseMatch()
+    {
+        var folder = Folder(SourceFolderID, SourcePath);
+        var file = new Mock<IVideoFile>();
+        file.SetupGet(f => f.ManagedFolder).Returns(folder);
+        file.SetupGet(f => f.FileName).Returns("episode.mkv");
+        file.SetupGet(f => f.RelativePath).Returns("/Show/episode.mkv");
+        file.SetupGet(f => f.Path).Returns(Path.Combine(folder.Path, "Show", "episode.mkv"));
+
+        var result = VideoRelocationService.ConvertToResponse(
+            file.Object,
+            new RelocationResult { ManagedFolder = folder, Path = "Show", FileName = "episode.mkv" },
+            shouldMove: true,
+            shouldRename: true
+        );
+
+        Assert.False(result.Renamed);
+        Assert.False(result.Moved);
+    }
+
+    [Fact]
+    public void ConvertToResponse_PreservesDirectoryWhenNotMovingWithoutLeadingSlash()
+    {
+        var folder = Folder(SourceFolderID, SourcePath);
+        var file = new Mock<IVideoFile>();
+        file.SetupGet(f => f.ManagedFolder).Returns(folder);
+        file.SetupGet(f => f.FileName).Returns("episode.mkv");
+        file.SetupGet(f => f.RelativePath).Returns("Show/episode.mkv");
+        file.SetupGet(f => f.Path).Returns(Path.Combine(folder.Path, "Show", "episode.mkv"));
+
+        var result = VideoRelocationService.ConvertToResponse(
+            file.Object,
+            new RelocationResult { ManagedFolder = folder, Path = "Other", FileName = "Episode.mkv" },
+            shouldMove: false,
+            shouldRename: true
+        );
+
+        Assert.True(result.Renamed);
+        Assert.False(result.Moved);
+        Assert.Equal(Path.Combine("Show", "Episode.mkv"), result.RelativePath);
     }
 
     #endregion

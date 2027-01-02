@@ -680,7 +680,7 @@ public class VideoRelocationService(
         if (!relocationResult.Success)
             return relocationResult;
 
-        if (!request.Preview && !string.Equals(relocationResult.AbsolutePath, previousLocation, StringComparison.OrdinalIgnoreCase))
+        if (!request.Preview && relocationResult.AbsolutePath is { } nextPath && !string.Equals(Path.GetFullPath(nextPath), Path.GetFullPath(previousLocation), StringComparison.Ordinal))
             DispatchFileRelocatedEvent(dropFolder, relocationResult.ManagedFolder, oldRelativePath, relocationResult.RelativePath, file);
 
         if (request.Preview)
@@ -704,7 +704,7 @@ public class VideoRelocationService(
             if (!result.Success)
                 return result;
 
-            if (!string.Equals(result.AbsolutePath, previousLocation, StringComparison.OrdinalIgnoreCase))
+            if (result.AbsolutePath is { } nextPath && !string.Equals(Path.GetFullPath(nextPath), Path.GetFullPath(previousLocation), StringComparison.Ordinal))
                 DispatchFileRelocatedEvent(dropFolder, result.ManagedFolder, oldRelativePath, result.RelativePath, file);
 
             logger.LogTrace("Moved from {PreviousPath} to {NextPath}.", previousLocation, result.AbsolutePath);
@@ -878,19 +878,20 @@ public class VideoRelocationService(
     /// <param name="shouldMove">Indicates that we should have moved.</param>
     /// <param name="shouldRename">Indicates that we should have renamed.</param>
     /// <returns>An non-abstract relocation result.</returns>
-    private static RelocationResponse ConvertToResponse(IVideoFile file, RelocationResult response, bool shouldMove, bool shouldRename)
+    internal static RelocationResponse ConvertToResponse(IVideoFile file, RelocationResult response, bool shouldMove, bool shouldRename)
     {
         if (response.Error is not null)
             return RelocationResponse.FromError(response.Error);
 
         var newFolder = shouldMove && !response.SkipMove ? response.ManagedFolder! : file.ManagedFolder!;
         var newFileName = shouldRename && !response.SkipRename ? response.FileName! : file.FileName;
-        var newRelativeDirectory = shouldMove && !response.SkipMove ? response.Path : Path.GetDirectoryName(file.RelativePath[1..]);
+        var newRelativeDirectory = shouldMove && !response.SkipMove ? response.Path : Path.GetDirectoryName(PlatformUtility.NormalizePath(file.RelativePath, stripLeadingSlash: true));
         var newRelativePath = newRelativeDirectory is { Length: > 0 } ? Path.Combine(newRelativeDirectory, newFileName) : newFileName;
         var newFullPath = Path.Join(newFolder.Path, newRelativePath);
-        // TODO: Handle file-systems that are or aren't case sensitive.
-        var renamed = shouldRename && !response.SkipRename && !string.Equals(file.FileName, newFileName, StringComparison.OrdinalIgnoreCase);
-        var moved = shouldMove && !response.SkipMove && !string.Equals(Path.GetDirectoryName(file.Path), Path.GetDirectoryName(newFullPath), StringComparison.OrdinalIgnoreCase);
+        var currentDirectory = Path.GetDirectoryName(Path.GetFullPath(file.Path));
+        var newDirectory = Path.GetDirectoryName(Path.GetFullPath(newFullPath));
+        var renamed = shouldRename && !response.SkipRename && !string.Equals(file.FileName, newFileName, StringComparison.Ordinal);
+        var moved = shouldMove && !response.SkipMove && !string.Equals(currentDirectory, newDirectory, StringComparison.Ordinal);
         return RelocationResponse.FromResult(
             newFolder,
             newRelativePath,
@@ -1066,7 +1067,7 @@ public class VideoRelocationService(
         var newFullPath = Path.Combine(folderPath, newRelativePath);
         var newFileName = Path.GetFileName(newRelativePath);
         var renamed = !string.Equals(Path.GetFileName(oldRelativePath), newFileName, StringComparison.Ordinal);
-        var moved = !string.Equals(Path.GetDirectoryName(oldFullPath), Path.GetDirectoryName(newFullPath), StringComparison.OrdinalIgnoreCase);
+        var moved = !string.Equals(Path.GetDirectoryName(oldFullPath), Path.GetDirectoryName(newFullPath), StringComparison.Ordinal);
 
         var caseOnlyRename = false;
 
